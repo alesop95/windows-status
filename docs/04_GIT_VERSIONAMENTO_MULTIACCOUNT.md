@@ -1,4 +1,4 @@
-# 04 — Versionamento git multi-account (identità personale su PC aziendale)
+# 04 - Versionamento git multi-account (identità personale su PC aziendale)
 
 > Convenzione di versionamento per repo **personali** su un PC aziendale dove il git **globale** ha l'identità di lavoro. Il principio: l'identità di lavoro resta il default globale; ogni repo personale **sovrascrive in locale** identità e chiave SSH, così non si mischiano mai i due account.
 

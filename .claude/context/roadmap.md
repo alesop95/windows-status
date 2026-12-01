@@ -5,7 +5,7 @@ generated-date: 2026-06-10
 covers-paths:
   - scripts/**
   - docs/**
-last-verified-commit: 9407b27
+last-verified-commit: 8db5c1b
 ---
 
 # Roadmap
@@ -22,7 +22,7 @@ Applicatore del baseline `scripts/Allinea-BestPractice.ps1` (2026-06-11): terza 
 
 ## Completati il 2026-06-11
 
-Inventario hardware intelligente nello snapshot (sezione 1: scheda madre/BIOS/GPU, banchi RAM, dischi con tipo/bus/salute SMART, volumi, controller e dispositivi USB con dischi di massa, adattatori di rete con link, monitor — `hardware_*.csv`), con categorie di diff e alert HARDWARE nel Compare (nuovo disco USB di massa, salute SMART, cambio RAM). Nota: la velocità USB negoziata per-dispositivo non è esposta in modo affidabile, si deduce la classe dal controller.
+Inventario hardware intelligente nello snapshot (sezione 1: scheda madre/BIOS/GPU, banchi RAM, dischi con tipo/bus/salute SMART, volumi, controller e dispositivi USB con dischi di massa, adattatori di rete con link, monitor - `hardware_*.csv`), con categorie di diff e alert HARDWARE nel Compare (nuovo disco USB di massa, salute SMART, cambio RAM). Nota: la velocità USB negoziata per-dispositivo non è esposta in modo affidabile, si deduce la classe dal controller.
 
 Avvio standardizzato `Avvia.ps1` in radice: menu unico (fotografa / confronta / report baseline / applica baseline / reinstalla), distingue sola-lettura da MODIFICA, chiede l'approccio (PowerShell mirato vs strumenti esterni, docs/00 §7), `-Help` non interattivo. Funziona identico clonando la repo su qualsiasi Windows 11.
 
@@ -38,9 +38,9 @@ Meccanismo "eccezioni / rischio accettato" in `Allinea-BestPractice.ps1`: file l
 
 ## Prossimi blocchi candidati (in ordine di valore)
 
-BitLocker (PER ULTIMO, su decisione utente): attivazione guidata della cifratura, un volume alla volta, con custodia della chiave di ripristino prima del riavvio — vedi memoria `bitlocker-implementazione-safe`. Resta solo segnalato (avviso) in Allinea-BestPractice.
+BitLocker (PER ULTIMO, su decisione utente): attivazione guidata della cifratura, un volume alla volta, con custodia della chiave di ripristino prima del riavvio - vedi memoria `bitlocker-implementazione-safe`. Resta solo segnalato (avviso) in Allinea-BestPractice.
 
-Suggerimenti #3-#7 ancora aperti: (3) punteggio conformità baseline + mappatura ISO/CIS; (4) readiness nello snapshot (pending reboot, Windows Update, ultima scansione AV); (5) report HTML autoconsistente; (6) estensione baseline (Module logging/Transcription, ASR, LLMNR/NetBIOS, macro Office); (7) snapshot periodico opt-in via scheduled task.
+Suggerimenti #3-#7: COMPLETATI il 2026-06-12 (vedi la sezione dedicata sopra); l'elenco originale era: (3) punteggio conformità baseline + mappatura ISO/CIS; (4) readiness nello snapshot (pending reboot, Windows Update, ultima scansione AV); (5) report HTML autoconsistente; (6) estensione baseline (Module logging/Transcription, ASR, LLMNR/NetBIOS, macro Office); (7) snapshot periodico opt-in via scheduled task.
 
 Estensioni minori: font utente nello snapshot; firma SMB e Secure Boot (RIMANDATI: NAS legacy / UEFI); debloating a livello macchina già fatto in modo mirato (residuo solo nel profilo Administrator).
 

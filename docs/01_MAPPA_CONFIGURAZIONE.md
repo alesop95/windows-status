@@ -67,7 +67,7 @@ Ultimo aggiornamento: `____-__-__`  •  Aggiornato da: `__________`
 
 ---
 
-## 4. 🔄 Configurazioni di Claude -  per ogni account- — *da `utenti\<acct>_claude.txt`*
+## 4. 🔄 Configurazioni di Claude -  per ogni account- - *da `utenti\<acct>_claude.txt`*
 
 > Multi-account: una riga per profilo. Lo snapshot salva inventario + `.claude.json`/`settings.json`/ `CLAUDE.md` **oscurati** (mai `.credentials.json`).
 
@@ -79,7 +79,7 @@ Ultimo aggiornamento: `____-__-__`  •  Aggiornato da: `__________`
 
 ---
 
-## 5. 🔄 Configurazioni di sviluppo -  per account- — *da `utenti\<acct>_gitconfig.txt`, `utenti\<acct>_ssh.txt`, `utenti\_dev_<acct>.txt`*
+## 5. 🔄 Configurazioni di sviluppo -  per account- - *da `utenti\<acct>_gitconfig.txt`, `utenti\<acct>_ssh.txt`, `utenti\_dev_<acct>.txt`*
 
 ### git
 
@@ -140,7 +140,7 @@ Ultimo aggiornamento: `____-__-__`  •  Aggiornato da: `__________`
 | Microsoft Defender                         | `Attivo / ___`                                         |
 | Firewall                                   | `__________`                                           |
 | BitLocker (per volume)                     | `Attivo/Disattivo` + % cifratura + tipo protezione (da `sicurezza_bitlocker.csv`) |
-| **Chiave di ripristino BitLocker -  dove** | `__________` ✍️ (NON la chiave; su macchina solo *workplace join*, non Entra ID joined, la chiave NON è in Entra ID di default — verificare escrow reale: console MDM/RMM, USB offline, cartaceo) |
+| **Chiave di ripristino BitLocker -  dove** | `__________` ✍️ (NON la chiave; su macchina solo *workplace join*, non Entra ID joined, la chiave NON è in Entra ID di default - verificare escrow reale: console MDM/RMM, USB offline, cartaceo) |
 | BitLocker - rilevamento rigenerazione chiave | Il Compare segnala da solo se il `KeyProtectorId` (un GUID, mai la password) cambia tra due snapshot: succede quando si disattiva/riattiva BitLocker, cambia il TPM, o un aggiornamento Windows rompe la protezione. Ogni alert `[BITLOCKER]` di rigenerazione è il segnale per aggiornare l'escrow con la chiave nuova. |
 | Secure Boot / TPM                          | `__________` (serve snapshot da admin)                 |
 | VBS / Credential Guard / HVCI              | `__________`                                           |
@@ -210,4 +210,7 @@ Ultimo aggiornamento: `____-__-__`  •  Aggiornato da: `__________`
 | `2026-11-16` | Claude Code e Codex (config account, non Windows) | Attivata la riserva dei subagent all'80% del limite settimanale nelle sei radici di account e installato il plugin `superpowers` in tutte; valori in `scripts/agenti-macchina.json`, riapplicabili con `Agenti.ps1 installa`. Sanato il catalogo dei plugin di `claude-account3`, che puntava alla cartella del profilo 2. Dettaglio in `docs/03_HANDOFF_CLAUDE_CODE.md`, sezione I | | | |
 | `2026-11-24` | Interfaccia (scorciatoie) | Collegamento «Terminale (Admin)» nel menu Start dell'utente, verso Windows Terminal, con tasto Ctrl+Alt+Q ed esecuzione come amministratore: la voce Terminale (Admin) del menu Win+X a un tasto. Ctrl+Q da solo avrebbe richiesto PowerToys o AutoHotkey e lo avrebbe tolto a tutte le applicazioni | `scripts/Scorciatoia-TerminaleAdmin.ps1 -Applica` | richiesta del proprietario | `scripts/Scorciatoia-TerminaleAdmin.ps1 -Rimuovi` |
 | `2026-11-24` | Interfaccia (scorciatoie), Controllo dell'account utente | Ctrl+Alt+Q apre PowerShell da amministratore in Windows Terminal senza conferma, per ogni utente amministratore del PC: un'attività pianificata con i privilegi più alti per ciascuno (`\windows-status\TerminaleAdmin-<utente>`, lanciabile solo da quell'utente) e un collegamento nel menu Start comune che lancia quella dell'utente collegato in una console invisibile. Un'attività unica intestata al gruppo Amministratori non funziona: il tasto parte dal token non elevato, che riceve «Accesso negato». Prezzo accettato dal proprietario: qualunque programma di un utente amministratore può aprire un terminale elevato senza conferma, ma non scriverci dentro | `scripts/Scorciatoia-TerminaleAdmin.ps1 -Applica`, da terminale amministratore | richiesta del proprietario: un tasto, niente conferma | `scripts/Scorciatoia-TerminaleAdmin.ps1 -Rimuovi` da terminale amministratore |
+| `2026-11-30` | Claude Code e claude.ai (config account, non Windows) | Server MCP di account allineati alla separazione del 2026-11-10 in tutti e tre i profili: `mcp.json` di `claude-account3` svuotato come gli altri due (copia in `mcp.json.prima-della-separazione`), perché il server `obsidian-vaults` vive nel `.mcp.json` dei progetti privati; sezione MCP dei tre `CLAUDE.md` di account riscritta uguale, con i connettori di claude.ai e, in account1, le condizioni del plugin Telegram. Connettore Asana di claude.ai scollegato dal proprietario: il suo indirizzo SSE rispondeva 410 e compariva come fallito in `/mcp` in ogni progetto | Modifica dei file JSON e Markdown dei profili, con copia di riserva; connettore scollegato da claude.ai, Impostazioni, Connettori | un server di account parte in ogni sessione, anche nei progetti aziendali; Asana era ritirato | ripristinare `mcp.json.prima-della-separazione` di account3; ricollegare il connettore da claude.ai |
+| `2026-11-30` | Claude Code (plugin, account1) | Nessun cambiamento: diagnosi del plugin `telegram`, che si chiude all'avvio perché `C:\Users\Utente\.claude-account1\channels\telegram\.env` non esiste e nessuna cartella di stato della macchina ha il token; lo stato del plugin segue `CLAUDE_CONFIG_DIR`, quindi un token scritto nella cartella predefinita `.claude` o in un altro profilo non vale per account1 | avvio a mano del server del plugin con `bun run`, che stampa la richiesta del token | il proprietario lo vuole usare da chat | si configura con `/telegram:configure` e `/telegram:access` |
+| `2026-11-30` | Claude Code (plugin, account1) | Plugin `telegram` disinstallato da account1 (`claude plugin uninstall telegram@claude-plugins-official` con `CLAUDE_CONFIG_DIR` di account1), cartella di stato `C:\Users\Utente\.claude-account1\channels\telegram` cancellata con il suo `.env`; paragrafo Telegram del `CLAUDE.md` di account1 riscritto | disinstallazione dalla riga di comando di Claude Code, cancellazione dei file | il canale non si collegava nemmeno dopo `/telegram:configure` e l'avvio con `--channels`; il proprietario ha deciso di lasciarlo | reinstallare il plugin e rifare `/telegram:configure` con un token nuovo da BotFather; copia di `settings.json` e `installed_plugins.json` di prima nello scratchpad della sessione |
 |              |             |                              |           |                 |                          |

@@ -5,7 +5,7 @@ generated-date: 2026-06-10
 covers-paths:
   - scripts/*.ps1
   - docs/02_VEEAM_BACKUP_PORTABILITA.md
-last-verified-commit: 9407b27
+last-verified-commit: 8db5c1b
 ---
 
 ## 17/11/2026 - Ricetta generica Graph ed Exchange registrata
@@ -45,7 +45,7 @@ L'output va in `snapshots/snapshot_<timestamp>/`, ignorato da git. I dati live p
 
 ## Ripristino su un'altra macchina
 
-La strategia è a due gambe (ADR-002). La gamba immagine è Veeam Agent verso NAS con bare metal recovery, documentata in `docs/02_VEEAM_BACKUP_PORTABILITA.md` e da annotare a mano nella mappa perché Veeam non esporta il job in modo affidabile via script. La gamba riproducibile è questo repository: `scripts/Reinstall-Software.ps1` reimporta il software dal `software_winget.json` dello snapshot, la mappa e i file per-account guidano la ricostruzione di git, SSH, Claude e dell'ambiente di sviluppo. Su hardware diverso, dopo il ripristino immagine, vanno previsti ri-join Entra ID e recupero della chiave BitLocker da Entra ID.
+La strategia è a due gambe (ADR-002). La gamba immagine è Veeam Agent verso NAS con bare metal recovery, documentata in `docs/02_VEEAM_BACKUP_PORTABILITA.md` e da annotare a mano nella mappa perché Veeam non esporta il job in modo affidabile via script. La gamba riproducibile è questo repository: `scripts/Reinstall-Software.ps1` reimporta il software dal `software_winget.json` dello snapshot, la mappa e i file per-account guidano la ricostruzione di git, SSH, Claude e dell'ambiente di sviluppo. Su hardware diverso, dopo il ripristino immagine, vanno previsti un nuovo workplace join al tenant e il recupero della chiave BitLocker dalla custodia annotata nella mappa: la macchina non è Entra ID joined, quindi la chiave non è archiviata in Entra ID (vedi `design-and-security.md` e `CLAUDE.md`).
 
 ## 13/11/2026 - Connessioni QNAP di progetto per tutti gli account degli agenti
 

@@ -1,4 +1,4 @@
-# 09 — Toolchain aggiunta dagli altri progetti della macchina
+# 09 - Toolchain aggiunta dagli altri progetti della macchina
 
 ## 19/11/2026 - Visualizzazione del promemoria locale confermata
 
@@ -79,11 +79,11 @@ Due osservazioni che contano per il ripristino. La prima è che **WinGet è dive
 
 Registrate qui perché sono verificate, e **non** propagate ai progetti di origine, che per vincolo non sono stati toccati. Chi lavora su quei progetti le può recepire quando vuole.
 
-**Il runtime .NET è la versione 8, non la 9 — CHIUSA il 2026-09-15, non era un blocco.** La scheda di `retrogame-mod-pok-dev` dichiarava ".NET 9 Desktop" fra i componenti sul PC per l'editor di salvataggi, e questo censimento aveva segnalato il rischio che PKHeX non partisse senza quella versione esatta. Verificato ora che PKHeX è installato e in uso da circa un mese (versione 26.8.26.0): è una pubblicazione self-contained, che porta il proprio runtime .NET incorporato nell'eseguibile da 56,5 MB, quindi non dipende in alcun modo dalle versioni di `Microsoft.WindowsDesktop.App` presenti sulla macchina, oggi 8.0.31 e 10.0.12. Il presunto blocco non esisteva: la scheda del progetto dichiarava una dipendenza che l'eseguibile reale non ha.
+**Il runtime .NET è la versione 8, non la 9 - CHIUSA il 2026-09-15, non era un blocco.** La scheda di `retrogame-mod-pok-dev` dichiarava ".NET 9 Desktop" fra i componenti sul PC per l'editor di salvataggi, e questo censimento aveva segnalato il rischio che PKHeX non partisse senza quella versione esatta. Verificato ora che PKHeX è installato e in uso da circa un mese (versione 26.8.26.0): è una pubblicazione self-contained, che porta il proprio runtime .NET incorporato nell'eseguibile da 56,5 MB, quindi non dipende in alcun modo dalle versioni di `Microsoft.WindowsDesktop.App` presenti sulla macchina, oggi 8.0.31 e 10.0.12. Il presunto blocco non esisteva: la scheda del progetto dichiarava una dipendenza che l'eseguibile reale non ha.
 
 **Deno è già installato.** La stessa scheda lo presenta come una decisione ancora da prendere, perché "aggiunge un componente alla macchina". Il componente c'è: Deno 2.9.5, installato via WinGet. La decisione risulta quindi già presa, o presa altrove senza aggiornare la scheda.
 
-**La catena del lettore di cartucce non è sulla macchina — CHIUSA il 2026-09-15.** Al censimento del 2026-08-26 non risultavano installati i driver seriali CH340 e CH341, né gli eseguibili del software di lettura o dell'editor di salvataggi: coerente con lo stato del sottoprogetto, allora non ancora operativo. Il 2026-09-15 il lettore GBxCart RW è stato collegato: Windows Update ha fornito da sé il driver CH340/CH341 (pacchetto del produttore "wch.cn - Ports" 3.9.2024.9) senza alcun installer manuale, e FlashGBX 5.1 è stato installato con il suo setup ufficiale. La catena è ora sulla macchina per intero, con le versioni esatte in tabella nella sezione 2.
+**La catena del lettore di cartucce non è sulla macchina - CHIUSA il 2026-09-15.** Al censimento del 2026-08-26 non risultavano installati i driver seriali CH340 e CH341, né gli eseguibili del software di lettura o dell'editor di salvataggi: coerente con lo stato del sottoprogetto, allora non ancora operativo. Il 2026-09-15 il lettore GBxCart RW è stato collegato: Windows Update ha fornito da sé il driver CH340/CH341 (pacchetto del produttore "wch.cn - Ports" 3.9.2024.9) senza alcun installer manuale, e FlashGBX 5.1 è stato installato con il suo setup ufficiale. La catena è ora sulla macchina per intero, con le versioni esatte in tabella nella sezione 2.
 
 ---
 

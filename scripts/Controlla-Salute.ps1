@@ -1,6 +1,6 @@
 <#
 ================================================================================
- Controlla-Salute.ps1  —  Check di SOLA LETTURA di salute e stabilita' del PC
+ Controlla-Salute.ps1  —  Check di SOLA LETTURA di salute e stabilità del PC
 ================================================================================
  SCOPO
    Interroga il REGISTRO EVENTI e lo stato live delle risorse per far emergere i

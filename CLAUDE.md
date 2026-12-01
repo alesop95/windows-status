@@ -1,6 +1,6 @@
-# CLAUDE.md — contesto e regole per Claude Code
+# CLAUDE.md - contesto e regole per Claude Code
 
-Progetto: **windows-status** — fotografia completa e ripristinabile di un PC Windows 11 aziendale, registrato al tenant Microsoft 365 in modalità workplace join (NON Entra ID joined né gestito da Intune: verificato dallo snapshot), con backup Veeam Agent verso NAS. Gli script sono proprietari e versionati su GitHub (repo **pubblico**): devono restare puliti, generici, riusabili e **anonimi** — i valori reali della macchina vivono solo in `CLAUDE.local.md`, ignorato da git.
+Progetto: **windows-status** - fotografia completa e ripristinabile di un PC Windows 11 aziendale, registrato al tenant Microsoft 365 in modalità workplace join (NON Entra ID joined né gestito da Intune: verificato dallo snapshot), con backup Veeam Agent verso NAS. Gli script sono proprietari e versionati su GitHub (repo **pubblico**): devono restare puliti, generici, riusabili e **anonimi** - i valori reali della macchina vivono solo in `CLAUDE.local.md`, ignorato da git.
 
 ## Obiettivo del progetto
 Permettere di (1) fotografare lo stato completo del PC e di ogni account, (2) mantenere una mappa sempre aggiornata, (3) pulire/ottimizzare in sicurezza, (4) ristabilire la stessa configurazione altrove (immagine Veeam + reinstallazione software + dotfiles/git/Claude).
@@ -13,12 +13,12 @@ Lo stato del progetto è interamente recuperabile su disco. Si legge per primo `
 Per il dettaglio operativo leggere `.claude/context/guida-e-struttura.md`; prima di qualsiasi modifica restano obbligatori tutti i paletti di sicurezza di questo indice.
 
 ## Paletti di sicurezza (NON negoziabili)
-1. Di default SOLA LETTURA sul sistema. Ogni comando che MODIFICA (servizi, registro, disinstallazioni, rete, firewall, attivita pianificate, debloating) va PRIMA proposto e poi eseguito SOLO dopo conferma esplicita.
+1. Di default SOLA LETTURA sul sistema. Ogni comando che MODIFICA (servizi, registro, disinstallazioni, rete, firewall, attività pianificate, debloating) va PRIMA proposto e poi eseguito SOLO dopo conferma esplicita.
 2. Prima di qualsiasi modifica: ricorda backup immagine Veeam recente + punto di ripristino.
 3. Una categoria di modifiche alla volta, con riavvio e verifica (Outlook/Teams/OneDrive/VPN/SSO) prima di procedere.
-4. Macchina **aziendale, registrata al tenant** (workplace join, senza Intune): NON toccare comunque senza ordine esplicito Windows Update, Microsoft Defender, attivazione Office, Microsoft Edge/WebView2, OneDrive, ne azzerare la telemetria. Sono cautele prudenziali, non imposte: se la macchina venisse in futuro aggiunta a Entra ID o a Intune, tornerebbero vincoli obbligatori. Nota correlata: NON essendo Entra-joined, la chiave BitLocker NON e archiviata in Entra ID di default — va custodita e annotata nella mappa.
+4. Macchina **aziendale, registrata al tenant** (workplace join, senza Intune): NON toccare comunque senza ordine esplicito Windows Update, Microsoft Defender, attivazione Office, Microsoft Edge/WebView2, OneDrive, ne azzerare la telemetria. Sono cautele prudenziali, non imposte: se la macchina venisse in futuro aggiunta a Entra ID o a Intune, tornerebbero vincoli obbligatori. Nota correlata: NON essendo Entra-joined, la chiave BitLocker NON e archiviata in Entra ID di default - va custodita e annotata nella mappa.
 5. **Mai segreti nel repo.** Token, API key, password Veeam, chiavi private SSH, chiave BitLocker, `.credentials.json` di Claude: esclusi dagli snapshot (oscurati) e dal git (`.gitignore`). Nella mappa va solo *dove* sono custoditi.
-6. Ogni modifica effettiva → riga nel changelog (data, cosa, perche, come si annulla).
+6. Ogni modifica effettiva → riga nel changelog (data, cosa, perché, come si annulla).
 7. Prima di un push (il repo e PUBBLICO), verifica che nessun file tracciato contenga segreti, email, hostname o altri identificativi reali: nei file tracciati si usano segnaposto tra parentesi angolari, la mappatura reale sta in `CLAUDE.local.md`. La verifica si fa con `python tools/Test-Anonymization.py`, che esce 1 su un riscontro bloccante e 2 se manca il file dei pattern `_notes/.anonymization-patterns.json`; criterio e perimetro nella regola sempre attiva `.claude/rules/anonymization.md`.
 8. **Versionamento multi-account** (vedi `docs/04_GIT_VERSIONAMENTO_MULTIACCOUNT.md` e `.claude/rules/git-identity-and-repo.md`): per i repo personali NON usare mai l'identità globale di lavoro. Imposta sempre in `--local` `user.name`, `user.email` e `core.sshCommand` (OpenSSH di Windows), remote con l'alias `github-personal`, e dopo il primo commit verifica `git log -1 --format="%an <%ae>"`. Mai repo dentro cartelle di sync cloud.
 9. Le operazioni di `git add`, commit e push restano sempre manuali dell'utente: l'agente prepara i file, non committa.

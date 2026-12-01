@@ -1,8 +1,8 @@
 # Guida all'uso di windows-status
 
-> Come si usa il progetto, tutto, in un posto solo. **Meta' di questo file e' generata dal progetto stesso**: le tabelle fra i marcatori `<!-- GENERATO -->` nascono da `Avvia.ps1`, dalla cartella `scripts\`, da `docs\` e dal manifesto degli strumenti di terze parti. Si rigenerano con `.\scripts\Aggiorna-Guida.ps1 -Applica` e non si scrivono a mano, cosi' che una capacita' nuova non possa restare fuori dalla guida in silenzio.
+> Come si usa il progetto, tutto, in un posto solo. **Metà di questo file è generata dal progetto stesso**: le tabelle fra i marcatori `<!-- GENERATO -->` nascono da `Avvia.ps1`, dalla cartella `scripts\`, da `docs\` e dal manifesto degli strumenti di terze parti. Si rigenerano con `.\scripts\Aggiorna-Guida.ps1 -Applica` e non si scrivono a mano, così che una capacità nuova non possa restare fuori dalla guida in silenzio.
 >
-> Per il percorso completo su una macchina appena accesa c'e' un file a parte: `LEGGIMI-PC-NUOVO.md`.
+> Per il percorso completo su una macchina appena accesa c'è un file a parte: `LEGGIMI-PC-NUOVO.md`.
 
 ## Da dove si parte, sempre
 
@@ -12,39 +12,39 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\Avvia.ps1
 ```
 
-`Avvia.ps1` e' il punto d'ingresso unico: non fa niente da se', chiama gli script di `scripts\`. Le voci marcate `sola lettura` sono sicure ovunque e in qualunque momento; quelle marcate `MODIFICA` chiedono conferma e presuppongono il paracadute (immagine recente piu' punto di ripristino).
+`Avvia.ps1` è il punto d'ingresso unico: non fa niente da sé, chiama gli script di `scripts\`. Le voci marcate `sola lettura` sono sicure ovunque e in qualunque momento; quelle marcate `MODIFICA` chiedono conferma e presuppongono il paracadute (immagine recente più punto di ripristino).
 
-Molte voci danno molto di piu' da **amministratore**: senza, allo snapshot mancano BitLocker, Secure Boot, TPM, Defender e i dati degli altri account, e il riepilogo lo dichiara.
+Molte voci danno molto di più da **amministratore**: senza, allo snapshot mancano BitLocker, Secure Boot, TPM, Defender e i dati degli altri account, e il riepilogo lo dichiara.
 
 ## Voglio fare una cosa precisa
 
 | Se vuoi... | Fai |
 |---|---|
-| sapere com'e' messa questa macchina, adesso | voce `1`, poi `2b` per il report leggibile |
-| sapere **cosa e' cambiato** da ieri | voce `1` e poi `2` (confronto fra gli ultimi due snapshot) |
-| capire perche' la macchina e' lenta o instabile | voci `2c`, `2f`, e `2d` se il sospetto e' PowerPoint |
+| sapere com'è messa questa macchina, adesso | voce `1`, poi `2b` per il report leggibile |
+| sapere **cosa è cambiato** da ieri | voce `1` e poi `2` (confronto fra gli ultimi due snapshot) |
+| capire perché la macchina è lenta o instabile | voci `2c`, `2f`, e `2d` se il sospetto è PowerPoint |
 | portare la macchina alle best practice di sicurezza | voce `3` (solo report), poi `4` (applicazione guidata) |
 | **preparare un PC nuovo** | `LEGGIMI-PC-NUOVO.md`, poi voce `P` |
 | preparare la chiavetta per un PC senza rete | voce `11`, dalla macchina **vecchia** |
-| censire una macchina che non ha questo progetto | voce `10` qui, oppure `scripts\censimento\` copiato la' |
+| censire una macchina che non ha questo progetto | voce `10` qui, oppure `scripts\censimento\` copiato là |
 | accendere il monitoraggio continuo del parco | voce `12` sull'hub, e il passo `MONITORAGGIO` sui PC |
 | ritrovare i log di tutte le macchine insieme | Loki sull'hub e il passo `LOG` sui PC, vedi `docs/17` |
 | reinstallare i programmi su una macchina nuova | voce `5`, con il `software_winget.json` della vecchia |
-| fotografare da solo, ogni giorno | voce `6i` (attivita' pianificata, opt-in) |
+| fotografare da solo, ogni giorno | voce `6i` (attività pianificata, opt-in) |
 | riprendere le sessioni degli agenti dopo un crash dei terminali | `docs/19`, poi voci `14` e `14s`; la copia si fa da riga di comando con `-Applica` |
 
 ## Il menu, voce per voce
 
-Questa tabella e' generata da `Avvia.ps1`: se una voce c'e' li', e' qui.
+Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 
 <!-- GENERATO: menu -->
 | Voce | Cosa fa | Tipo | Script |
 |---|---|---|---|
 | `1` | Fotografa lo stato (snapshot completo) | sola lettura | `Snapshot-Stato.ps1` |
-| `2` | Confronta i due snapshot piu recenti | sola lettura | `Compare-Snapshot.ps1` |
+| `2` | Confronta i due snapshot più recenti | sola lettura | `Compare-Snapshot.ps1` |
 | `2b` | Genera report HTML dell'ultimo snapshot | sola lettura | `Genera-Report.ps1` |
 | `2c` | Controlla salute e stabilita (registro eventi) | sola lettura | `Controlla-Salute.ps1` |
-| `2d` | Diagnostica PowerPoint lento (cache identita Office) | sola lettura | `Diagnostica-PowerPoint.ps1` |
+| `2d` | Diagnostica PowerPoint lento (cache identità Office) | sola lettura | `Diagnostica-PowerPoint.ps1` |
 | `2e` | Bonifica cache PowerPoint (profilo corrente) | **MODIFICA** | `Diagnostica-PowerPoint.ps1` |
 | `2f` | Diagnostica memoria vincolata (detentore e proiezione) | sola lettura | `Diagnostica-Vincolata.ps1` |
 | `2g` | Verifica rilascio vincolata (termina il sospetto) | **MODIFICA** | `Diagnostica-Vincolata.ps1` |
@@ -55,8 +55,8 @@ Questa tabella e' generata da `Avvia.ps1`: se una voce c'e' li', e' qui.
 | `4` | Applica baseline di sicurezza (guidato) | **MODIFICA** | `Allinea-BestPractice.ps1` |
 | `5` | Reinstalla software da winget export | **MODIFICA** | `Reinstall-Software.ps1` |
 | `6` | Snapshot periodico: stato | sola lettura | `Pianifica-Snapshot.ps1` |
-| `6i` | Snapshot periodico: INSTALLA (attivita pianif.) | **MODIFICA** | `Pianifica-Snapshot.ps1` |
-| `7` | Check salute periodico: INSTALLA (attivita pianif.) | **MODIFICA** | `Controlla-Salute.ps1` |
+| `6i` | Snapshot periodico: INSTALLA (attività pianif.) | **MODIFICA** | `Pianifica-Snapshot.ps1` |
+| `7` | Check salute periodico: INSTALLA (attività pianif.) | **MODIFICA** | `Controlla-Salute.ps1` |
 | `8` | Design system di account: verifica la propagazione | sola lettura | `Installa-DesignSystem.ps1` |
 | `9` | PC NUOVO: piano della prima installazione | sola lettura | `Prima-Installazione.ps1` |
 | `9s` | PC NUOVO: scarica e verifica gli strumenti | sola lettura | `Prima-Installazione.ps1` |
@@ -70,7 +70,7 @@ Questa tabella e' generata da `Avvia.ps1`: se una voce c'e' li', e' qui.
 | `13` | Scorciatoia Ctrl+Alt+Q (terminale admin): stato | sola lettura | `Scorciatoia-TerminaleAdmin.ps1` |
 | `14` | Crash dei terminali: copie shadow utilizzabili | sola lettura | `Recupera-DaShadow.ps1` |
 | `14s` | Crash dei terminali: sessioni recuperate | sola lettura | `Riapri-Sessione.ps1` |
-| `G` | Guida: e' allineata al progetto? | sola lettura | `Aggiorna-Guida.ps1` |
+| `G` | Guida: è allineata al progetto? | sola lettura | `Aggiorna-Guida.ps1` |
 | `Ga` | Guida: riallinea GUIDA.md al progetto | sola lettura | `Aggiorna-Guida.ps1` |
 
 Voci totali: 32, di cui 8 che modificano il sistema.
@@ -78,7 +78,7 @@ Voci totali: 32, di cui 8 che modificano il sistema.
 
 ## Gli strumenti
 
-Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stessa intestazione. Quelli direttamente in `scripts/` ricavano la radice del progetto dalla cartella genitore e devono restare li'; quelli in `scripts/rmm/` e `scripts/censimento/` no, e infatti funzionano anche da soli, copiati altrove.
+Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stessa intestazione. Quelli direttamente in `scripts/` ricavano la radice del progetto dalla cartella genitore e devono restare lì; quelli in `scripts/rmm/` e `scripts/censimento/` no, e infatti funzionano anche da soli, copiati altrove.
 
 <!-- GENERATO: strumenti -->
 | Script | A cosa serve |
@@ -88,8 +88,8 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 | `scripts/Allinea-BestPractice.ps1` | Allinea un PC Windows 11 al baseline di sicurezza |
 | `scripts/Campiona-Vincolata.ps1` | Campionatore di SOLA LETTURA della memoria vincolata |
 | `scripts/Canale-GPU.ps1` | Tiene aperto il canale verso il server di inferenza con GPU, a livello di macchina. |
-| `scripts/Compare-Snapshot.ps1` | Confronta due snapshot e mostra COSA E' CAMBIATO |
-| `scripts/Controlla-Salute.ps1` | Check di SOLA LETTURA di salute e stabilita' del PC |
+| `scripts/Compare-Snapshot.ps1` | Confronta due snapshot e mostra COSA È CAMBIATO |
+| `scripts/Controlla-Salute.ps1` | Check di SOLA LETTURA di salute e stabilità del PC |
 | `scripts/Diagnostica-PowerPoint.ps1` | Diagnosi di PowerPoint lento (cache identità Office) |
 | `scripts/Diagnostica-Vincolata.ps1` | Chi trattiene la memoria vincolata che cresce |
 | `scripts/Espelli-Supporto.ps1` | chi tiene occupato un disco USB, e poi l'espulsione |
@@ -120,16 +120,16 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 |---|---|
 | `docs/00_GUIDA_OTTIMIZZAZIONE.md` | 00 -  Ottimizzazione e debloating reale (PC Entra ID joined) |
 | `docs/01_MAPPA_CONFIGURAZIONE.md` | 01 -  Mappa configurazione (documento vivo) |
-| `docs/02_VEEAM_BACKUP_PORTABILITA.md` | 02 — Veeam su NAS: backup ripristinabile su un altro PC, in qualsiasi momento |
-| `docs/03_HANDOFF_CLAUDE_CODE.md` | 03 — Handoff a Claude Code su `E:\windows-status` |
-| `docs/04_GIT_VERSIONAMENTO_MULTIACCOUNT.md` | 04 — Versionamento git multi-account (identità personale su PC aziendale) |
+| `docs/02_VEEAM_BACKUP_PORTABILITA.md` | 02 - Veeam su NAS: backup ripristinabile su un altro PC, in qualsiasi momento |
+| `docs/03_HANDOFF_CLAUDE_CODE.md` | 03 - Handoff a Claude Code su `E:\windows-status` |
+| `docs/04_GIT_VERSIONAMENTO_MULTIACCOUNT.md` | 04 - Versionamento git multi-account (identità personale su PC aziendale) |
 | `docs/05_QUICKSTART.md` | 05 - Quickstart: come si usa `windows-status` |
 | `docs/06_RACCORDO_CHECKLIST_VA.md` | 06 - Raccordo con la checklist di remediation (Vulnerability Assessment) |
-| `docs/07_SALUTE_E_STABILITA.md` | 07 — Salute e stabilità (registro eventi, memoria, crash) |
-| `docs/08_MONITORAGGIO_BACKUP_VEEAM.md` | 08 — Monitoraggio del backup Veeam: rilevare il guasto silenzioso |
-| `docs/09_TOOLCHAIN_DA_ALTRI_PROGETTI.md` | 09 — Toolchain aggiunta dagli altri progetti della macchina |
-| `docs/10_CODEX_CLI_E_WORKSPACE_OPENAI.md` | 10 — Codex CLI e workspace OpenAI |
-| `docs/11_ORCHESTRAZIONE_AGENTI_SU_WINDOWS.md` | 11 — Orchestrazione di piu' agenti da terminale su Windows 11 |
+| `docs/07_SALUTE_E_STABILITA.md` | 07 - Salute e stabilità (registro eventi, memoria, crash) |
+| `docs/08_MONITORAGGIO_BACKUP_VEEAM.md` | 08 - Monitoraggio del backup Veeam: rilevare il guasto silenzioso |
+| `docs/09_TOOLCHAIN_DA_ALTRI_PROGETTI.md` | 09 - Toolchain aggiunta dagli altri progetti della macchina |
+| `docs/10_CODEX_CLI_E_WORKSPACE_OPENAI.md` | 10 - Codex CLI e workspace OpenAI |
+| `docs/11_ORCHESTRAZIONE_AGENTI_SU_WINDOWS.md` | 11 - Orchestrazione di più agenti da terminale su Windows 11 |
 | `docs/12_POWERPOINT_LENTO_DOCTOIDMAPPING.md` | 12 - PowerPoint lento: la cache DocToIdMapping |
 | `docs/13_MEMORIA_VINCOLATA_HANDLE_LEAK.md` | 13 - Memoria vincolata che cresce: una perdita di handle di sezione |
 | `docs/14_DESIGN_SYSTEM_DI_ACCOUNT.md` | 14 - Design system ereditato da un account |
@@ -142,7 +142,7 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 
 ## I progetti di terze parti che il progetto usa
 
-Nessuno di questi vive nel repository: il manifesto `scripts\prima-installazione\strumenti.json` ne appunta la versione e il digest, e gli script li scaricano e li **verificano** prima di eseguirli. Non si usa mai la forma `irm <url> | iex` che alcuni di loro consigliano: esegue codice che nessuno ha guardato e non e' ripetibile.
+Nessuno di questi vive nel repository: il manifesto `scripts\prima-installazione\strumenti.json` ne appunta la versione e il digest, e gli script li scaricano e li **verificano** prima di eseguirli. Non si usa mai la forma `irm <url> | iex` che alcuni di loro consigliano: esegue codice che nessuno ha guardato e non è ripetibile.
 
 <!-- GENERATO: terze-parti -->
 | Progetto | Licenza | Versione appuntata | Ruolo | Piattaforma |
@@ -159,16 +159,16 @@ Nessuno di questi vive nel repository: il manifesto `scripts\prima-installazione
 Tutti appuntati a una versione immutabile e verificati per digest SHA-256 prima dell'esecuzione.
 <!-- FINE GENERATO: terze-parti -->
 
-Se un digest non corrisponde, la catena si ferma e va bene cosi': vuol dire che il progetto a monte e' cambiato o che il file e' stato alterato. La risposta non e' aggiornare il manifesto, e' guardare perche'. La procedura per aggiornare una versione di proposito sta in `docs/16`.
+Se un digest non corrisponde, la catena si ferma e va bene così: vuol dire che il progetto a monte è cambiato o che il file è stato alterato. La risposta non è aggiornare il manifesto, è guardare perché. La procedura per aggiornare una versione di proposito sta in `docs/16`.
 
 ## Le regole che valgono sempre
 
 1. **Sola lettura per default.** Qualunque cosa modifichi va prima proposta e poi confermata.
-2. **Prima il paracadute.** Immagine recente piu' punto di ripristino, prima di toccare.
+2. **Prima il paracadute.** Immagine recente più punto di ripristino, prima di toccare.
 3. **Una categoria alla volta**, con verifica in mezzo.
 4. **Macchina aziendale**: non si toccano Windows Update, Defender, attivazione Office, Edge, OneDrive e telemetria senza un ordine esplicito. Gli script che potrebbero farlo si fermano da soli e chiedono `-ForzaAziendale`.
-5. **Mai segreti nel repository.** Il repo e' pubblico: nei file tracciati si usano segnaposto, i valori reali vivono in `CLAUDE.local.md` e in `profilo.json`, entrambi ignorati da git.
-6. **Tutto a changelog**, nella mappa: data, cosa, perche', come si annulla.
+5. **Mai segreti nel repository.** Il repo è pubblico: nei file tracciati si usano segnaposto, i valori reali vivono in `CLAUDE.local.md` e in `profilo.json`, entrambi ignorati da git.
+6. **Tutto a changelog**, nella mappa: data, cosa, perché, come si annulla.
 7. **`git add`, commit e push restano scelte umane.**
 
 ## Come si tiene aggiornata questa guida
@@ -181,6 +181,6 @@ Le parti fra i marcatori si rigenerano:
 .\scripts\Aggiorna-Guida.ps1 -Verifica    # esce 1 se non lo e', per un controllo pre-commit
 ```
 
-Una capacita' nuova e' finita quando: lo script c'e', ha la sua riga di sintesi nell'intestazione, ha una voce in `Avvia.ps1`, ha un documento in `docs\`, e questa guida e' stata rigenerata. Finche' uno di questi manca, la capacita' esiste per chi l'ha scritta e non per chi aprira' il progetto fra sei mesi.
+Una capacità nuova è finita quando: lo script c'è, ha la sua riga di sintesi nell'intestazione, ha una voce in `Avvia.ps1`, ha un documento in `docs\`, e questa guida è stata rigenerata. Finché uno di questi manca, la capacità esiste per chi l'ha scritta e non per chi aprirà il progetto fra sei mesi.
 
-Le parti **fuori** dai marcatori - la tabella "voglio fare una cosa precisa" qui sopra, soprattutto - restano scritte a mano, perche' nessun generatore sa dire a cosa serve davvero una cosa. Quelle si aggiornano con le dita.
+Le parti **fuori** dai marcatori - la tabella "voglio fare una cosa precisa" qui sopra, soprattutto - restano scritte a mano, perché nessun generatore sa dire a cosa serve davvero una cosa. Quelle si aggiornano con le dita.

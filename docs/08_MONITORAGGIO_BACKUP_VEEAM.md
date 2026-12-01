@@ -1,4 +1,4 @@
-# 08 — Monitoraggio del backup Veeam: rilevare il guasto silenzioso
+# 08 - Monitoraggio del backup Veeam: rilevare il guasto silenzioso
 
 Il documento `02_VEEAM_BACKUP_PORTABILITA.md` spiega **come si configura** il backup e come si ripristina. Questo copre la domanda successiva, che è diversa e più insidiosa: **come si scopre che il backup ha smesso di funzionare**. La risposta non è ovvia, perché il modo tipico in cui un job di backup muore non produce nessun segnale che qualcuno guardi.
 
@@ -12,11 +12,11 @@ La sequenza è accertata dal canale `Microsoft-Windows-Partition/Diagnostic`, ev
 
 | Ora (10/08/2026) | Partizioni | GUID `{GUID-precedente}` | GUID `{GUID-nuovo}` |
 |---|---|---|---|
-| 09:02:21 | 4 | presente | — |
-| 09:03:51 | 4 | presente | — |
-| **09:03:51** | **3** | — | — |
-| **09:03:51** | **4** | — | presente |
-| 09:04:31 | 4 | — | presente |
+| 09:02:21 | 4 | presente | - |
+| 09:03:51 | 4 | presente | - |
+| **09:03:51** | **3** | - | - |
+| **09:03:51** | **4** | - | presente |
+| 09:04:31 | 4 | - | presente |
 
 Tre eventi nello stesso secondo: la partizione di ripristino è stata **eliminata e ricreata** durante il ciclo di servicing di `KB5101711` e `KB5101684` (primo evento CBS alle 09:08:24). Il job Veeam, configurato a livello di volume, memorizzava il GUID vecchio e ha iniziato a fallire in `Preparing for backup` con `Error: Cannot find volume \\?\Volume{...}`.
 
@@ -57,7 +57,7 @@ I due script in `scripts\rmm\` non appartengono alla catena locale dello snapsho
 
 Servono entrambi e non sono alternativi: il secondo previene la causa accertata, il primo rileva qualunque altra modalità di guasto.
 
-### 3a. `Veeam-BackupFreshness.ps1` — misurare l'assenza di un successo
+### 3a. `Veeam-BackupFreshness.ps1` - misurare l'assenza di un successo
 
 Il principio è misurare l'**assenza di un successo recente**, non la presenza di un errore. È una scelta deliberata: un monitor guidato dagli eventi è cieco ai guasti silenziosi, cioè servizio fermo, job disabilitato, attività pianificata cancellata, macchina spenta nella finestra di backup. Un monitor guidato dall'età li copre tutti.
 
@@ -68,7 +68,7 @@ La metrica primaria sono le ore dall'ultimo evento **`10010`**, cioè *restore p
 | ID | Significato |
 |---|---|
 | `110` | job avviato |
-| `190` | job terminato — **livello = esito** |
+| `190` | job terminato - **livello = esito** |
 | `191` | terminato con errore, sarà ritentato |
 | `10010` | restore point creato |
 | `10050` | restore point rimosso per retention |
@@ -86,7 +86,7 @@ RetryWarnCount = 5
 
 Due scelte di robustezza per la flotta. Il livello dell'evento è letto come **valore numerico** (`$_.Level`) e non come `LevelDisplayName`, che su un sistema in italiano restituisce "Errore", "Avviso" e "Informazioni" e romperebbe lo script su macchine con locale diverso: è una cautela che questo progetto conosce già, avendo un sistema operativo italiano. E se né il servizio né il canale eventi esistono lo script esce con `0` e un messaggio informativo, quindi è sicuro distribuirlo su tutta la flotta senza escludere le macchine prive di agent.
 
-### 3b. `Disk-LayoutDrift.ps1` — prevenire la causa accertata
+### 3b. `Disk-LayoutDrift.ps1` - prevenire la causa accertata
 
 Salva una baseline dei GUID di volume dei dischi fissi e a ogni esecuzione la confronta. Se un GUID scompare o ne compare uno nuovo allerta **prima** che il job Veeam fallisca, e stampa la procedura di riallineamento.
 

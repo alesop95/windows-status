@@ -1,12 +1,12 @@
-# 07 — Salute e stabilità (registro eventi, memoria, crash)
+# 07 - Salute e stabilità (registro eventi, memoria, crash)
 
-Lo snapshot fotografa la **configurazione**; il Compare ne segnala le **variazioni di sicurezza**. Nessuno dei due guarda però *come si sta comportando* la macchina: crash, schermate blu, esaurimento di memoria, errori hardware. Questo documento copre quella dimensione — la **stabilità** — con un check ripetibile (`scripts\Controlla-Salute.ps1`) e un setup per tenerla sotto controllo nel tempo.
+Lo snapshot fotografa la **configurazione**; il Compare ne segnala le **variazioni di sicurezza**. Nessuno dei due guarda però *come si sta comportando* la macchina: crash, schermate blu, esaurimento di memoria, errori hardware. Questo documento copre quella dimensione - la **stabilità** - con un check ripetibile (`scripts\Controlla-Salute.ps1`) e un setup per tenerla sotto controllo nel tempo.
 
 > Origine: incidente del **2026-06-30**. Tre app (Telegram, VS Code, Chrome) terminate quasi in contemporanea; dal registro eventi è emerso un **esaurimento di memoria/commit**, non un guasto hardware. Da lì è nato questo check. Il dettaglio dell'incidente sta in `_notes\` (locale, non versionato).
 
 ---
 
-## 1. Il check (`Controlla-Salute.ps1`) — sola lettura
+## 1. Il check (`Controlla-Salute.ps1`) - sola lettura
 
 ```powershell
 .\scripts\Controlla-Salute.ps1                 # ultimi 14 giorni
@@ -29,13 +29,13 @@ Interroga in sola lettura il registro eventi e lo stato live e produce `snapshot
 Chiude con un **VERDETTO** che classifica i segnali in `ALERT` / `WARN`. Per i dati di sistema e i BSOD conviene eseguirlo da **PowerShell amministratore** (il riepilogo segnala con quali privilegi è girato).
 
 ### Codici di esaurimento memoria (la chiave di lettura)
-Lo stesso problema — "memoria finita" — si presenta con facce diverse. Mappa di riferimento:
+Lo stesso problema - "memoria finita" - si presenta con facce diverse. Mappa di riferimento:
 
 | Codice | Significato | Dove si vede |
 |---|---|---|
-| `0xc000012d` | `STATUS_COMMITMENT_LIMIT` — commit esaurito: il processo **non parte** | dialogo "Impossibile avviare correttamente l'applicazione" |
+| `0xc000012d` | `STATUS_COMMITMENT_LIMIT` - commit esaurito: il processo **non parte** | dialogo "Impossibile avviare correttamente l'applicazione" |
 | `0xe0000008` | OOM di **Chromium/Electron** | Chrome, VS Code, Edge, app Electron (anche reason `oom`, code `-536870904`) |
-| `0xc0000017` | `STATUS_NO_MEMORY` — allocazione fallita | crash generici |
+| `0xc0000017` | `STATUS_NO_MEMORY` - allocazione fallita | crash generici |
 | `0x8007000e` | `E_OUTOFMEMORY` | runtime COM/.NET |
 | `0xc0000005` | Access Violation (puntatore nullo) | *spesso conseguenza*: un'allocazione fallita restituisce `NULL`, poi dereferenziato |
 
