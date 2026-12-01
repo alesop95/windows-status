@@ -1,8 +1,8 @@
-# 03 — Handoff a Claude Code su `E:\windows-status`
+# 03 - Handoff a Claude Code su `E:\windows-status`
 
 Quando vuoi che l'assistente lavori **sulla macchina** (legge lo stato reale, aggiorna la mappa, genera comandi sui dati veri), passi a **Claude Code** dentro il progetto. Il file `CLAUDE.md` (già nella cartella) gli dà contesto e paletti di sicurezza: non serve riscriverlo.
 
-> Da fare **dopo** Fasi 1–5 (mappatura, paracadute, pulizia, re-mappatura, backup+test).
+> Da fare **dopo** Fasi 1-5 (mappatura, paracadute, pulizia, re-mappatura, backup+test).
 
 ---
 

@@ -1,6 +1,6 @@
 # windows-status
 
-Fotografia **completa e ripristinabile** di un PC Windows 11, e progetto vivo per tenerla aggiornata nel tempo. Pensato per la mia macchina aziendale (registrata al tenant Microsoft 365 in modalità workplace join — non Entra ID joined né gestita da Intune — con backup Veeam Agent verso NAS) ma scritto in modo generico e riusabile **ovunque**.
+Fotografia **completa e ripristinabile** di un PC Windows 11, e progetto vivo per tenerla aggiornata nel tempo. Pensato per la mia macchina aziendale (registrata al tenant Microsoft 365 in modalità workplace join - non Entra ID joined né gestita da Intune - con backup Veeam Agent verso NAS) ma scritto in modo generico e riusabile **ovunque**.
 
 > Gli script sono **proprietari**: la cartella `snapshots/` (dati specifici della macchina) è ignorata da git; si versionano gli script e i documenti.
 
@@ -31,7 +31,7 @@ Il "ripristino ovunque" poggia su due gambe:
 
 ## Uso
 
-**Snapshot completo** (consigliato: da PowerShell **amministratore**, altrimenti mancano BitLocker, Secure Boot, TPM, Defender e i dati degli altri account — il riepilogo segnala con cosa è stato eseguito):
+**Snapshot completo** (consigliato: da PowerShell **amministratore**, altrimenti mancano BitLocker, Secure Boot, TPM, Defender e i dati degli altri account - il riepilogo segnala con cosa è stato eseguito):
 
 ```powershell
 cd <cartella del progetto>
@@ -59,7 +59,7 @@ L'attività gira come l'utente e non come SYSTEM, e la ragione è vincolante: il
 .\scripts\Compare-Snapshot.ps1 -Old <cartella> -New <cartella>
 ```
 
-**Allineamento al baseline di sicurezza** (porta un PC vergine o difforme alle best practice; il report è sola lettura e sicuro ovunque, l'applicazione modifica il sistema e va fatta dopo aver verificato il paracadute — immagine recente + punto di ripristino):
+**Allineamento al baseline di sicurezza** (porta un PC vergine o difforme alle best practice; il report è sola lettura e sicuro ovunque, l'applicazione modifica il sistema e va fatta dopo aver verificato il paracadute - immagine recente + punto di ripristino):
 
 ```powershell
 .\scripts\Allinea-BestPractice.ps1           # REPORT del divario (non modifica nulla)

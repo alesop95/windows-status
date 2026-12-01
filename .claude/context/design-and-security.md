@@ -5,7 +5,7 @@ generated-date: 2026-06-10
 covers-paths:
   - scripts/*.ps1
   - .gitignore
-last-verified-commit: d98a77d
+last-verified-commit: 8db5c1b
 ---
 
 # Design e sicurezza applicativa

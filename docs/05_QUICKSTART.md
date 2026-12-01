@@ -59,17 +59,17 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 ## Le tre regole d'oro
 1. **Sempre da amministratore** (Win+X -> Terminale Admin). Senza, mancano BitLocker, Secure Boot, TPM, Defender, secedit e gli altri account; il riepilogo lo segnala in testa.
-2. **Confronta snapshot omogenei** (elevato con elevato): il Compare avvisa se i privilegi differiscono, perche da admin "si vede di piu" e il diff diventa rumore di visibilita.
+2. **Confronta snapshot omogenei** (elevato con elevato): il Compare avvisa se i privilegi differiscono, perché da admin "si vede di più" e il diff diventa rumore di visibilita.
 3. **Se il repo e pubblico**: gli snapshot restano in `snapshots\` (ignorata da git), la mappa coi dati reali e la copia `*.compilata.md` (ignorata), e nei file tracciati vanno solo segnaposto. I valori reali vivono in `CLAUDE.local.md`.
 
 ## Le categorie di alert del Compare
 `ADMIN` (nuovi amministratori) - `ACCOUNT` (creati/riabilitati) - `AUTORUN` (avvio + registro profondo) - `TASK` (task nuove o azione cambiata) - `PORTE` (nuove porte in ascolto) - `SERVIZI` (nuovi, StartMode/account cambiati, percorsi non quotati) - `DRIVER` (non firmati) - `POSTURA` (Secure Boot, TPM, VBS, UAC, SMB, RDP... cambiati) - `DEFENDER` (nuove esclusioni, ASR indebolite) - `FIREWALL` (nuove regole inbound) - `TRUST` (nuove root CA, publisher, hosts modificato) - `BROWSER` (nuove estensioni). Regola di triage: *ogni alert e legittimo solo dopo che sai spiegarlo*.
 
 ## Ripristino su un altro PC (le due gambe)
-Immagine **Veeam** (bare metal, vedi `02_VEEAM_BACKUP_PORTABILITA.md`) + questo repo: `Reinstall-Software.ps1` per i programmi, `task_xml\` per le attivita pianificate, `wifi\` e `associazioni_file.xml` per le impostazioni, i file `utenti\` per ricostruire Claude/git/SSH, la mappa per tutto il resto. Per gli agenti usa `scripts\Agenti.ps1 verifica` e `installa` con il template `agenti-terminale`; per npm globale, `pip --user`, SDK .NET e cache Playwright vedi `02_VEEAM_BACKUP_PORTABILITA.md` e `09_TOOLCHAIN_DA_ALTRI_PROGETTI.md`.
+Immagine **Veeam** (bare metal, vedi `02_VEEAM_BACKUP_PORTABILITA.md`) + questo repo: `Reinstall-Software.ps1` per i programmi, `task_xml\` per le attività pianificate, `wifi\` e `associazioni_file.xml` per le impostazioni, i file `utenti\` per ricostruire Claude/git/SSH, la mappa per tutto il resto. Per gli agenti usa `scripts\Agenti.ps1 verifica` e `installa` con il template `agenti-terminale`; per npm globale, `pip --user`, SDK .NET e cache Playwright vedi `02_VEEAM_BACKUP_PORTABILITA.md` e `09_TOOLCHAIN_DA_ALTRI_PROGETTI.md`.
 
 ## Modifiche al sistema (debloating, hardening): regole
-Tutto ciò che MODIFICA il sistema (debloating, servizi, registro, RDP, ecc.) NON è automatico: si propone, si applica a micro-step, **una categoria alla volta**, con paracadute (immagine Veeam recente + punto di ripristino) prima, e riavvio + verifica (Outlook/Teams/OneDrive/VPN/SSO) dopo. Ogni modifica effettiva va a changelog nella mappa con: data, cosa, perche, come si annulla.
+Tutto ciò che MODIFICA il sistema (debloating, servizi, registro, RDP, ecc.) NON è automatico: si propone, si applica a micro-step, **una categoria alla volta**, con paracadute (immagine Veeam recente + punto di ripristino) prima, e riavvio + verifica (Outlook/Teams/OneDrive/VPN/SSO) dopo. Ogni modifica effettiva va a changelog nella mappa con: data, cosa, perché, come si annulla.
 
 ## Sistema di progetto (per Claude Code)
 A inizio sessione Claude legge `.claude\memory\index.md` (commit di riferimento, stato schede, **punto di ripresa**) e riparte da lì. `progress.md` è la storia, `decisions.md` le decisioni (ADR), le schede `context\` descrivono il codice. Commit e push restano sempre manuali.

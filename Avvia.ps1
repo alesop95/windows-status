@@ -28,10 +28,10 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 
 $voci = @(
   @{ N='1'; Titolo='Fotografa lo stato (snapshot completo)';      Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Snapshot-Stato.ps1') } }
-  @{ N='2'; Titolo='Confronta i due snapshot piu recenti';        Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Compare-Snapshot.ps1') } }
+  @{ N='2'; Titolo='Confronta i due snapshot più recenti';        Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Compare-Snapshot.ps1') } }
   @{ N='2b';Titolo='Genera report HTML dell''ultimo snapshot';     Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Genera-Report.ps1') } }
   @{ N='2c';Titolo='Controlla salute e stabilita (registro eventi)'; Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Controlla-Salute.ps1') } }
-  @{ N='2d';Titolo='Diagnostica PowerPoint lento (cache identita Office)'; Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Diagnostica-PowerPoint.ps1') } }
+  @{ N='2d';Titolo='Diagnostica PowerPoint lento (cache identità Office)'; Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Diagnostica-PowerPoint.ps1') } }
   @{ N='2e';Titolo='Bonifica cache PowerPoint (profilo corrente)'; Tipo='MODIFICA';         Azione={ & (Join-Path $scripts 'Diagnostica-PowerPoint.ps1') -Bonifica } }
   @{ N='2f';Titolo='Diagnostica memoria vincolata (detentore e proiezione)'; Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Diagnostica-Vincolata.ps1') } }
   @{ N='2g';Titolo='Verifica rilascio vincolata (termina il sospetto)'; Tipo='MODIFICA';    Azione={ & (Join-Path $scripts 'Diagnostica-Vincolata.ps1') -VerificaRilascio } }
@@ -42,8 +42,8 @@ $voci = @(
   @{ N='4'; Titolo='Applica baseline di sicurezza (guidato)';     Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Allinea-BestPractice.ps1') -Apply } }
   @{ N='5'; Titolo='Reinstalla software da winget export';        Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Reinstall-Software.ps1') } }
   @{ N='6'; Titolo='Snapshot periodico: stato';                   Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Pianifica-Snapshot.ps1') } }
-  @{ N='6i';Titolo='Snapshot periodico: INSTALLA (attivita pianif.)'; Tipo='MODIFICA';      Azione={ & (Join-Path $scripts 'Pianifica-Snapshot.ps1') -Installa } }
-  @{ N='7'; Titolo='Check salute periodico: INSTALLA (attivita pianif.)'; Tipo='MODIFICA';  Azione={ & (Join-Path $scripts 'Controlla-Salute.ps1') -Installa } }
+  @{ N='6i';Titolo='Snapshot periodico: INSTALLA (attività pianif.)'; Tipo='MODIFICA';      Azione={ & (Join-Path $scripts 'Pianifica-Snapshot.ps1') -Installa } }
+  @{ N='7'; Titolo='Check salute periodico: INSTALLA (attività pianif.)'; Tipo='MODIFICA';  Azione={ & (Join-Path $scripts 'Controlla-Salute.ps1') -Installa } }
   @{ N='8'; Titolo='Design system di account: verifica la propagazione'; Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Installa-DesignSystem.ps1') -Verifica } }
   @{ N='9'; Titolo='PC NUOVO: piano della prima installazione';     Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') } }
   @{ N='9s';Titolo='PC NUOVO: scarica e verifica gli strumenti';    Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') -Scarica } }
@@ -57,7 +57,7 @@ $voci = @(
   @{ N='13';Titolo='Scorciatoia Ctrl+Alt+Q (terminale admin): stato'; Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Scorciatoia-TerminaleAdmin.ps1') } }
   @{ N='14';Titolo='Crash dei terminali: copie shadow utilizzabili';  Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Recupera-DaShadow.ps1') -Prima ([datetime](Read-Host 'Ora del crash (aaaa-mm-gg hh:mm)')) } }
   @{ N='14s';Titolo='Crash dei terminali: sessioni recuperate';      Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Riapri-Sessione.ps1') -Recupero (Read-Host 'Cartella del recupero') } }
-  @{ N='G'; Titolo='Guida: e'' allineata al progetto?';                Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') } }
+  @{ N='G'; Titolo='Guida: è allineata al progetto?';                Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') } }
   @{ N='Ga';Titolo='Guida: riallinea GUIDA.md al progetto';           Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') -Applica } }
 )
 

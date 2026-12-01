@@ -1,6 +1,6 @@
 ﻿<#
 ================================================================================
- Compare-Snapshot.ps1 — Confronta due snapshot e mostra COSA E' CAMBIATO
+ Compare-Snapshot.ps1 — Confronta due snapshot e mostra COSA È CAMBIATO
 ================================================================================
  USO
    .\Compare-Snapshot.ps1                     # confronta i due snapshot piu recenti
