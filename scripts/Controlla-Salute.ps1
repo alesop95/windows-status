@@ -241,6 +241,43 @@ try {
     } else { Add-Sum '  Nessun errore reale di file system/disco (gli eventi NTFS 98 "volume integro" sono esclusi a posta).' }
 } catch { Add-Sum "Lettura errori disco fallita: $_" }
 
+# --- 8. STRUMENTI CONDIVISI FRA LAVORO E PERSONALE --------------------------
+# gitleaks: un solo programma per tutti i progetti, nessuna configurazione globale.
+# Ogni progetto passa la propria con --config, che vince su tutto il resto; una
+# variabile globale o un file nel profilo utente farebbe leggere a un progetto
+# le regole e le eccezioni di un altro (docs\09, voce del 04/12/2026).
+Section '8. STRUMENTI CONDIVISI FRA LAVORO E PERSONALE (gitleaks)'
+try {
+    $gl = Get-Command gitleaks -ErrorAction SilentlyContinue
+    if($gl){ $glPath = $gl.Source }
+    else {
+        $alt = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\gitleaks.exe'
+        $glPath = if(Test-Path -LiteralPath $alt){ $alt } else { $null }
+    }
+    if($glPath){
+        $ver = (& $glPath version 2>$null | Select-Object -First 1)
+        Add-Sum "gitleaks presente, versione $ver"
+    } else {
+        Add-Alert 'WARN' 'STRUMENTI' 'gitleaks assente: i progetti non possono controllare i segreti prima del commit (docs\09)'
+    }
+    $globali = 0
+    foreach($scope in 'User','Machine','Process'){
+        foreach($v in 'GITLEAKS_CONFIG','GITLEAKS_CONFIG_TOML'){
+            if([Environment]::GetEnvironmentVariable($v,$scope)){
+                $globali++
+                Add-Alert 'ALERT' 'STRUMENTI' "$v impostata a livello $scope`: una configurazione globale mescola le regole di progetti diversi (docs\09)"
+            }
+        }
+    }
+    foreach($rel in '.gitleaks.toml','.gitleaksignore','.config\gitleaks'){
+        if(Test-Path -LiteralPath (Join-Path $env:USERPROFILE $rel)){
+            $globali++
+            Add-Alert 'ALERT' 'STRUMENTI' "configurazione di gitleaks nel profilo utente, fuori da un repository: $rel (docs\09)"
+        }
+    }
+    if($globali -eq 0){ Add-Sum '  Nessuna configurazione globale di gitleaks: ogni progetto usa la propria.' }
+} catch { Add-Sum "Controllo di gitleaks fallito: $_" }
+
 # --- VERDETTO ---------------------------------------------------------------
 Section 'VERDETTO'
 if($alerts.Count -eq 0){
