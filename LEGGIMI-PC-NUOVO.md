@@ -2,6 +2,8 @@
 
 > Dalla macchina appena accesa a una macchina pulita, con il software che serve, monitorata e fotografata. Questo file sta in radice perché è il primo che deve vedere chi apre la cartella su un PC nuovo. Il perché di ogni scelta sta in `docs/16` (prima installazione) e `docs/17` (monitoraggio).
 
+Per usare questa postazione come host di test, vedi [Laboratorio Hyper-V su Windows](docs/20_LABORATORIO_HYPERV.md).
+
 ## In due righe
 
 Si fa l'immagine della macchina vergine, si lancia `Avvia.ps1`, si segue la voce `P`. La catena fotografa, installa il software, toglie AI e bloatware, accende gli agenti di monitoraggio e rifotografa, chiedendo conferma a ogni passo. I riavvii li decidi tu.

@@ -32,6 +32,12 @@
     quello .design-systems nel profilo utente, che e' il caso di una macchina
     nuova. Un -Deposito esplicito vince sempre e viene registrato a sua volta.
 
+.PARAMETER Template
+    Radice del template. Senza -Sorgente e senza -Nome lo script serve tutti i
+    pacchetti che trova in <Template>\_notes\design-systems, la parte non
+    versionata del template da cui una macchina nuova prende i design system:
+    nessun design system sta in un repository pubblico.
+
 .PARAMETER Nome
     Nome breve con cui la skill compare nelle radici. Default: il campo name del
     frontmatter, altrimenti il nome della cartella sorgente.
@@ -70,6 +76,7 @@ param(
     [string]$Sorgente,
     [string]$Deposito = (Join-Path $env:USERPROFILE '.design-systems'),
     [string]$Nome,
+    [string]$Template = 'E:\template-claude-developing',
     [string[]]$Radici,
     [switch]$IncludiPredefinite,
     [switch]$Applica,
@@ -95,6 +102,21 @@ if (-not $PSBoundParameters.ContainsKey('Deposito') -and (Test-Path -LiteralPath
     } elseif ($ricordato) {
         Write-Host ("Magazzino ricordato ma irraggiungibile, si usa il profilo utente: {0}" -f $ricordato) -ForegroundColor Yellow
     }
+}
+
+# Senza un pacchetto indicato si servono tutti quelli della parte non versionata del template,
+# uno per invocazione, con gli stessi interruttori: e' il caso di una macchina nuova.
+if (-not $Sorgente -and -not $Nome) {
+    $sorgenti = Join-Path $Template '_notes\design-systems'
+    $pacchetti = @(Get-ChildItem -LiteralPath $sorgenti -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') })
+    if (-not $pacchetti) { throw "Nessun pacchetto in $sorgenti`: indicare -Sorgente oppure -Nome." }
+    $inoltro = @{}
+    foreach ($k in 'Deposito', 'Radici', 'IncludiPredefinite', 'Applica', 'Rimuovi', 'Verifica') {
+        if ($PSBoundParameters.ContainsKey($k)) { $inoltro[$k] = $PSBoundParameters[$k] }
+    }
+    foreach ($pk in $pacchetti) { & $PSCommandPath -Sorgente $pk.FullName @inoltro }
+    return
 }
 
 $MARCATORE_INIZIO = '<!-- DESIGN-SYSTEM-DI-ACCOUNT:INIZIO -->'
@@ -171,18 +193,32 @@ function Get-RadiciAgenti([string[]]$esplicite, [switch]$conPredefinite) {
     return $elenco
 }
 
-function New-BloccoIstruzioni([hashtable]$meta, [string]$nome, [string]$percorsoSkill) {
-    # Il testo si genera dal pacchetto: qui dentro non vive nessun dato di marchio.
-    $descrizione = if ($meta.description) { $meta.description } else { 'design system di questa organizzazione' }
+function New-BloccoIstruzioni([string]$deposito, [string]$escludi) {
+    # Un blocco solo per tutti i design system del magazzino: sulla macchina ne convivono piu' di
+    # uno, assegnati a progetti diversi, e un blocco per pacchetto con lo stesso marcatore faceva
+    # vincere l'ultimo installato. Il testo si genera dai pacchetti: qui non vive nessun dato di
+    # marchio. Restituisce una stringa vuota se nel magazzino non resta nessun pacchetto.
+    $voci = @()
+    foreach ($d in @(Get-ChildItem -LiteralPath $deposito -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($d.Name -eq $escludi) { continue }
+        $skill = Join-Path $d.FullName 'SKILL.md'
+        if (-not (Test-Path -LiteralPath $skill)) { continue }
+        $m = Read-Frontmatter $skill
+        $n = if ($m.name) { $m.name } else { $d.Name }
+        $voci += ('- `{0}`, in `{1}`: {2}' -f $n, ($d.FullName -replace '\\', '/'), $m.description)
+    }
+    if (-not $voci) { return '' }
     $righe = @(
         $MARCATORE_INIZIO,
         '# Design system di account',
         '',
-        ('Gli artefatti visivi destinati a questa organizzazione, cioe'' le pagine HTML di documentazione e di stato, gli export, le fotografie di progetto e i mock, si disegnano con il design system installato a livello di account e non con palette inventate o ereditate da un file precedente. Il pacchetto e'' la skill `{0}`, che vive in `{1}`: {2}' -f $nome, ($percorsoSkill -replace '\\', '/'), $descrizione),
+        'Gli artefatti visivi, cioe'' le pagine HTML di documentazione e di stato, gli export, i documenti, le slide, le fotografie di progetto e i mock, si disegnano con un design system installato sulla macchina e non con palette inventate o ereditate da un file precedente. Sulla macchina ne convivono piu'' di uno, ciascuno come skill nel magazzino di macchina:',
+        ''
+    ) + $voci + @(
         '',
-        ('Si invoca con lo strumento Skill su `{0}` quando serve disegnare, e si leggono le sue regole prima di scrivere la prima riga di stile. Le sue fondamenta, cioe'' colori, tipografia, spaziature, geometria e asset, prevalgono su qualunque scelta estetica improvvisata in sessione. Il pacchetto e'' un collegamento al magazzino di macchina: aggiornarlo la'' aggiorna tutte le radici di account insieme.' -f $nome),
+        'Il design system si sceglie per progetto e non per abitudine: quello che il progetto nomina in `.claude/craft-stile.json` con `{"design_system": "<nome>"}`; altrimenti quello che `~/.craft-apps/stili-per-identita.json` assegna al dominio della posta dell''identita'' git del repository; altrimenti il design privato `privato-tecnico-sobrio`. Si invoca con lo strumento Skill sul design system scelto e se ne leggono le regole prima di scrivere la prima riga di stile: le sue fondamenta, cioe'' colori, tipografia, spaziature, geometria e asset, prevalgono su qualunque scelta estetica improvvisata in sessione. Nessun valore di un design system entra in un repository pubblico: il progetto ne dichiara il nome, i valori restano nel magazzino.',
         '',
-        ('Propagazione e verifica: `scripts\Installa-DesignSystem.ps1` del progetto di stato della macchina. Questo blocco e'' generato: si modifica rigenerandolo, non a mano.'),
+        ('La sorgente dei pacchetti e'' la parte non versionata del template, `_notes/design-systems`. Propagazione e verifica: `scripts\Installa-DesignSystem.ps1` del progetto di stato della macchina, che senza argomenti serve tutti i pacchetti. Questo blocco e'' generato: si modifica rigenerandolo, non a mano.'),
         $MARCATORE_FINE
     )
     return ($righe -join "`n")
@@ -275,16 +311,27 @@ if ($Applica -and -not $Rimuovi) {
         Write-Host ("Deposito il pacchetto in {0}" -f $destinazioneDeposito)
         New-Item -ItemType Directory -Path $Deposito -Force | Out-Null
         Copy-Item -LiteralPath $Sorgente -Destination $destinazioneDeposito -Recurse -Force
+    } elseif ($Sorgente) {
+        # Idempotente per contenuto: si riallinea il pacchetto del magazzino alla sorgente,
+        # che e' la parte non versionata del template, invece di lasciare una copia vecchia.
+        Write-Host ''
+        Write-Host ("Riallineo il pacchetto in {0}" -f $destinazioneDeposito)
+        Copy-Item -Path (Join-Path $Sorgente '*') -Destination $destinazioneDeposito -Recurse -Force
     } else {
         Write-Host ''
         Write-Host 'Il magazzino contiene gia'' il pacchetto: non viene sovrascritto.' -ForegroundColor DarkGray
+    }
+    # Gli strumenti del template trovano il magazzino da questa variabile.
+    if ([Environment]::GetEnvironmentVariable('DESIGN_SYSTEMS_DEPOSITO', 'User') -ne $Deposito) {
+        [Environment]::SetEnvironmentVariable('DESIGN_SYSTEMS_DEPOSITO', $Deposito, 'User')
+        Write-Host ("Variabile utente DESIGN_SYSTEMS_DEPOSITO = {0}" -f $Deposito)
     }
     # Si registra il magazzino appena usato, cosi' le invocazioni successive non devono ripeterlo.
     Set-Content -LiteralPath $RICORDO_DEPOSITO -Value $Deposito -Encoding UTF8
 }
 
 $depositoPronto = Test-Path -LiteralPath $destinazioneDeposito
-$blocco = New-BloccoIstruzioni -meta $meta -nome $Nome -percorsoSkill $destinazioneDeposito
+$blocco = New-BloccoIstruzioni -deposito $Deposito -escludi $(if ($Rimuovi) { $Nome } else { '' })
 
 # --- radici --------------------------------------------------------------------
 
@@ -305,8 +352,9 @@ foreach ($radice in $radiciDaServire) {
             if ($stato -eq 'collegato') { Remove-SoloJunction $collegamento; $azione = 'collegamento rimosso' }
             elseif ($stato -eq 'cartella reale') { $azione = 'NON toccata: e'' una cartella reale' }
             else { $azione = 'niente da rimuovere' }
-            $esitoBlocco = Set-BloccoIstruzioni -file $radice.Istruzioni -blocco $blocco -togli
-            if ($esitoBlocco.Scritto) { $azione += '; blocco tolto' }
+            # Il blocco elenca tutti i pacchetti: si riscrive senza questo, e si toglie solo se non ne resta nessuno.
+            $esitoBlocco = if ($blocco) { Set-BloccoIstruzioni -file $radice.Istruzioni -blocco $blocco } else { Set-BloccoIstruzioni -file $radice.Istruzioni -blocco $blocco -togli }
+            if ($esitoBlocco.Scritto) { $azione += if ($blocco) { '; blocco riscritto' } else { '; blocco tolto' } }
         } else {
             $azione = 'da rimuovere (simulazione)'
         }
