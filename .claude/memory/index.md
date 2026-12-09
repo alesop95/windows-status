@@ -124,7 +124,7 @@ Un errore EPERM di uv_spawn nel sandbox indica che il processo figlio non è par
 
 ```
 Branch attivo:        main
-Commit di riferimento: 8db5c1b
+Commit di riferimento: 82a036e
 Data snapshot:        2026-12-01
 ```
 

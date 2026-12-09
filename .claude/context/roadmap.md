@@ -5,7 +5,7 @@ generated-date: 2026-06-10
 covers-paths:
   - scripts/**
   - docs/**
-last-verified-commit: 8db5c1b
+last-verified-commit: 82a036e
 ---
 
 # Roadmap

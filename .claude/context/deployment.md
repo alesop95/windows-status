@@ -5,7 +5,7 @@ generated-date: 2026-06-10
 covers-paths:
   - scripts/*.ps1
   - docs/02_VEEAM_BACKUP_PORTABILITA.md
-last-verified-commit: 8db5c1b
+last-verified-commit: 82a036e
 ---
 
 ## 17/11/2026 - Ricetta generica Graph ed Exchange registrata
