@@ -1,5 +1,11 @@
 # Work-log
 
+## 2026-12-16 - Allineamento al template b50cbe8
+
+Passata di `allinea-dal-template.py` contro la testa del template (letta dal commit, non dall'albero di lavoro del template, dove un'altra sessione ha lavoro aperto): 62 file aggiornati da versioni storiche intatte, 10 nuovi, 3 fusi a tre vie, 1 rimosso perché tolto dal template. Fra i nuovi: il presidio dei segreti nel pre-commit, `presidio-segreti.py`, `riscrittura-storia.py`, il pacchetto documento-stampa e le correzioni di fix-typography che leggono soltanto i file visibili a git. Due conflitti comuni a tutti i progetti risolti e registrati con `--risolto`: `allinea-tutti.ps1` portato alla testa (la copia locale differiva solo per un esempio di prova riscritto dalla sanatura della storia e non leggeva le radici dal file della macchina), e `AGENTS.md` rigenerato con `codex-parita.py`. I controlli tipografici segnalano due correzioni in file di un lavoro aperto non ancora committato (laboratorio Hyper-V, rumore e sensori), che l'allineamento non ha toccato: il commit dell'allineamento prende i soli file del template. Dopo la passata: zero conflitti; resta da fare il gate dei pacchetti, perché il censimento segnala scelte mai registrate.
+
+**Template:** nessuna
+
 ## 04/12/2026 - gitleaks installato, con il presidio contro la configurazione globale
 
 Lavoro svolto da una sessione del progetto `my-cv`, su richiesta del proprietario, dopo che una credenziale era finita in un repository pubblico. gitleaks 8.30.1 installato per l'utente corrente con winget, senza elevazione; la voce del doc 09 riporta manifesto, hash, ordine di precedenza della configurazione letto da `gitleaks help`, ripristino, aggiornamento e annullamento. Il requisito del proprietario è che progetti di lavoro e personali non si contaminino: la CLI non ha account né connessioni, quindi la separazione sta nel non avere configurazioni globali, con ogni progetto che passa la propria con `--config`. `scripts/Controlla-Salute.ps1` ha una sezione 8 in sola lettura che avvisa se il programma manca e dà allarme su `GITLEAKS_CONFIG` o `GITLEAKS_CONFIG_TOML` a livello di utente, macchina o processo e su file di configurazione nel profilo utente.
