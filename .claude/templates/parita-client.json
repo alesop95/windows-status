@@ -2,6 +2,25 @@
   "_nota": "Matrice di parità fra Claude Code e Codex, dal 2026-11-30 (PROJECT-SYSTEM.md sezione 25, regola .claude/rules/parita-client.md). Ogni funzionalità del template ha una riga con il meccanismo in Claude Code, quello in Codex o il wrapper che lo rende identico, e una prova per ciascun client. verifica-parita.py, lanciato da chiudi, rifiuta una riga incompleta, una prova che non esiste o non passa, uno strumento sotto tools/ che nessuna riga copre e una lezione recepita senza il campo parita. Le prove sono comandi lanciati dalla radice del template.",
   "funzionalita": [
     {
+      "id": "indice-ricerche-gerarchico",
+      "nome": "Indice gerarchico delle raccolte di ricerca",
+      "claude": "Stessa CLI ricerca.py indice e configurazione dichiarativa delle raccolte.",
+      "codex": "Stessa CLI ricerca.py indice e configurazione dichiarativa delle raccolte.",
+      "wrapper": false,
+      "prova_claude": [
+        "python",
+        "-B",
+        ".claude/templates/analisi-codice/tests/test-indice-gerarchico.py",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        "-B",
+        ".claude/templates/analisi-codice/tests/test-indice-gerarchico.py",
+        "codex"
+      ]
+    },
+    {
       "id": "istruzioni",
       "nome": "Istruzioni e regole di progetto",
       "claude": "CLAUDE.md e .claude/rules caricati dal client a ogni sessione",
@@ -276,6 +295,26 @@
       ]
     },
     {
+      "id": "controllo-craft",
+      "nome": "Controllo delle applicazioni Craft all'apertura",
+      "claude": "hook SessionStart di account con craft-apps.py rileva --hook, dalla copia del template, installato da Installa-Claude.ps1 con merge-claude-settings.js",
+      "codex": "hook SessionStart di account in hooks.json con craft-apps.py rileva --hook, dalla copia protetta in C:/ProgramData/craft-apps, installato da Installa-Codex.ps1 con codex-account.py",
+      "wrapper": false,
+      "limite": "In Codex l'hook punta a una copia che solo l'amministratore scrive, perche' Codex approva il testo del comando e non lo script: la copia si aggiorna da un terminale amministratore, e finche' manca l'installatore non scrive l'hook. Ogni radice Codex lo approva una volta con /hooks.",
+      "prova_claude": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "controllo-craft",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "controllo-craft",
+        "codex"
+      ]
+    },
+    {
       "id": "strumenti-condivisi",
       "nome": "Strumenti del template, chiusura compresa",
       "claude": "gli script sotto tools/ e .claude/templates/tools/, lanciati per percorso",
@@ -368,9 +407,77 @@
         "consegne-persistenti",
         "codex"
       ]
+    },
+    {
+      "id": "adozioni-normative",
+      "nome": "Adozioni normative con riscontro documentale e rapporto coerente",
+      "claude": "CLI Python condivisa: norma con ADR, istanze materiali ancora obbligatorie",
+      "codex": "La stessa CLI e le stesse controprove su file e rapporto reale",
+      "wrapper": false,
+      "prova_claude": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        ".claude/templates/tools/tests/test_adopzioni_normative.py",
+        ".claude/templates/tools/tests/test_package_instances.py"
+      ],
+      "prova_codex": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        ".claude/templates/tools/tests/test_adopzioni_normative.py",
+        ".claude/templates/tools/tests/test_package_instances.py"
+      ]
+    },
+    {
+      "id": "economia-token",
+      "nome": "Misure dei token e stato dei plugin verificabili",
+      "claude": "Consumo-Agenti.ps1 con ccusage 20.1.3, JSON validato; installazione Claude verificata nel registro del client e su doppia esecuzione.",
+      "codex": "Stessa misura con sottocomando Codex; codex-plugin-stato.py legge pluginId/installed/enabled dalla CLI con timeout e profilo isolato.",
+      "wrapper": true,
+      "limite": "Le prove dei frontend usano profili e comandi di backend isolati. Non certificano hook approvati o plugin attivi negli account reali. La CLI del client puo aggiornare le proprie cache.",
+      "prova_claude": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "economia-token",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "economia-token",
+        "codex"
+      ]
+    },
+    {
+      "id": "memoria-sessione",
+      "nome": "Punti fermi e file di ripresa iniettati in ogni progetto, conservati a ogni versione e recuperabili",
+      "claude": "aggancio di progetto in .claude/settings.json, SessionStart, PostToolUse e Stop con memoria-sessione.py hook --livello progetto dalla copia nel repository, fuso in ogni progetto da allinea-dal-template.py: vale per ogni account e ogni macchina; l'hook di account installato da Installa-Claude.ps1 resta rete di sicurezza e tace dove il progetto ha il proprio",
+      "codex": "lo stesso aggancio di progetto, tradotto da codex-parita.py in .codex/hooks.json e eseguito dal ponte codex-ponte.py su SessionStart, PostToolUse e Stop; l'hook di account verso la copia protetta in C:/ProgramData/memoria-sessione, da Installa-Codex.ps1, resta rete di sicurezza facoltativa",
+      "wrapper": false,
+      "limite": "In Codex ogni macchina approva una volta con /hooks gli hook del progetto. Il livello privato _notes/ non viaggia con git: su un clone nuovo l'apertura lo dichiara e chiede di trasferirlo. In Codex l'hook di account punta a una copia che solo l'amministratore scrive. Le scritture fatte da script fra due eventi non producono una versione intermedia: lo storico fotografa a ogni scrittura con gli strumenti, a ogni fine turno e a ogni apertura. Le versioni passate si ricostruiscono dalle trascrizioni solo finche' il wipe non le ha tolte.",
+      "prova_claude": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "memoria-sessione",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "memoria-sessione",
+        "codex"
+      ]
     }
   ],
   "copertura_speciale": {
+    ".claude/templates/tools/memoria-sessione.py": "memoria-sessione",
     ".claude/templates/tools/codex-ponte.py": "hook-progetto",
     ".claude/templates/tools/codex-parita.py": "hook-progetto",
     ".claude/templates/tools/sync-codex-skills.py": "skill",
@@ -401,7 +508,7 @@
     ".claude/templates/agenti-terminale/tools/Installa-Agenti.ps1": "installazione",
     ".claude/templates/agenti-terminale/tools/Installa-Claude.ps1": "installazione",
     ".claude/templates/agenti-terminale/tools/Installa-Codex.ps1": "installazione",
-    ".claude/templates/agenti-terminale/tools/Installa-Plugin.ps1": "installazione",
+    ".claude/templates/agenti-terminale/tools/Installa-Plugin.ps1": "economia-token",
     ".claude/templates/agenti-terminale/tools/Progetti-Agenti.ps1": "installazione",
     ".claude/templates/agenti-terminale/tools/configura-progetti.py": "installazione",
     ".claude/templates/agenti-terminale/tools/merge-claude-settings.js": "installazione",
@@ -411,10 +518,11 @@
     ".claude/templates/agenti-terminale/tools/Recupera-DaShadow.ps1": "wipe",
     ".claude/templates/agenti-terminale/tools/Riapri-Sessione.ps1": "wipe",
     ".claude/templates/agenti-terminale/tools/riserva-agenti.py": "riserva",
-    ".claude/templates/agenti-terminale/tools/Consumo-Agenti.ps1": "riserva",
+    ".claude/templates/agenti-terminale/tools/Consumo-Agenti.ps1": "economia-token",
     ".claude/templates/tools/consegne-progetto.py": "consegne-persistenti",
     ".claude/templates/tools/test_consegne.py": "consegne-persistenti",
-    ".claude/templates/tools/test-apertura-consegne.py": "consegne-persistenti"
+    ".claude/templates/tools/test-apertura-consegne.py": "consegne-persistenti",
+    ".claude/templates/agenti-terminale/tools/codex-plugin-stato.py": "economia-token"
   },
   "strumenti_condivisi": [
     ".claude/templates/tools/cerca-pacchetto.py",

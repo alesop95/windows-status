@@ -177,13 +177,13 @@ def divieti(client):
 
 
 def scratchpad(client):
+    pulito, pulizia = esegui([sys.executable, str(QUI / "pulisci-scratchpad.py"), "--autotest"])
     if client == "claude":
-        ok, ultima = esegui([sys.executable, str(QUI / "pulisci-scratchpad.py"), "--autotest"])
         permesso = "pulisci-scratchpad" in (AGENTI / "tools" / "merge-claude-settings.js").read_text(encoding="utf-8")
-        return ok and permesso, ultima
-    ok, ultima = esegui([sys.executable, str(QUI / "codex-ponte.py"), "--autotest"])
+        return pulito and permesso, pulizia
+    ponte, dettaglio = esegui([sys.executable, str(QUI / "codex-ponte.py"), "--autotest"])
     regole = "pulisci-scratchpad.py" in (AGENTI / "tools" / "codex-account.py").read_text(encoding="utf-8")
-    return ok and regole, ultima
+    return pulito and ponte and regole, f"pulizia: {pulizia}; ponte: {dettaglio}"
 
 
 def wipe(client):
@@ -276,10 +276,92 @@ def consegne_persistenti(client):
         return ok, "nuovo processo senza cassetta vede la consegna tramite la ripresa"
 
 
-PROVE = {"consegne-persistenti": consegne_persistenti, "istruzioni": istruzioni, "skill": skill, "hook-progetto": hook_progetto, "ripresa": ripresa,
+def controllo_craft(client):
+    """Il controllo delle applicazioni Craft all'apertura di ogni sessione dell'account, dal 2026-12-16."""
+    if client == "claude":
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "settings.json"
+            f.write_text("{}", encoding="utf-8")
+            craft = str(TPL / "craft-apps" / "tools" / "craft-apps.py")
+            for _ in range(2):
+                ok, ultima = esegui(["node", str(AGENTI / "tools" / "merge-claude-settings.js"), str(f), "wipe.ps1", "posta-hook.py", craft])
+                if not ok:
+                    return False, ultima
+            gruppi = impostazioni(f)["hooks"]["SessionStart"]
+            nostri = [g for g in gruppi if "craft-apps.py" in json.dumps(g)]
+            ok = len(nostri) == 1 and nostri[0]["hooks"][0]["command"].endswith("rileva --hook")
+            return ok, "hook SessionStart di account con craft-apps.py rileva --hook, una voce dopo due corse"
+    ok, ultima = esegui([sys.executable, str(AGENTI / "tools" / "codex-account.py"), "--autotest"])
+    installa = (AGENTI / "tools" / "Installa-Codex.ps1").read_text(encoding="utf-8")
+    return ok and "C:/ProgramData/craft-apps/craft-apps.py" in installa, ultima + "; hook verso la copia protetta in ProgramData"
+
+
+def memoria_sessione(client):
+    """Punti fermi e file di ripresa in ogni progetto, con storico delle versioni, dal 2026-12-18.
+
+    Dal 2026-12-21 l'aggancio viaggia con il repository: si prova che il .claude/settings.json del
+    template lo porta su apertura, modifica e fine turno, che Claude lo esegue da li', e che Codex
+    lo riceve da codex-parita.py e lo esegue attraverso il ponte. L'hook di account resta rete di
+    sicurezza e si prova anche quello."""
+    ok, ultima = esegui([sys.executable, str(TPL / "tools" / "memoria-sessione.py"), "--autotest"])
+    if not ok:
+        return False, ultima
+    h = impostazioni(R / ".claude" / "settings.json").get("hooks", {})
+    if not all(sum("memoria-sessione.py" in json.dumps(g) and "--livello progetto" in json.dumps(g) for g in h.get(e) or []) == 1
+               for e in ("SessionStart", "PostToolUse", "Stop")):
+        return False, "il .claude/settings.json del template non porta l'aggancio di progetto su SessionStart, PostToolUse e Stop"
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        (p / ".claude/templates/tools").mkdir(parents=True)
+        (p / "_notes").mkdir()
+        (p / ".claude/settings.json").write_text(json.dumps({"hooks": {}}), encoding="utf-8")
+        for nome in ("memoria-sessione.py", "codex-ponte.py", "codex-parita.py"):
+            (p / ".claude/templates/tools" / nome).write_bytes((TPL / "tools" / nome).read_bytes())
+        (p / "_notes/punti-fermi.md").write_text("- Prova: decisione ferma\n", encoding="utf-8")
+        esegui(["git", "init", "-q"], cwd=p)
+        spec = importlib.util.spec_from_file_location("memoria_sessione", TPL / "tools" / "memoria-sessione.py")
+        mem = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mem)
+        (p / ".claude/settings.json").write_text(mem.fondi_agganci('{"hooks": {}}'), encoding="utf-8")
+        ingresso = json.dumps({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(p)})
+        if client == "claude":
+            comando = [sys.executable, str(p / ".claude/templates/tools/memoria-sessione.py"), "hook", "--livello", "progetto"]
+        else:
+            ok, ultima = esegui([sys.executable, str(p / ".claude/templates/tools/codex-parita.py"), "--project-root", str(p)], cwd=p)
+            hj = impostazioni(p / ".codex" / "hooks.json").get("hooks", {})
+            if not ok or not all(e in hj for e in ("SessionStart", "PostToolUse", "Stop")):
+                return False, "codex-parita non porta SessionStart, PostToolUse e Stop in .codex/hooks.json: " + ultima
+            comando = [sys.executable, str(p / ".claude/templates/tools/codex-ponte.py"), "SessionStart"]
+        r = subprocess.run(comando, input=ingresso.encode("utf-8"), capture_output=True, cwd=p,
+                           env=dict(os.environ, CLAUDE_PROJECT_DIR=str(p)))
+        if r.returncode != 0 or b"decisione ferma" not in r.stdout:
+            return False, "l'aggancio di progetto non inietta i punti fermi in " + client
+    if client == "claude":
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "settings.json"
+            f.write_text("{}", encoding="utf-8")
+            mem_arg = "--memoria=" + str(TPL / "tools" / "memoria-sessione.py").replace("\\", "/")
+            for _ in range(2):
+                ok, ultima = esegui(["node", str(AGENTI / "tools" / "merge-claude-settings.js"), str(f), "wipe.ps1", "posta-hook.py", "", mem_arg])
+                if not ok:
+                    return False, ultima
+            h = impostazioni(f)["hooks"]
+            ok = all(sum("memoria-sessione.py" in json.dumps(g) for g in h.get(e) or []) == 1
+                     for e in ("SessionStart", "PostToolUse", "Stop"))
+            return ok, "aggancio di progetto eseguito da Claude; hook di account di riserva, una voce per evento dopo due corse"
+    ok, ultima = esegui([sys.executable, str(AGENTI / "tools" / "codex-account.py"), "--autotest"])
+    return ok, ultima + "; aggancio di progetto eseguito dal ponte di Codex"
+
+
+def economia_token(client):
+    return esegui([sys.executable, str(AGENTI / "tests" / "test_token_economy.py")])
+
+
+PROVE = {"economia-token": economia_token, "consegne-persistenti": consegne_persistenti, "istruzioni": istruzioni, "skill": skill, "hook-progetto": hook_progetto, "ripresa": ripresa,
          "subagent": subagent, "divieti": divieti, "scratchpad": scratchpad, "wipe": wipe,
          "installazione": installazione, "passata": passata, "riserva": riserva, "instradamento": instradamento,
-         "memoria-nascosta": memoria_nascosta, "avvio": avvio, "strumenti-condivisi": strumenti_condivisi}
+         "memoria-nascosta": memoria_nascosta, "avvio": avvio, "strumenti-condivisi": strumenti_condivisi,
+         "controllo-craft": controllo_craft, "memoria-sessione": memoria_sessione}
 
 
 def main(argv: list[str]) -> int:

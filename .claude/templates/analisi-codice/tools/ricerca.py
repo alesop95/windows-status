@@ -42,6 +42,8 @@ invece si', perche' un'eccezione dimenticata smette di dire il vero.
 from __future__ import annotations
 
 import argparse
+import runpy
+import tempfile
 import json
 import re
 import subprocess
@@ -408,7 +410,7 @@ def collegamento(cartella, nome, bersaglio):
     (cartella / f"{nome}.url").write_text(f"[InternetShortcut]\nURL={bersaglio.as_uri()}\n", encoding="utf-8")
 
 
-def indice():
+def indice(aggiorna_desktop=True):
     """ricerche/indice.md e .html, poi la cartella sul Desktop con un collegamento per pagina."""
     voci = []
     for c in sorted(p for p in RICERCHE.iterdir() if (p / "ricerca.json").exists()):
@@ -428,11 +430,23 @@ def indice():
                   f"Aperta: {conf.get('aperta', '')}",
                   f"Termini mappati: {len(conf.get('termini', []))}"]
     righe += [":::", ""]
-    md = RICERCHE / "indice.md"
-    md.write_text("\n".join(righe), encoding="utf-8")
-    py("documento-genera.py", md, "--uscita", RICERCHE / "indice.html", "--incorpora", "--con-caratteri")
+    raccolte = CONF.get("raccolte_indice", [])
+    if raccolte:
+        gerarchia = runpy.run_path(str(trova("indice-gerarchico.py")))
+        righe += gerarchia["sections"](gerarchia["collections"](RICERCHE, raccolte, pagina))
+    with tempfile.TemporaryDirectory(prefix="indice-ricerche-", dir=RICERCHE) as temporary:
+        md = Path(temporary) / "indice.md"
+        html = md.with_suffix(".html")
+        md.write_text("\n".join(righe), encoding="utf-8")
+        result = py("documento-genera.py", md, "--uscita", html, "--incorpora", "--con-caratteri")
+        if result.returncode or not html.is_file():
+            sys.exit((result.stderr or result.stdout).strip() or "Impossibile generare l'indice")
+        for staged in (md, html):
+            target = RICERCHE / staged.name
+            if not target.is_file() or target.read_bytes() != staged.read_bytes():
+                staged.replace(target)
 
-    if not CARTELLA_DESKTOP:
+    if not aggiorna_desktop or not CARTELLA_DESKTOP:
         return
     d = desktop()
     if not d:
@@ -485,7 +499,7 @@ def nuova(nome, titolo, domanda, termini):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("azione", choices=["nuova", "mappa", "genera", "controlla", "deriva", "autotest"])
+    ap.add_argument("azione", choices=["nuova", "mappa", "genera", "controlla", "deriva", "autotest", "indice"])
     ap.add_argument("nome", nargs="?")
     ap.add_argument("--titolo")
     ap.add_argument("--domanda", default="")
@@ -495,6 +509,9 @@ def main():
     ap.add_argument("--verso", help="con deriva: la revisione con cui confrontare, oppure albero")
     a = ap.parse_args()
 
+    if a.azione == "indice":
+        indice(aggiorna_desktop=False)
+        return
     if a.azione == "autotest":
         sys.exit(autotest())
     if a.azione == "deriva":

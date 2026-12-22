@@ -84,3 +84,9 @@ section > h1 + .standfirst,section > h2 + .standfirst{margin-top:24px}
   letter-spacing:.2em;font-size:12px;font-weight:500}
 .occhiello .pin{width:11px;height:11px;flex:0 0 11px}
 .sommario{max-width:none;font-size:24px;line-height:1.45;margin:24px 0 0}
+
+/* Diagrammi Mermaid (L-004 di IntraLino, 2026-12-16): l'immagine porta larghezza e altezza naturali
+   dal viewBox; senza questo limite un diagramma piu' largo della colonna veniva tagliato a destra. */
+figure.diagramma{margin:24px 0;break-inside:avoid}
+figure.diagramma img{display:block;max-width:100%;height:auto;margin:0 auto}
+@media print{figure.diagramma img{max-height:240mm;width:auto}}

@@ -972,6 +972,29 @@ def main():
             if not (dest.is_file() and lf(dest.read_bytes()) == lf(atteso)):
                 esiti.append({"file": relativo, "esito": "VECCHIO" if dest.is_file() else "NUOVO", "_dati": atteso})
 
+    # 8b. l'aggancio di progetto alla memoria di sessione. Dal 2026-12-21 l'iniezione dei punti
+    # fermi e dello stato, e lo storico di ogni versione del file di ripresa, viaggiano con il
+    # repository: un altro account Claude, un'altra macchina o Codex, che li riceve da
+    # codex-parita.py qui sotto, li trovano nel clone. Prima vivevano in un hook di account, cioe'
+    # solo su questa macchina, e prima ancora in 5 progetti su 49. Gli agganci propri del progetto
+    # restano come sono; la fusione e' idempotente.
+    helper_mem = next((c for c in (tpl / ".claude/templates/tools/memoria-sessione.py",
+                                   Path(__file__).with_name("memoria-sessione.py")) if c.is_file()), None)
+    if helper_mem is not None:
+        spec_m = importlib.util.spec_from_file_location("memoria_sessione", helper_mem)
+        memoria = importlib.util.module_from_spec(spec_m)
+        spec_m.loader.exec_module(memoria)
+        rel_set = ".claude/settings.json"
+        dest_set = prj / rel_set
+        try:
+            nuovo = memoria.fondi_agganci(dest_set.read_bytes().decode("utf-8-sig") if dest_set.is_file() else "")
+            if nuovo is not None:
+                esiti.append({"file": rel_set, "template": None, "esito": "VECCHIO" if dest_set.is_file() else "NUOVO",
+                              "_dati": nuovo.encode("utf-8"), "nota": "aggancio di progetto a memoria-sessione"})
+        except (ValueError, UnicodeDecodeError) as e:
+            esiti.append({"file": rel_set, "template": None, "esito": "CONFLITTO",
+                          "nota": f"settings.json non leggibile ({e}): aggancio a memoria-sessione non fuso"})
+
     # applicazione
     if a.applica:
         for e in esiti:
@@ -1019,7 +1042,7 @@ def main():
     stato_pacchetti = pacchetti.audit(prj, ricette, catalogo)
     if stato_pacchetti:
         non_censiti = sum(p["decisione"] == "non-censito" for p in stato_pacchetti)
-        incompleti = sum(p["decisione"] == "adottato" and p["istanza"] != "completo" for p in stato_pacchetti)
+        incompleti = sum(p["decisione"] == "adottato" and p["istanza"] not in ("completo", "normativa-documentata") for p in stato_pacchetti)
         anon = next((p for p in stato_pacchetti if p["pacchetto"] == "anonymization"), {})
         esiti.append({"file": pacchetti.REGISTRO, "esito": "PACCHETTI", "pacchetti": stato_pacchetti,
                       "nota": f"{non_censiti} scelte non censite; {incompleti} istanze adottate incomplete; anonymization: {anon.get('istanza', 'non-verificabile')}, {anon.get('configurazione', 'non-verificabile')}. Modelli distribuiti e pacchetti attivi sono stati distinti."})

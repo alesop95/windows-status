@@ -967,6 +967,86 @@
     "parita": "skill"
   },
   {
+    "progetto": "941bd9d8c31a",
+    "id": "L-023",
+    "commit": "",
+    "data": "2026-12-16",
+    "dove": ".claude/templates/memoria-di-progetto/README.md: Registrare la chiusura osservata",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-024",
+    "commit": "",
+    "data": "2026-12-16",
+    "dove": ".claude/templates/pacchetti-istanza.json: documentazione-didattica; .claude/templates/documentazione-didattica/README.md: Verificare l’istanza eseguita",
+    "parita": "risoluzioni-pacchetti"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-025",
+    "commit": "",
+    "data": "2026-12-16",
+    "dove": ".claude/templates/tools/verifica-pacchetti.py; allinea-dal-template.py; tests/test_adopzioni_normative.py; tests/test_package_instances.py; micro-passi/README.md; pacchetti-istanza.json",
+    "parita": "adozioni-normative"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-026",
+    "commit": "",
+    "data": "2026-12-16",
+    "dove": ".claude/norme/git-commands-format.md: codifica di trasporto PowerShell, controprova con carattere non ASCII e controllo della destinazione",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-027",
+    "commit": "",
+    "data": "2026-12-17",
+    "dove": ".claude/templates/agenti-terminale/README.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-028",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/agenti-terminale/README.md",
+    "parita": "economia-token"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-029",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/skills/prove-che-misurano/FONTI-E-ARTEFATTI.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-030",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/rules/artefatti-temporanei.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-031",
+    "commit": "",
+    "data": "2026-12-21",
+    "dove": ".claude/skills/prove-che-misurano/FONTI-E-ARTEFATTI.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-032",
+    "commit": "",
+    "data": "2026-12-21",
+    "dove": ".claude/templates/tools/pulisci-scratchpad.py",
+    "parita": "scratchpad"
+  },
+  {
     "progetto": "9546cca6109b",
     "id": "L-001",
     "commit": "",
@@ -1471,6 +1551,14 @@
     "parita": "nessuna: strumenti a riga di comando del pacchetto analisi-codice, identici nei due client; la skill arriva a Codex con codex-parita"
   },
   {
+    "progetto": "9546cca6109b",
+    "id": "L-131",
+    "commit": "40df0d4",
+    "data": "2026-12-16",
+    "dove": ".claude/templates/analisi-codice/tools/ricerca.py",
+    "parita": "nessuna: strumenti a riga di comando del pacchetto analisi-codice, identici nei due client; la skill arriva a Codex con codex-parita"
+  },
+  {
     "progetto": "9781581909d7",
     "id": "L-001",
     "commit": "",
@@ -1557,6 +1645,14 @@
     "parita": "nessuna: strumento a riga di comando, identico nei due client, elencato fra gli strumenti condivisi"
   },
   {
+    "progetto": "99584906c0b6",
+    "id": "L-028",
+    "commit": "dea63b1",
+    "data": "2026-12-21",
+    "dove": ".claude/templates/tools/memoria-sessione.py",
+    "parita": "memoria-sessione"
+  },
+  {
     "progetto": "ae8dd2775ccf",
     "id": "L-001",
     "commit": "",
@@ -1625,6 +1721,14 @@
     "commit": "",
     "data": "2026-10-20",
     "dove": "templates/tools/lint-cultura.py, lanciato da chiudi-sessione: blocca nel template, avvisa nei progetti"
+  },
+  {
+    "progetto": "b9fa6c9a7e82",
+    "id": "L-005",
+    "commit": "",
+    "data": "2026-12-21",
+    "dove": ".claude/templates/analisi-codice/tools/report-universale.py",
+    "parita": "formato-report-universale"
   },
   {
     "progetto": "bae518523f0d",
@@ -1840,8 +1944,9 @@
     "progetto": "f00655740f68",
     "id": "L-003",
     "commit": "",
-    "data": "2026-11-04",
-    "dove": ".claude/norme/git-commands-format.md"
+    "data": "2026-12-18",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md",
+    "parita": "nessuna: norma di verifica condivisa dai due client"
   },
   {
     "progetto": "f00655740f68",
@@ -1858,10 +1963,42 @@
     "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md: su Windows un discendente che trattiene la pipe tiene il chiamante oltre il timeout, la prova misura il ritorno effettivo"
   },
   {
+    "progetto": "f00655740f68",
+    "id": "L-006",
+    "commit": "",
+    "data": "2026-12-21",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md",
+    "parita": "nessuna: norma documentale condivisa dai due client"
+  },
+  {
     "progetto": "fe9dbb2ce7fe",
     "id": "L-001",
     "commit": "",
     "data": "2026-11-12",
     "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md: una scrittura da script dichiara lo stato che deve risultare"
+  },
+  {
+    "progetto": "sviluppo-odoo",
+    "id": "L-001",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/analisi-codice/README.md",
+    "parita": "indice-ricerche-gerarchico"
+  },
+  {
+    "progetto": "sviluppo-odoo",
+    "id": "L-002",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/analisi-codice/README.md",
+    "parita": "indice-ricerche-gerarchico"
+  },
+  {
+    "progetto": "sviluppo-odoo",
+    "id": "L-003",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/lavoro-a-lotti/rules/lavoro-a-lotti.md",
+    "parita": "nessuna: istruzione condivisa nel pacchetto lavoro-a-lotti, senza un nuovo comando"
   }
 ]

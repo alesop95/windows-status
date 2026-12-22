@@ -2,31 +2,15 @@
 
 <!-- generato da allinea-dal-template.py -->
 
-Commit a monte: `b3b34588446ac47df3da60a05f48be4a3ba138e8`. File interessati dalla passata: 21. Commit e push del progetto restano manuali.
+Commit a monte: `ca54c17970ccd5a5a6be54ac32a54d729375d339`. File interessati dalla passata: 5. Commit e push del progetto restano manuali.
 
 | Esito | File |
 |---|---|
-| VECCHIO | `.claude/PROJECT-SYSTEM.md` |
-| VECCHIO | `.claude/norme/chat-non-e-memoria.md` |
-| VECCHIO | `.claude/rules/chat-non-e-memoria.md` |
-| MERGE | `.claude/skills/craft-apps/SKILL.md` |
-| NUOVO | `.claude/skills/riprendi/CONSEGNE.md` |
-| VECCHIO | `.claude/skills/riprendi/SKILL.md` |
-| VECCHIO | `.claude/templates/AGENTS.md` |
-| VECCHIO | `.claude/templates/CLAUDE.md` |
-| VECCHIO | `.claude/templates/craft-apps/tools/craft-apps.py` |
-| VECCHIO | `.claude/templates/craft-apps/tools/craft_apps_comune.py` |
-| VECCHIO | `.claude/templates/craft-apps/tools/test-craft-apps.py` |
-| VECCHIO | `.claude/templates/hooks-starter/hooks/apertura-sessione.ps1` |
-| VECCHIO | `.claude/templates/hooks-starter/hooks/apertura-sessione.sh` |
-| VECCHIO | `.claude/templates/parita-client.json` |
-| NUOVO | `.claude/templates/tools/consegne-progetto.py` |
-| NUOVO | `.claude/templates/tools/test-apertura-consegne.py` |
-| VECCHIO | `.claude/templates/tools/test-parita.py` |
-| NUOVO | `.claude/templates/tools/test_consegne.py` |
+| VECCHIO | `.claude/templates/lezioni-recepite.json` |
+| VECCHIO | `.claude/templates/memoria-di-progetto/tools/lint-memoria.py` |
+| VECCHIO | `.claude/templates/tools/verifica-parita.py` |
 | VECCHIO | `.claude/templates/tools/verifica-ripresa.py` |
 | VECCHIO | `tools/verifica-ripresa.py` |
-| SUPERATO | `AGENTS.md` |
 
 Conflitti ancora da risolvere: 0.
 

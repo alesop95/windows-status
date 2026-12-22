@@ -11,7 +11,7 @@
  * modalita' auto rifiutava la cancellazione. Si aggiungono le voci mancanti a
  * permissions.allow, senza togliere ne' riordinare quelle presenti.
  *
- * Uso: node merge-claude-settings.js <percorso-settings.json> <percorso-script-wipe> [<percorso-posta-hook.py>]
+ * Uso: node merge-claude-settings.js <percorso-settings.json> <percorso-script-wipe> [<percorso-posta-hook.py> [<percorso-craft-apps.py>]]
  *
  * Con il terzo argomento (dal 2026-12-07) iscrive ogni sessione alla cassetta fra sessioni
  * all'apertura e la congeda alla chiusura, qualunque sia il modo in cui la sessione parte:
@@ -46,9 +46,22 @@ function fallisci(messaggio) {
   process.exit(1);
 }
 
+// Dal 2026-12-18: --memoria=<percorso di memoria-sessione.py>, argomento con nome perche' i
+// posizionali precedenti sono facoltativi. Registra lo strumento su SessionStart, PostToolUse e Stop
+// di ogni sessione dell'account: inietta punti fermi e testa del file di ripresa all'apertura, dopo
+// /clear e dopo una compattazione, e ne conserva ogni versione. Prima l'iniezione dipendeva da hook
+// di progetto attivi in 5 progetti su 49, e nessuna versione passata si conservava.
+const argMemoria = process.argv.find((a) => a.startsWith('--memoria='));
+const percorsoMemoria = argMemoria ? argMemoria.slice('--memoria='.length) : '';
+process.argv = process.argv.filter((a) => !a.startsWith('--memoria='));
 const percorso = process.argv[2];
 const percorsoWipe = process.argv[3];
 const percorsoPosta = process.argv[4] || '';
+// Dal 2026-12-16: il controllo delle applicazioni Craft all'apertura di ogni sessione dell'account,
+// qualunque sia il progetto. Le Craft sono un fatto della macchina: il launcher le ha spostate il
+// 2026-11-30 e per sedici giorni nessuna sessione se n'e' accorta, perche' il controllo esisteva solo
+// nei progetti che lo invocavano. `rileva --hook` tace se tutto torna.
+const percorsoCraft = process.argv[5] || '';
 
 if (!percorso || !percorsoWipe) {
   fallisci('uso: node merge-claude-settings.js <settings.json> <percorso-script-wipe>');
@@ -101,6 +114,26 @@ if (percorsoPosta) {
   impostazioni.hooks.SessionEnd = [
     { hooks: [{ type: 'command', command: posta('chiusura') }, { type: 'command', command: comandoHook }] }
   ];
+}
+if (percorsoCraft) {
+  // Si riconosce dal nome del file e si sostituisce, come la posta: un template spostato
+  // riallinea il percorso al primo rilancio dell'installatore, senza voci doppie.
+  const altri = (Array.isArray(impostazioni.hooks.SessionStart) ? impostazioni.hooks.SessionStart : [])
+    .filter((g) => !JSON.stringify(g).includes('craft-apps.py'));
+  impostazioni.hooks.SessionStart = altri.concat([
+    { matcher: 'startup', hooks: [{ type: 'command', command: 'python "' + percorsoCraft + '" rileva --hook' }] }
+  ]);
+}
+
+if (percorsoMemoria) {
+  const comando = 'python "' + percorsoMemoria + '" hook';
+  for (const evento of ['SessionStart', 'PostToolUse', 'Stop']) {
+    const altri = (Array.isArray(impostazioni.hooks[evento]) ? impostazioni.hooks[evento] : [])
+      .filter((g) => !JSON.stringify(g).includes('memoria-sessione.py'));
+    impostazioni.hooks[evento] = altri.concat([
+      { hooks: [{ type: 'command', command: comando, timeout: evento === 'SessionStart' ? 20 : 10 }] }
+    ]);
+  }
 }
 
 const permessiScratchpad = [

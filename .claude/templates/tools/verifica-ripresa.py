@@ -597,6 +597,34 @@ def dopo_azzeramento(radice, sorgente):
     caratteri. Qui si stampa la testa del file di ripresa, cioè la sezione più recente fino alla
     prima linea orizzontale, entro un tetto, con l'istruzione di riprendere da lì. All'avvio
     ordinario non stampa niente: lì la procedura è la skill riprendi, che prima verifica."""
+    # Dal 2026-12-18 la ripresa passa da memoria-sessione.py, accanto a questo file: punti fermi
+    # per intero a ogni apertura, testa del file di ripresa senza tagli silenziosi, storico di ogni
+    # versione. L'hook di account dello stesso strumento tace nei progetti la cui copia porta questa
+    # marca, così il testo non entra due volte. Sotto resta il comportamento precedente, per una
+    # copia isolata di questo file.
+    # Nel template i due strumenti stanno nella stessa cartella; in un progetto questo file è
+    # copiato in tools/ e memoria-sessione.py resta in .claude/templates/tools/, una cartella sopra.
+    qui = os.path.dirname(os.path.abspath(__file__))
+    memoria = next((c for c in (os.path.join(qui, "memoria-sessione.py"),
+                                os.path.join(qui, os.pardir, ".claude", "templates", "tools", "memoria-sessione.py"))
+                    if os.path.isfile(c)), "")
+    if memoria:
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("memoria_sessione", memoria)
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            r = modulo.radice_da(radice or ".")
+            # dal 2026-12-21 il progetto porta il proprio aggancio a memoria-sessione: quello fa
+            # storico e iniezione, e qui non si ripete lo stesso testo una seconda volta
+            if r is not None and getattr(modulo, "progetto_ha_aggancio", lambda _r: False)(r):
+                return ""
+            if r is not None:
+                modulo.salva(r, origine="apertura")
+                testo = modulo.contesto(r, sorgente)
+                return (testo + "\n") if testo else ""
+        except Exception:  # noqa: BLE001 - si ricade sul comportamento precedente
+            pass
     if sorgente not in ("clear", "compact"):
         return ""
     base = radice or "."
@@ -886,12 +914,16 @@ def self_test():
               "lavoro in corso sul modulo X" in uscita and "ISTRUZIONE PER L'AGENTE" in uscita, uscita)
         prova("dopo /clear la cronologia sotto la linea resta fuori", "non deve comparire" not in uscita, uscita)
         prova("dopo una compattazione vale lo stesso", "lavoro in corso sul modulo X" in dopo_azzeramento(d, "compact"))
-        prova("negativo: all'avvio ordinario non stampa niente", dopo_azzeramento(d, "startup") == "" and dopo_azzeramento(d, "") == "")
+        # dal 2026-12-18 anche all'avvio ordinario entra lo stato, con il rimando alla verifica: nei
+        # progetti senza hook di ripresa non entrava niente e la sessione ripartiva senza decisioni
+        avvio = dopo_azzeramento(d, "startup")
+        prova("all'avvio ordinario entra lo stato con il rimando alla verifica",
+              "lavoro in corso sul modulo X" in avvio and "riprendi" in avvio, avvio)
         with io.open(os.path.join(d, RIPRESA), "w", encoding="utf-8", newline="\n") as f:
             f.write("## Testa lunga\n\n" + ("riga di stato\n" * 2000))
         lunga = dopo_azzeramento(d, "clear")
-        prova("una testa oltre il tetto viene tagliata e lo dichiara",
-              len(lunga) < TETTO_TESTA_RIPRESA + 1000 and "testa tagliata" in lunga, str(len(lunga)))
+        prova("una testa oltre il tetto non si taglia in silenzio: dichiara quanto resta fuori e ordina di leggere",
+              len(lunga) <= 10000 and "ne restano fuori" in lunga and "per intero" in lunga, str(len(lunga)))
         os.remove(os.path.join(d, RIPRESA))
         prova("senza file di ripresa non stampa niente", dopo_azzeramento(d, "clear") == "")
     finally:

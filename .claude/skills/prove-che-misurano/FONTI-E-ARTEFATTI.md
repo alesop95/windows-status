@@ -28,6 +28,8 @@ La ricevuta di uno spoglio conserva impronta dell'esemplare, posizione del passa
 
 Se formula e decimale stampato divergono, controllare indipendentemente il calcolo e l'effetto delle interpretazioni. Un'estrazione fedele può riprodurre un errore dell'originale. Conservare posizione, forma stampata e motivazione della correzione; la controprova reinserisce il valore divergente e verifica che il confronto lo respinga.
 
+Un'estrazione PDF può perdere radici, esponenti, segni o barre di frazione lasciando un'espressione plausibile e dimensionalmente corretta. Prima di trasferire una formula operativa, confrontare la pagina originale, annotare simboli e ipotesi e verificare un caso indipendente che distingua le interpretazioni. Una somma deve includere anche un caso di cancellazione con riferimenti coerenti; una prova su soli moduli positivi può nascondere la perdita della fase. Conservare separatamente il testo estratto difettoso e il riscontro sull'immagine. Caso MS-420: AN 38 p. 2 perde la radice del rapporto di superfici; con raggi in rapporto 2:1 e pressioni 1 e -2, il peso corretto annulla la somma mentre il rapporto di aree lascia 0,5. Le copie di una stessa opera con impronte diverse mantengono ricevute di lettura distinte.
+
 ## Riferimenti comuni e date del controllo
 
 Prima di aggregare esiti, confrontare unità e riferimenti dichiarati e conservarli nel rapporto comune. La controprova mantiene i singoli risultati entro soglia e altera soltanto il riferimento della coppia. Ripetere il confronto anche rileggendo un archivio già prodotto.
@@ -49,3 +51,11 @@ Una trasformazione testuale della storia può modificare anche codice e manifest
 Una configurazione di audit viene provata con il lettore e la selezione di file reali. Se il programma usa Git, una fixture che attraversa indiscriminatamente il filesystem può leggere come documento lo stesso registro privato delle eccezioni: mantenere un repository isolato con le esclusioni effettive. Le eccezioni per dati tecnici o casi fittizi valgono per indirizzo e file con motivo; lo stesso dato in un documento nuovo deve riemergere, e un dato nuovo nello stesso file deve essere ancora segnalato.
 
 Un'esclusione di tutte le skill nasconde anche una nuova skill autoriale. Distinguere copie e wrapper generati dai contenuti scritti dal progetto; la controprova crea un file autoriale nuovo nelle medesime radici. Una configurazione alterata su una copia deve far fallire le prove pertinenti. Verificare con le impronte che gli originali siano rimasti invariati.
+
+## Un piano di copia seleziona gli stessi file in lettura e recupero
+
+Un elenco di estensioni non basta quando una cartella privata contiene configurazioni e file estranei. Usare nomi esatti per i file puntuali, compresi quelli senza estensione; leggere soltanto quei percorsi. Per una raccolta ricorsiva, dichiarare i file richiesti o un minimo che renda riconoscibile una selezione rimasta vuota. Il livello ignorato da Git non costituisce da solo un perimetro di copia.
+
+Il confine va esercitato anche sul manifesto dell’archivio: una controprova aggiunge un membro estraneo con dimensione e hash corretti, un’altra elimina l’intero gruppo richiesto lasciando integri tutti gli altri file. Entrambe devono essere rifiutate prima di creare la destinazione del recupero. La sola verifica degli hash dice se i byte coincidono con il manifesto, senza attestare che quei file appartenessero al piano.
+
+Provare il recupero senza sorgenti fittizie disponibili. Per i dati reali, usare una CLI isolata e sorgente/piano esterno inesistenti, preservando gli originali per il confronto indipendente. Una copia locale e una rilettura riuscita qualificano il procedimento; il deposito su supporto distinto resta una verifica separata. Evidenza MS-419 del progetto monitor: quattordici prove, tre mutazioni su copie e quattro fallimenti attesi; quindici file reali recuperati e quattro archivi delle conversazioni riletti con le ricevute originarie.

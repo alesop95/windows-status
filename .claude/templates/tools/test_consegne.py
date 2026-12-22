@@ -1,3 +1,4 @@
+"""Prove del registro delle consegne di progetto, consegne-progetto.py: scrittura, ricevute, subentro."""
 import json
 import os
 from pathlib import Path

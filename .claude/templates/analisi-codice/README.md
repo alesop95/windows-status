@@ -33,6 +33,12 @@ Il progetto dichiara il sistema in `analisi-codice.json` nella radice, dal model
 
 `sorgenti/` contiene il codice di altri e va ignorato da git. GitHub si raggiunge con `gh`, che fa anche da gestore delle credenziali di git: i repository privati si scaricano con l'account attivo, e quelli non accessibili si registrano come tali nel manifesto. Ogni conclusione del tipo "compare solo in" vale quindi sui sorgenti accessibili, e va scritta così. Dal 2026-12-15 un aggiornamento fallito su un clone che esiste non lo dichiara inaccessibile: la voce conserva il commit del clone, porta `aggiornato: false` e l'errore. E `ricerca.py controlla` segnala come problema i link a un sorgente non accessibile, che prima saltava in silenzio, lasciando verde un controllo che non aveva verificato niente (L-130 di un progetto istanziato). Quando l'account attivo di `gh` non vede il repository e il commit da analizzare è anche nel repository locale, il clone si aggiorna da lì, con `git -C sorgenti/<nome> fetch <repository locale> refs/remotes/origin/<ramo>` e il checkout di `FETCH_HEAD`: il commit è lo stesso di GitHub, quindi i link restano validi.
 
+## Indice delle raccolte di ricerca
+
+L'indice comprende le ricerche al primo livello e le sottocartelle dichiarate in `analisi-codice.json` con `"raccolte_indice": [{"cartella": "raccolta", "titolo": "Raccolta"}]`. Il percorso è relativo a `ricerche/`. Una raccolta può contenere fascicoli e ulteriori cartelle. L'indice segue i fascicoli che hanno `ricerca.json` e collega la pagina HTML disponibile. In assenza della pagina mostra lo stato ?Pagina da generare?. Dichiarare solo le raccolte destinate a comparire nell'indice.
+
+`python .claude/templates/analisi-codice/tools/ricerca.py indice` aggiorna l'indice locale. La configurazione è facoltativa e usa il renderer e il design system già scelti dal progetto. Due generazioni con gli stessi dati nella stessa giornata lasciano invariati i file. Il comando `genera` continua a regolare anche i collegamenti del Desktop quando configurati.
+
 ## Una ricerca, una pagina
 
 Ogni ricerca ha due sorgenti, `analisi.md` scritta da chi analizza e `mappa.md` generata da `dove-usato.py`, ma una pagina sola, che dal 2026-11-30 porta come nome di file il titolo di `ricerca.json`, per esempio `Leads Agent.html`, così da potersi condividere da sola senza rinominarla: la mappa vi entra come macro-sezione «Mappa delle occorrenze», prima delle Note, con un riepilogo per termine e un sottolivello per termine. Così chi legge un difetto trova nella stessa pagina tutti i punti in cui compare l'oggetto, senza passare da un file all'altro; la scelta è del 2026-11-26, quando il proprietario ha chiesto perché analisi e mappa fossero due file.
@@ -66,3 +72,5 @@ La ricerca è testuale con confini di parola sulle estensioni `.py`, `.xml`, `.c
 ## Il tema delle pagine
 
 Senza `--tema` e senza `_notes/.tema.txt` il generatore chiede il tema a `templates/tools/tema_progetto.py`, la stessa regola di `documento-stampa`: stile dichiarato dal progetto, poi il dominio della posta dell'identità git (aziendale o personale), poi il predefinito della macchina.
+
+La [compatibilità durante l’allineamento](Compatibilità.md) descrive come conservare generatori personalizzati, contenuti e report esistenti quando si collegano strumenti locali e fonti audio.

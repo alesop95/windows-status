@@ -67,6 +67,26 @@ def piano(project, recipes, available, mancanti=None):
     return result
 
 
+def riscontro_normativo(project, entry):
+    reference = entry.get("riscontro_normativo")
+    if not isinstance(reference, dict):
+        return False
+    name, title = reference.get("percorso"), reference.get("titolo")
+    if not isinstance(name, str) or not name.strip() or not isinstance(title, str) or not title.strip():
+        return False
+    if "\n" in title or "\r" in title:
+        return False
+    path = (project / relativo(name)).resolve()
+    if not path.is_relative_to(project.resolve()):
+        raise ValueError("riscontro normativo fuori dal progetto")
+    if not path.is_file():
+        return False
+    return any(
+        re.match(r"^#{1,6}\s+", line) and title in line
+        for line in path.read_text(encoding="utf-8-sig").splitlines()
+    )
+
+
 def audit(project, recipes, catalog):
     choices = decisioni(project)
     names = sorted(set(voci_catalogo(catalog, solo_opzionali=True)) | set(choices) | set(recipes.get("ricette", {})))
@@ -74,10 +94,18 @@ def audit(project, recipes, catalog):
     for name in names:
         entry = choices.get(name)
         state = entry["stato"] if entry else "non-censito"
-        files = (entry or {}).get("file", recipes.get("ricette", {}).get(name, {}).get("file", []))
+        recipe = recipes.get("ricette", {}).get(name, {})
+        files = (entry or {}).get("file", recipe.get("file", []))
         required = [relativo(item["destinazione"]) for item in files]
         present = [p for p in required if (project / p).is_file() or (p.startswith("tools/") and (project / ("scripts/" + p[6:])).is_file())]
         material = "completo" if required and len(present) == len(required) else "parziale" if present else "non-istanziato" if required else "non-verificabile"
+        if (
+            state == "adottato"
+            and not required
+            and recipe.get("tipo") == "normativo"
+            and not recipe.get("file")
+        ):
+            material = "normativa-documentata" if riscontro_normativo(project, entry) else "normativa-da-documentare"
         result.append({"pacchetto": name, "decisione": state, "istanza": material, "presenti": present, "richiesti": required})
     # L'anonimizzazione richiede anche dati privati: non si leggono o esportano i valori.
     anon = next((item for item in result if item["pacchetto"] == "anonymization"), None)
@@ -265,7 +293,7 @@ def main():
             if item["decisione"] == "adottato" or item["pacchetto"] == "anonymization":
                 print(json.dumps(item, ensure_ascii=False))
         print("Pacchetti senza decisione censita: " + str(sum(r["decisione"] == "non-censito" for r in report)))
-        return 1 if any(r["decisione"] == "adottato" and (r["istanza"] != "completo" or r.get("configurazione") == "da-configurare" or r.get("richiamo") == "non-rilevato") for r in report) else 0
+        return 1 if any(r["decisione"] == "adottato" and (r["istanza"] not in ("completo", "normativa-documentata") or r.get("configurazione") == "da-configurare" or r.get("richiamo") == "non-rilevato") for r in report) else 0
     except (OSError, ValueError, KeyError, TypeError) as error:
         print("pacchetti non verificabili: " + str(error), file=sys.stderr)
         return 2

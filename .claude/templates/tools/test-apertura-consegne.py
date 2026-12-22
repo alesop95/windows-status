@@ -1,3 +1,4 @@
+"""Prove dell'apertura di sessione con consegne pendenti: verifica-ripresa le legge e le dichiara."""
 import json
 import os
 from pathlib import Path

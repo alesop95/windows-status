@@ -15,7 +15,6 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
-import sys
 import uuid
 
 STORE = '.claude/memory/consegne'
