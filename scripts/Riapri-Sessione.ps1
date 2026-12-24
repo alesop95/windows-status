@@ -38,8 +38,8 @@ param(
     # Id della sessione da riaprire; senza, elenco.
     [string]$Id,
 
-    # Dove sta il template con il lanciatore degli agenti, come in Agenti.ps1.
-    [string]$Template = 'E:\template-claude-developing',
+    # Dove sta il template con il lanciatore degli agenti; senza, accanto a questo progetto.
+    [string]$Template,
 
     # Profilo che contiene le radici degli agenti; diverso solo nelle prove.
     [string]$Profilo = $env:USERPROFILE,
@@ -48,6 +48,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $Template) {
+    $Template = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'template-claude-developing'
+}
 
 function Get-Cartella {
     param([string]$File, [string]$Agente)

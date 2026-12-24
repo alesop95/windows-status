@@ -241,9 +241,15 @@ def carica_pattern(percorso=PATTERNS_FILE):
 
 
 def _git(*argomenti):
-    out = subprocess.run(["git"] + list(argomenti), capture_output=True, text=True,
-                         encoding="utf-8", errors="replace").stdout
-    return [f for f in out.split("\n") if f.strip()]
+    # Un git che rifiuta la cartella risponde con un elenco vuoto: senza guardare l'uscita il
+    # controllo dichiarava pulito un repository di cui non aveva letto nemmeno un file.
+    # Senza quotepath=false i nomi accentati arrivano fra virgolette e il file non si apre.
+    r = subprocess.run(["git", "-c", "core.quotepath=false"] + list(argomenti), capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode:
+        sys.stderr.write("CONTROLLO NON ESEGUITO: git non elenca i file.\n%s\n" % r.stderr.strip())
+        raise SystemExit(2)
+    return [f for f in r.stdout.split("\n") if f.strip()]
 
 
 # Gli strumenti del template, che l'allineamento copia sotto .claude/templates/, portano nei
@@ -372,8 +378,11 @@ def analizza(pat, files):
                 continue
             with io.open(f, encoding="utf-8", errors="replace") as fh:
                 contenuto = fh.read()
-        except (IOError, OSError):
-            continue
+        except FileNotFoundError:
+            continue    # tracciato ma cancellato dall'albero: non c'e' niente da pubblicare
+        except OSError as e:
+            sys.stderr.write("CONTROLLO NON ESEGUITO: %s non leggibile (%s).\n" % (f, e.strerror))
+            raise SystemExit(2)
 
         for ln, riga in enumerate(contenuto.split("\n"), 1):
             for match in percorso_personale.finditer(riga):
@@ -589,6 +598,9 @@ def main():
 
     pat = carica_pattern(args.patterns)
     files = file_perimetro(args.tutti)
+    if not files:
+        sys.stderr.write("CONTROLLO NON ESEGUITO: nessun file nel perimetro.\n")
+        return 2
     trovati, saltati = analizza(pat, files)
     trovati = escludi_per_decisione(pat, trovati)
     conteggio = collections.Counter(origine for _, origine in files)
@@ -666,4 +678,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # La console di Windows non sa scrivere ogni carattere dei file che il controllo cita.
+    for flusso in (sys.stdout, sys.stderr):
+        flusso.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

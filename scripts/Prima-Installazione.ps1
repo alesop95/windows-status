@@ -138,6 +138,38 @@ function Leggi-Profilo {
 
 # --- prerequisiti ------------------------------------------------------------
 
+function Test-RegistrazioneMdm {
+    # Windows crea da se' decine di registrazioni attive anche su un PC personale. Una gestione
+    # vera porta un utente, un indirizzo di servizio o un fornitore che non e' Windows stesso.
+    param($Voce)
+    $v = @{}
+    foreach ($x in $Voce.PSObject.Properties) { $v[$x.Name] = $x.Value }
+    if ($v['EnrollmentState'] -ne 1) { return $false }
+    $interni = 'Local Authority', 'Cloud Authority', 'Deploy Authority'
+    return [bool]($v['UPN'] -or $v['DiscoveryServiceFullURL'] -or
+                  ($v['ProviderID'] -and $interni -notcontains $v['ProviderID']))
+}
+
+function Test-EdizioneHome {
+    # Il registro chiama Core l'edizione Home, con le varianti CoreN e CoreSingleLanguage.
+    param([string]$Edizione)
+    return $Edizione -match '^(Core|Home)'
+}
+
+function Get-UltimoPunto {
+    $n = 0
+    try { foreach ($x in @(Get-ComputerRestorePoint -ErrorAction Stop)) { if ($x.SequenceNumber -gt $n) { $n = $x.SequenceNumber } } } catch { }
+    return $n
+}
+
+function New-PuntoRipristino {
+    # Checkpoint-Computer non da' errore quando Windows salta il punto per il limite di uno ogni
+    # 24 ore: scrive solo un avviso. L'esito si legge dall'elenco dei punti, prima e dopo.
+    $prima = Get-UltimoPunto
+    Checkpoint-Computer -Description 'windows-status prima installazione' -RestorePointType 'MODIFY_SETTINGS' -WarningAction SilentlyContinue
+    return ((Get-UltimoPunto) -gt $prima)
+}
+
 function Stato-Macchina {
     $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
     $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
@@ -153,7 +185,7 @@ function Stato-Macchina {
     $mdm = $false
     try {
         $mdm = [bool](Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction SilentlyContinue |
-               Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).EnrollmentState -eq 1 })
+               Where-Object { $e = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; $e -and (Test-RegistrazioneMdm $e) })
     } catch { }
 
     $sr = $null
@@ -188,7 +220,7 @@ function Mostra-Piano {
     if ($S.Amministratore) { Ok 'eseguito da amministratore' }
     else { Stop_ 'NON amministratore: nessuno dei tre strumenti puo'' funzionare' }
 
-    if ($S.Edizione -match 'Home') {
+    if (Test-EdizioneHome $S.Edizione) {
         Avviso 'edizione Home: RemoveWindowsAI non garantisce la rimozione completa'
     } else { Ok "edizione $($S.Edizione): adatta alla rimozione completa" }
 
@@ -354,12 +386,14 @@ function Passo-Paracadute {
 
     if (Conferma 'Creo un punto di ripristino adesso?') {
         try {
-            Checkpoint-Computer -Description 'windows-status prima installazione' -RestorePointType 'MODIFY_SETTINGS'
-            Ok 'punto di ripristino creato'
+            if (New-PuntoRipristino) { Ok 'punto di ripristino creato' }
+            else {
+                Avviso 'punto di ripristino NON creato: Windows ne consente uno ogni 24 ore'
+                if (Get-UltimoPunto) { Info '  resta valido il piu'' recente gia'' presente' }
+                else { Info '  e non ne risulta nessuno: il paracadute manca' }
+            }
         } catch {
             Avviso "punto di ripristino non creato: $($_.Exception.Message)"
-            Info  '  Windows ne consente uno ogni 24 ore salvo forzature: se ne esiste'
-            Info  '  gia'' uno di oggi va bene lo stesso.'
         }
     }
 

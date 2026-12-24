@@ -1,0 +1,598 @@
+#!/usr/bin/env python3
+"""Porta la postazione su un'altra macchina Windows o Linux. Vedi docs/22.
+
+  esporta   sulla macchina di partenza: scrive il kit in una cartella
+  piano     (default) dice che cosa farebbe l'installazione, senza modificare
+  installa  sulla macchina nuova: progetti, agenti, comandi, VS Code, chiave SSH
+  copia     porta altri progetti dallo snapshot del disco alla cartella locale
+  verifica  un esito per riga, sola lettura
+  riporta   ricopia i progetti lavorati in una cartella nuova del disco
+
+Le credenziali non si esportano mai: ogni account rifa' il proprio login.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+
+WIN = os.name == 'nt'
+CASA = Path.home()
+QUI = Path(__file__).resolve().parent
+BASE = ('windows-status', 'template-claude-developing')
+DESTINAZIONE = Path(os.environ.get('SystemDrive', 'C:') + '/sviluppo') if WIN else CASA / 'sviluppo'
+CHIAVI = ('model', 'theme', 'effortLevel', 'enabledPlugins', 'extraKnownMarketplaces',
+          'autoMemoryEnabled', 'skipWorkflowUsageWarning')
+NON_VSCODE = ('kilo-code.', 'security.allowedUNCHosts', 'remote.SSH.remotePlatform',
+              'python.defaultInterpreterPath')
+RIGENERABILI = {'node_modules', '.pnpm-store', '__pycache__', '.venv', 'venv', '.pytest_cache',
+                '.ruff_cache', '.next', '.turbo', '.cache'}
+CREDENZIALI = re.compile(r'^(\.credentials\.json|auth\.json|\.claude\.json|\.env(?!.*example)(\..+)?'
+                         r'|id_(rsa|ecdsa|ed25519)\w*|.*\.(pem|pfx|key))$', re.I)
+SEGRETO = re.compile(r'sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}'
+                     r'|-----BEGIN [A-Z ]*PRIVATE KEY|"(?:access|refresh)_?token"\s*:\s*"[^"]+"', re.I)
+INIZIO, FINE = '# >>> postazione agenti >>>', '# <<< postazione agenti <<<'
+
+
+def leggi(p):
+    return json.loads(Path(p).read_text(encoding='utf-8-sig'))
+
+
+def scrivi(p, testo):
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(testo, encoding='utf-8', newline='\n')
+
+
+def scrivi_json(p, dati):
+    scrivi(p, json.dumps(dati, ensure_ascii=False, indent=2) + '\n')
+
+
+def copia_di_riserva(p):
+    p = Path(p)
+    riserva = p.with_name(p.name + '.prima-della-postazione')
+    if p.exists() and not riserva.exists():
+        shutil.copy2(p, riserva)
+
+
+def esegui(*comando, cattura=False, **kw):
+    """Risolve anche i .cmd di Windows; restituisce None se il programma manca."""
+    exe = shutil.which(comando[0])
+    if not exe:
+        return None
+    return subprocess.run([exe, *map(str, comando[1:])], capture_output=cattura, text=True,
+                          encoding='utf-8', errors='replace', **kw)
+
+
+def conferma(domanda):
+    return input(f'\n{domanda}\n  Digita SI per procedere, altro per saltare: ').strip() == 'SI'
+
+
+def vscode_utente():
+    return (Path(os.environ['APPDATA']) if WIN else CASA / '.config') / 'Code' / 'User'
+
+
+def senza_commenti(testo):
+    """settings.json di VS Code ammette commenti e virgole finali."""
+    testo = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', lambda m: m[1] or '', testo, flags=re.S)
+    return re.sub(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', lambda m: m[1] or '', testo)
+
+
+# --- esportazione -----------------------------------------------------------
+
+def comprimi(progetto, archivio, salta):
+    esclusi, illeggibili = [], []
+    with zipfile.ZipFile(archivio, 'w', zipfile.ZIP_DEFLATED, compresslevel=1, strict_timestamps=False) as z:
+        for cartella, nomi, file in os.walk(progetto, onerror=lambda e: illeggibili.append(e.filename)):
+            rel = Path(cartella).relative_to(progetto)
+            nomi[:] = [n for n in nomi if n not in RIGENERABILI and not salta((rel / n).as_posix())
+                       and not os.path.islink(os.path.join(cartella, n))]
+            # Anche le cartelle vuote: git non riconosce un repository senza refs/.
+            z.writestr((Path(progetto.name) / rel).as_posix() + '/', '')
+            for nome in file:
+                r = (rel / nome).as_posix()
+                if salta(r):
+                    continue
+                if CREDENZIALI.match(nome):
+                    esclusi.append(r)
+                    continue
+                try:
+                    z.write(Path(cartella) / nome, f'{progetto.name}/{r}')
+                except OSError as e:
+                    illeggibili.append(f'{r}: {e.strerror}')
+    return esclusi, illeggibili
+
+
+def salta_stato(r):
+    return r.startswith('snapshots/') and r != 'snapshots/LEGGIMI.txt' and not (r + '/').startswith('snapshots/exports/')
+
+
+def salta_template(r):
+    if r == '_vault':
+        return True
+    ammesso = (r + '/').startswith('_notes/design-systems/') or (r.endswith('.md') and r.count('/') == 1)
+    return r.startswith('_notes/') and not ammesso
+
+
+def esporta(a):
+    kit, conf = a.kit, a.kit / 'conf'
+    if kit.exists() and any(kit.iterdir()) and not (kit / 'postazione.py').exists():
+        raise SystemExit(f'{kit} esiste e non e\' un kit: scegli un\'altra cartella.')
+    if conf.exists():
+        shutil.rmtree(conf)
+    conf.mkdir(parents=True)
+    for nome in ('postazione.py', 'avvia.ps1', 'avvia.sh', 'INSTALLA.cmd', 'LEGGIMI.txt'):
+        shutil.copy2(QUI / nome, kit / nome)
+
+    grezze = vscode_utente() / 'settings.json'
+    if grezze.exists():
+        tutte = json.loads(senza_commenti(grezze.read_text(encoding='utf-8-sig')))
+        scrivi_json(conf / 'vscode/settings.json',
+                    {k: v for k, v in tutte.items() if not k.startswith(NON_VSCODE)})
+    for nome in ('keybindings.json', 'snippets'):
+        p = vscode_utente() / nome
+        if p.is_dir() and any(p.iterdir()):
+            shutil.copytree(p, conf / 'vscode' / nome)
+        elif p.is_file():
+            shutil.copy2(p, conf / 'vscode' / nome)
+    r = esegui('code', '--list-extensions', cattura=True)
+    estensioni = sorted(x for x in (r.stdout.split() if r else []) if re.fullmatch(r'[\w-]+\.[\w.-]+', x))
+    scrivi(conf / 'vscode/estensioni.txt', '\n'.join(estensioni) + '\n')
+
+    account = {'claude': [], 'codex': []}
+    for tipo in account:
+        for radice in sorted(CASA.glob(f'.{tipo}-account*')):
+            n = radice.name.rpartition('account')[2]
+            if n.isdigit() and radice.is_dir():
+                account[tipo].append(int(n))
+    for n in account['claude']:
+        radice, dst = CASA / f'.claude-account{n}', conf / f'claude{n}'
+        dst.mkdir()
+        for nome in ('CLAUDE.md', 'instradamento-modelli.json'):
+            if (radice / nome).exists():
+                shutil.copy2(radice / nome, dst / nome)
+        if (radice / 'rules').is_dir():
+            shutil.copytree(radice / 'rules', dst / 'rules')
+        if (radice / 'skills/graphify').is_dir():
+            shutil.copytree(radice / 'skills/graphify', dst / 'skills/graphify',
+                            ignore=shutil.ignore_patterns('__pycache__'))
+        s = leggi(radice / 'settings.json')
+        scelte = {k: s[k] for k in CHIAVI if k in s}
+        noti = radice / 'plugins/known_marketplaces.json'
+        usati = {x.rpartition('@')[2] for x in s.get('enabledPlugins', {})}
+        if usati and noti.exists():
+            fonti = {k: {'source': v['source']} for k, v in leggi(noti).items() if k in usati}
+            scelte['extraKnownMarketplaces'] = {**fonti, **s.get('extraKnownMarketplaces', {})}
+        scrivi_json(dst / 'settings.json', scelte)
+    if (CASA / '.craft-apps').is_dir():
+        shutil.copytree(CASA / '.craft-apps', conf / 'craft-apps')
+    r = esegui('npm', 'ls', '-g', '--depth=0', '--json', cattura=True)
+    npm = sorted(json.loads(r.stdout or '{}').get('dependencies', {})) if r else []
+
+    repo = {}
+    for p in sorted(a.radice.iterdir()):
+        if not (p / '.git').is_dir():
+            continue
+        url, nome, email = (esegui('git', '-C', p, *x, cattura=True).stdout.strip() for x in (
+            ('remote', 'get-url', 'origin'), ('config', '--local', 'user.name'), ('config', '--local', 'user.email')))
+        if url:
+            repo[p.name] = {'url': url, 'nome': nome, 'email': email}
+    scrivi_json(conf / 'macchina.json', {'casa': str(CASA), 'radice': str(a.radice), 'account': account,
+                                        'npm': npm, 'repo': repo})
+
+    trovati = [p.relative_to(kit).as_posix() for p in conf.rglob('*') if p.is_file() and (
+        CREDENZIALI.match(p.name) or SEGRETO.search(p.read_text(encoding='utf-8', errors='ignore')))]
+    if trovati:
+        shutil.rmtree(conf)
+        raise SystemExit('FERMO, possibili segreti: configurazione rimossa dal kit. ' + ', '.join(trovati))
+
+    (kit / 'progetti').mkdir(exist_ok=True)
+    for nome, salta in zip(BASE, (salta_stato, salta_template)):
+        archivio = kit / 'progetti' / f'{nome}.zip'
+        parziale = archivio.with_suffix('.parziale')
+        esclusi, illeggibili = comprimi(a.radice / nome, parziale, salta)
+        with zipfile.ZipFile(parziale) as z:
+            rotto = z.testzip()
+        if rotto:
+            raise SystemExit(f'Archivio non integro: {archivio} ({rotto})')
+        os.replace(parziale, archivio)
+        print(f'  {nome}: {archivio.stat().st_size / 1e6:.0f} MB, archivio riletto e integro')
+        for titolo, voci in (('credenziali escluse', esclusi), ('non leggibili', illeggibili)):
+            if voci:
+                print(f'    {titolo}: {len(voci)} - ' + '; '.join(map(str, voci[:5])))
+    print(f'  VS Code: {len(estensioni)} estensioni; Claude {account["claude"]}, Codex {account["codex"]}; {len(repo)} repo')
+    print(f'Kit pronto in {kit}')
+
+
+# --- installazione ----------------------------------------------------------
+
+def adatta(testo, m, dest):
+    """Riscrive i percorsi della macchina di partenza con quelli di questa."""
+    coppie = [(m['casa'], str(CASA))]
+    if not lettera_locale(dest, m):
+        coppie.append((m['radice'].rstrip('\\/') + '\\', str(dest) + '/'))
+    nuovi = {}
+    for prima, dopo in coppie:
+        for forma in (prima.replace('\\', '\\\\'), prima, prima.replace('\\', '/')):
+            nuovi[forma] = dopo.replace('\\', '/')
+    # Un passaggio solo: la destinazione puo' stare sulla stessa lettera di partenza.
+    forme = sorted(nuovi, key=len, reverse=True)
+    return re.sub('|'.join(map(re.escape, forme)), lambda t: nuovi[t[0]], testo)
+
+
+def snapshot(indicato):
+    if indicato:
+        return indicato
+    trovati = sorted(p for p in (QUI.parent / 'backup-sviluppo').glob('????-??-??/??-??-??') if p.is_dir())
+    return trovati[-1] if trovati else None
+
+
+def togli_sola_lettura(funzione, percorso, _):
+    os.chmod(percorso, 0o700)
+    funzione(percorso)
+
+
+def copia_albero(src, dst):
+    """Copia intera o niente: una copia interrotta non lascia una cartella che sembra buona."""
+    parziale = dst.with_name(dst.name + '.parziale')
+    if parziale.exists():
+        shutil.rmtree(parziale, onerror=togli_sola_lettura)
+    shutil.copytree(src, parziale, ignore=shutil.ignore_patterns(*RIGENERABILI), symlinks=True)
+    parziale.rename(dst)
+
+
+def nome_valido(nome):
+    if nome in ('', '.', '..') or re.search(r'[/\\:]', nome):
+        raise SystemExit(f'Usa il nome della cartella del progetto: {nome}')
+    return nome
+
+
+def copia(a, m):
+    origine = snapshot(a.snapshot)
+    nomi = a.progetti
+    if a.tutti:
+        nomi = sorted(p.name for p in origine.iterdir() if p.is_dir()) if origine else sorted(m['repo'])
+    for nome in map(nome_valido, nomi or []):
+        dst = a.destinazione / nome
+        a.destinazione.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            print(f'  {nome}: gia\' presente, non toccato')
+        elif origine and (origine / nome).is_dir():
+            print(f'  {nome}: copio da {origine}')
+            copia_albero(origine / nome, dst)
+        elif nome in m['repo']:
+            r = m['repo'][nome]
+            print(f'  {nome}: clono da GitHub (senza i file privati)')
+            if esegui('git', 'clone', r['url'], dst).returncode:
+                print(f'  {nome}: clone NON riuscito')
+                continue
+            for chiave, valore in (('user.name', r['nome']), ('user.email', r['email'])):
+                if valore:
+                    esegui('git', '-C', dst, 'config', '--local', chiave, valore)
+        else:
+            print(f'  {nome}: non trovato ne\' sul disco ne\' fra i repo')
+
+
+def estrai_base(dest):
+    for nome in BASE:
+        if (dest / nome).exists():
+            print(f'  {nome}: gia\' presente, non toccato')
+            continue
+        dest.mkdir(parents=True, exist_ok=True)
+        attesa = dest / f'.{nome}.parziale'
+        if attesa.exists():
+            shutil.rmtree(attesa, onerror=togli_sola_lettura)
+        with zipfile.ZipFile(QUI / 'progetti' / f'{nome}.zip') as z:
+            z.extractall(attesa)
+        (attesa / nome).rename(dest / nome)
+        attesa.rmdir()
+        print(f'  {nome}: estratto')
+
+
+def lettera(m):
+    """Lettera da riprodurre: solo se sulla macchina di partenza i progetti stavano in radice a un disco."""
+    trovata = re.fullmatch(r'([A-Za-z]:)[\\/]*', m['radice'])
+    return trovata[1].upper() if trovata else None
+
+
+def assegna_lettera(dest, m):
+    """La lettera di partenza verso la cartella locale: i percorsi dei progetti restano validi."""
+    x = lettera(m)
+    if not x:
+        print('  Nessuna lettera da assegnare: la configurazione usera\' i percorsi di questa macchina.')
+        return
+    if Path(x + '/').exists():
+        if lettera_locale(dest, m):
+            print(f'  {x} punta gia\' alla cartella locale')
+        else:
+            print(f'  {x} e\' occupata da un altro disco: non la tocco. La configurazione degli agenti usera\'')
+            print(f'  {dest}; restano da correggere i percorsi {x} scritti dentro i singoli progetti.')
+        return
+    subprocess.run(['subst', x, str(dest)], check=True)
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as k:
+        winreg.SetValueEx(k, f'Postazione{x[0]}', 0, winreg.REG_SZ, f'subst {x} "{dest}"')
+    print(f'  {x} assegnata, e riassegnata a ogni accesso')
+
+
+def lettera_locale(dest, m):
+    """Vero se la lettera di partenza porta alla cartella locale."""
+    if not WIN or not lettera(m):
+        return False
+    qui, la = Path(lettera(m) + '/') / BASE[0], dest / BASE[0]
+    return qui.exists() and la.exists() and os.path.samefile(qui, la)
+
+
+def blocco_shell(m):
+    righe = [INIZIO, 'export PATH="$HOME/.local/bin:$PATH"',
+             '# I repo puntano al client ssh di Windows: qui vale quello di sistema.',
+             'export GIT_SSH_COMMAND=ssh']
+    righe += [f'claude-account{n}() {{ CLAUDE_CONFIG_DIR="$HOME/.claude-account{n}" claude "$@"; }}'
+              for n in m['account']['claude']]
+    righe += [f'codex-account{n}() {{ CODEX_HOME="$HOME/.codex-account{n}" codex "$@"; }}'
+              for n in m['account']['codex']]
+    return '\n'.join(righe + [FINE]) + '\n'
+
+
+def scrivi_blocco(profilo, blocco):
+    vecchio = profilo.read_text(encoding='utf-8') if profilo.exists() else ''
+    copia_di_riserva(profilo)
+    senza = re.sub(re.escape(INIZIO) + r'.*?' + re.escape(FINE) + r'\n?', '', vecchio, flags=re.S)
+    scrivi(profilo, (senza.rstrip('\n') + '\n\n' if senza.strip() else '') + blocco)
+
+
+def agenti_linux(m, dest):
+    tpl = dest / BASE[1] / '.claude/templates'
+    pacchetto = tpl / 'agenti-terminale'
+    for n in m['account']['claude']:
+        (CASA / f'.claude-account{n}').mkdir(mode=0o700, exist_ok=True)
+    for n in m['account']['codex']:
+        radice = CASA / f'.codex-account{n}'
+        radice.mkdir(mode=0o700, exist_ok=True)
+        if not (radice / 'config.toml').exists():
+            testo = (pacchetto / 'codex-config.riferimento.toml').read_text(encoding='utf-8')
+            scrivi(radice / 'config.toml', re.sub(r'(?ms)^\[windows\]\n.*?(?=^\[|\Z)', '', testo))
+        if not (radice / 'AGENTS.md').exists():
+            shutil.copy2(pacchetto / 'codex-agents.riferimento.md', radice / 'AGENTS.md')
+    for sistema in (dest / BASE[1] / '_notes/design-systems').glob('*/SKILL.md'):
+        deposito = CASA / '.design-systems' / sistema.parent.name
+        if not deposito.exists():
+            shutil.copytree(sistema.parent, deposito)
+        for tipo in ('claude', 'codex'):
+            for n in m['account'][tipo]:
+                link = CASA / f'.{tipo}-account{n}/skills' / deposito.name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                if not link.exists():
+                    link.symlink_to(deposito)
+    scrivi(CASA / '.config/template-claude-path.txt', f'{dest / BASE[1]}\n')
+    for profilo in (CASA / '.bashrc', CASA / '.zshrc'):
+        if profilo.name == '.bashrc' or profilo.exists():
+            scrivi_blocco(profilo, blocco_shell(m))
+    esegui('bash', tpl / 'tools/installa-chiudi.sh', '--shell',
+           'zsh' if os.environ.get('SHELL', '').endswith('zsh') else 'bash')
+
+
+def agenti_windows(m, dest):
+    radice = Path(lettera(m) + '/') if lettera_locale(dest, m) else dest
+    ps = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass']
+    script, template = radice / BASE[0] / 'scripts', radice / BASE[1]
+    numeri = {t: '@(' + ','.join(map(str, m['account'][t])) + ')' for t in m['account']}
+    r = esegui(*ps, '-Command', f"& '{script / 'Agenti.ps1'}' installa -Template '{template}' "
+               f"-Claude {numeri['claude']} -Codex {numeri['codex']}", cwd=radice / BASE[0])
+    if r.returncode:
+        print(f'  ATTENZIONE: installatore degli agenti uscito con {r.returncode}, leggi sopra')
+    r = esegui(*ps, '-File', script / 'Installa-DesignSystem.ps1', '-Template', template, '-Applica')
+    if r.returncode:
+        print(f'  ATTENZIONE: design system non installati (codice {r.returncode}), leggi sopra')
+
+
+def configura_account(m, dest):
+    for n in m['account']['claude']:
+        src, radice = QUI / f'conf/claude{n}', CASA / f'.claude-account{n}'
+        radice.mkdir(exist_ok=True)
+        for p in src.rglob('*'):
+            if not p.is_file() or p.name == 'settings.json':
+                continue
+            dst = radice / p.relative_to(src)
+            copia_di_riserva(dst)
+            if p.suffix in ('.md', '.json'):
+                scrivi(dst, adatta(p.read_text(encoding='utf-8-sig'), m, dest))
+            else:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, dst)
+        file = radice / 'settings.json'
+        attuali = leggi(file) if file.exists() else {}
+        copia_di_riserva(file)
+        attuali.update(leggi(src / 'settings.json'))
+        attuali.setdefault('env', {})['CLAUDE_CODE_PLUGIN_DIRS'] = str(
+            dest / BASE[1] / '.claude/templates/instradamento-modelli/mod')
+        scrivi_json(file, attuali)
+        ambiente = {**os.environ, 'CLAUDE_CONFIG_DIR': str(radice)}
+        accesi = [x for x, acceso in attuali.get('enabledPlugins', {}).items() if acceso]
+        for mercato in attuali.get('extraKnownMarketplaces', {}).values():
+            if mercato['source'].get('repo'):
+                esegui('claude', 'plugin', 'marketplace', 'add', mercato['source']['repo'],
+                       env=ambiente, cattura=True)
+        for plugin in accesi:
+            r = esegui('claude', 'plugin', 'install', plugin, env=ambiente, cattura=True)
+            if r is None or r.returncode:
+                print(f'  claude-account{n}: dopo il login lancia /plugin install {plugin}')
+        print(f'  claude-account{n}: istruzioni, skill e preferenze ripristinate')
+    if (QUI / 'conf/craft-apps').is_dir() and not (CASA / '.craft-apps').exists():
+        shutil.copytree(QUI / 'conf/craft-apps', CASA / '.craft-apps')
+        for p in (CASA / '.craft-apps').rglob('*.json'):
+            scrivi(p, adatta(p.read_text(encoding='utf-8-sig'), m, dest))
+
+
+def configura_vscode():
+    if not shutil.which('code'):
+        print('  comando code assente: installa VS Code e ripeti questo passo')
+        return
+    for nome in (QUI / 'conf/vscode/estensioni.txt').read_text(encoding='utf-8').split():
+        r = esegui('code', '--install-extension', nome, cattura=True)
+        print(f'  {"ok     " if r.returncode == 0 else "FALLITA"} {nome}')
+    for p in (QUI / 'conf/vscode').rglob('*'):
+        if not p.is_file() or p.name == 'estensioni.txt':
+            continue
+        dst = vscode_utente() / p.relative_to(QUI / 'conf/vscode')
+        copia_di_riserva(dst)
+        if p.name == 'settings.json':
+            vecchie = json.loads(senza_commenti(dst.read_text(encoding='utf-8-sig')) or '{}') if dst.exists() else {}
+            scrivi_json(dst, {**vecchie, **leggi(p)})
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, dst)
+
+
+def configura_ssh():
+    ssh = CASA / '.ssh'
+    ssh.mkdir(mode=0o700, exist_ok=True)
+    chiave, config = ssh / 'id_ed25519_personal', ssh / 'config'
+    if not chiave.exists():
+        esegui('ssh-keygen', '-t', 'ed25519', '-f', chiave, '-C', 'postazione')
+    testo = config.read_text(encoding='utf-8') if config.exists() else ''
+    if not re.search(r'(?mi)^\s*Host\s+.*\bgithub-personal\b', testo):
+        copia_di_riserva(config)
+        scrivi(config, testo.rstrip('\n') + ('\n\n' if testo.strip() else '') +
+               'Host github-personal\n    HostName github.com\n    User git\n'
+               '    IdentityFile ~/.ssh/id_ed25519_personal\n    IdentitiesOnly yes\n')
+        if not WIN:
+            config.chmod(0o600)
+    pubblica = chiave.with_name(chiave.name + '.pub')
+    if pubblica.exists():
+        print('\n  Aggiungi questa chiave PUBBLICA al tuo GitHub personale (Settings, SSH keys):\n')
+        print('  ' + pubblica.read_text(encoding='utf-8').strip())
+        input('\n  Premi Invio quando l\'hai aggiunta: ')
+        # Alla prima connessione ssh mostra l'impronta di GitHub e chiede conferma.
+        esegui('ssh', '-T', 'git@github-personal')
+
+
+def installa(a, m):
+    dest = a.destinazione
+    if WIN:
+        import ctypes
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            raise SystemExit('Usa un terminale NORMALE, non amministratore: la lettera dei progetti non sarebbe visibile agli altri.')
+    if not (shutil.which('git') and shutil.which('npm')):
+        raise SystemExit('Mancano git o npm: lancia avvia.ps1 (Windows) o avvia.sh (Linux), che li installano.')
+    print(f'Destinazione: {dest}')
+    if conferma('1/6 Estraggo progetto e template' + (f' e assegno la lettera {lettera(m)}?' if WIN and lettera(m) else '?')):
+        estrai_base(dest)
+        if WIN:
+            assegna_lettera(dest, m)
+    if not all((dest / n).is_dir() for n in BASE):
+        raise SystemExit('Progetto o template assenti: senza il passo 1 non si prosegue.')
+    npm = [x for x in m['npm'] if x not in ('npm', 'corepack', '@openai/codex', '@anthropic-ai/claude-code')]
+    npm = [p for c, p in (('claude', '@anthropic-ai/claude-code'), ('codex', '@openai/codex'))
+           if not shutil.which(c)] + npm
+    if conferma('2/6 Installo con npm: ' + ', '.join(npm) + '?'):
+        prefisso = [] if WIN else ['--prefix', CASA / '.local']
+        if esegui('npm', 'install', '-g', *prefisso, *npm).returncode:
+            print('  ATTENZIONE: npm ha segnalato un errore, leggi sopra')
+        if WIN:
+            os.environ['PATH'] += ';' + str(Path(os.environ['APPDATA']) / 'npm')
+        else:
+            os.environ['PATH'] = f'{CASA / ".local/bin"}:{os.environ["PATH"]}'
+    if conferma('3/6 Creo le radici degli account, i comandi brevi e le preferenze?'):
+        (agenti_windows if WIN else agenti_linux)(m, dest)
+        configura_account(m, dest)
+    if conferma('4/6 Installo estensioni e impostazioni di VS Code?'):
+        configura_vscode()
+    if conferma('5/6 Preparo chiave SSH nuova e alias github-personal?'):
+        configura_ssh()
+    if not a.progetti and not a.tutti:
+        a.progetti = input('\n6/6 Altri progetti da portare qui (nomi separati da virgola, vuoto = nessuno): ').split(',')
+    a.progetti = [x.strip() for x in a.progetti or [] if x.strip()]
+    copia(a, m)
+    print('\nApri un terminale NUOVO e fai un login per comando, controllando ogni volta con /status:')
+    for tipo in m['account']:
+        for n in m['account'][tipo]:
+            print(f'  {tipo}-account{n}')
+    print('In Codex approva gli hook con /hooks. Poi lancia: verifica')
+
+
+def verifica(a, m):
+    esiti = []
+
+    def riga(ok, testo):
+        esiti.append(ok)
+        print(f'  [{"x" if ok else " "}] {testo}')
+    for c in ('git', 'node', 'npm', 'claude', 'codex', 'code', 'ssh'):
+        riga(bool(shutil.which(c)), f'programma {c}')
+    for nome in BASE:
+        r = esegui('git', '-C', a.destinazione / nome, 'log', '-1', '--format=%h %s', cattura=True)
+        riga(bool(r) and r.returncode == 0, f'{nome}: ' + (r.stdout.strip() if r else 'git assente'))
+    for tipo, file in (('claude', '.credentials.json'), ('codex', 'auth.json')):
+        for n in m['account'][tipo]:
+            radice = CASA / f'.{tipo}-account{n}'
+            riga(radice.is_dir(), f'{tipo}-account{n}: configurato')
+            riga((radice / file).exists(), f'{tipo}-account{n}: login fatto')
+    nomi = [f'{t}-account{n}' for t in m['account'] for n in m['account'][t]]
+    if WIN:
+        r = esegui('powershell', '-Command', f'Get-Command {",".join(nomi)} -ErrorAction Stop', cattura=True)
+    else:
+        r = esegui('bash', '-ic', 'type ' + ' '.join(nomi), cattura=True)
+    riga(bool(r) and r.returncode == 0, 'comandi brevi in un terminale nuovo')
+    r = esegui('code', '--list-extensions', cattura=True)
+    attese = set((QUI / 'conf/vscode/estensioni.txt').read_text(encoding='utf-8').lower().split())
+    mancano = attese - set((r.stdout if r else '').lower().split())
+    riga(not mancano, 'estensioni VS Code' + (': mancano ' + ', '.join(sorted(mancano)) if mancano else ''))
+    r = esegui('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github-personal', cattura=True)
+    riga(bool(r) and 'successfully authenticated' in r.stderr, 'GitHub risponde con la chiave personale')
+    return 0 if all(esiti) else 1
+
+
+def riporta(a):
+    if not a.progetti:
+        raise SystemExit('Indica --progetti')
+    uscita = QUI.parent / 'rientro-casa'
+    for nome in map(nome_valido, a.progetti):
+        src, dst = a.destinazione / nome, uscita / nome
+        if not src.is_dir():
+            raise SystemExit(f'Non trovato: {src}')
+        if dst.exists():
+            raise SystemExit(f'{dst} esiste gia\': rinominala, non la sovrascrivo.')
+        uscita.mkdir(exist_ok=True)
+        copia_albero(src, dst)
+        print(f'  {nome}: copiato in {dst}')
+    print('Sul PC di partenza, da sync-dev:\n  .\\Rientro-Sviluppo.ps1 -Azione Anteprima '
+          f'-CartellaLavoro "{uscita}" -Progetti ' + ', '.join(f"'{p}'" for p in a.progetti))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('azione', nargs='?', default='piano',
+                   choices=['esporta', 'piano', 'installa', 'copia', 'verifica', 'riporta'])
+    p.add_argument('--kit', type=Path, help='esporta: cartella del kit')
+    p.add_argument('--radice', type=Path, help='esporta: cartella dei progetti')
+    p.add_argument('--destinazione', type=Path, default=DESTINAZIONE)
+    p.add_argument('--snapshot', type=Path, help='cartella da cui copiare i progetti')
+    p.add_argument('--progetti', nargs='+')
+    p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti dello snapshot')
+    a = p.parse_args()
+    if a.azione == 'esporta':
+        if not a.kit:
+            p.error('esporta richiede --kit')
+        a.radice = a.radice or QUI.parents[2]
+        return esporta(a)
+    if a.azione == 'riporta':
+        return riporta(a)
+    if not (QUI / 'conf/macchina.json').exists():
+        raise SystemExit('Questo comando si lancia dalla cartella del kit, non dal repository.')
+    m = leggi(QUI / 'conf/macchina.json')
+    if a.azione == 'piano':
+        print(f'Destinazione {a.destinazione}\nSnapshot     {snapshot(a.snapshot) or "nessuno: si clona da GitHub"}')
+        print(f'Account      Claude {m["account"]["claude"]}, Codex {m["account"]["codex"]}\nRepo noti    {len(m["repo"])}')
+        print('Nessuna modifica. Per procedere: installa')
+        return 0
+    return {'installa': installa, 'copia': copia, 'verifica': verifica}[a.azione](a, m)
+
+
+if __name__ == '__main__':
+    for flusso in (sys.stdout, sys.stderr):
+        flusso.reconfigure(encoding='utf-8', errors='replace')
+    sys.exit(main())

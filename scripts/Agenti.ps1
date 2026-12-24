@@ -42,7 +42,7 @@ param(
   [ValidateSet('installa', 'verifica', 'consumo', 'comandi')]
   [string]$Azione = 'verifica',
 
-  [string]$Template = 'E:\template-claude-developing',
+  [string]$Template,
 
   [ValidateRange(1, 99)][int[]]$Claude,
   [ValidateRange(1, 99)][int[]]$Codex,
@@ -53,6 +53,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# I progetti stanno nella cartella che contiene questo repository, dovunque sia.
+$progetti = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if (-not $Template) { $Template = Join-Path $progetti 'template-claude-developing' }
 
 # =============================================================================
 #  VALORI DI QUESTA MACCHINA
@@ -72,7 +76,11 @@ $ErrorActionPreference = 'Stop'
 #  configurazione e non conversazioni. Svuotarlo farebbe ricomparire il dialogo
 #  di fiducia a ogni progetto a ogni sessione.
 # =============================================================================
+#  Alle due lettere si aggiunge la cartella dei progetti di questa macchina, con le
+#  barre in avanti come in .claude.json: su un altro PC puo' stare dovunque.
 $prefissiImpostazioni = @('D:', 'E:')
+$cartella = $progetti.Replace('\', '/').TrimEnd('/')
+if ($prefissiImpostazioni -notcontains $cartella.Substring(0, [Math]::Min(2, $cartella.Length))) { $prefissiImpostazioni += $cartella }
 
 $pacchetto = Join-Path $Template '.claude\templates\agenti-terminale\tools'
 if (-not (Test-Path -LiteralPath $pacchetto)) {

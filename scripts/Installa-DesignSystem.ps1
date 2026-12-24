@@ -27,13 +27,13 @@
 
 .PARAMETER Deposito
     Magazzino di macchina che ospita la copia reale. Il pacchetto finisce in
-    <Deposito>\<Nome>. Senza questo parametro vale il magazzino registrato in
-    scripts\design-system-deposito.txt dall'ultimo -Applica, e in mancanza di
-    quello .design-systems nel profilo utente, che e' il caso di una macchina
+    <Deposito>\<Nome>. Senza questo parametro vale il magazzino registrato nella
+    variabile utente DESIGN_SYSTEMS_DEPOSITO dall'ultimo -Applica, e in mancanza
+    di quella .design-systems nel profilo utente, che e' il caso di una macchina
     nuova. Un -Deposito esplicito vince sempre e viene registrato a sua volta.
 
 .PARAMETER Template
-    Radice del template. Senza -Sorgente e senza -Nome lo script serve tutti i
+    Radice del template; se manca, la cartella accanto a questo progetto. Senza -Sorgente e senza -Nome lo script serve tutti i
     pacchetti che trova in <Template>\_notes\design-systems, la parte non
     versionata del template da cui una macchina nuova prende i design system:
     nessun design system sta in un repository pubblico.
@@ -76,7 +76,7 @@ param(
     [string]$Sorgente,
     [string]$Deposito = (Join-Path $env:USERPROFILE '.design-systems'),
     [string]$Nome,
-    [string]$Template = 'E:\template-claude-developing',
+    [string]$Template,
     [string[]]$Radici,
     [switch]$IncludiPredefinite,
     [switch]$Applica,
@@ -86,17 +86,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Il magazzino non sta per forza nel profilo utente: il 2026-11-04 e' stato spostato su un disco
-# dati, perche' li' sopravvive a una reinstallazione di Windows. Da quel momento ogni invocazione
-# avrebbe dovuto portarsi dietro -Deposito, e il primo che se ne fosse dimenticato avrebbe visto
-# lo script fermarsi senza capire perche'. La scelta si ricorda quindi su file accanto allo script
-# invece che nella testa di chi lo lancia. Un -Deposito esplicito vince sempre; senza record si
-# torna al profilo utente, che e' la condizione di una macchina nuova, dove un percorso cablato
-# verso un disco che non esiste sarebbe stato il difetto peggiore.
-$RICORDO_DEPOSITO = Join-Path $PSScriptRoot 'design-system-deposito.txt'
-if (-not $PSBoundParameters.ContainsKey('Deposito') -and (Test-Path -LiteralPath $RICORDO_DEPOSITO)) {
-    $ricordato = (Get-Content -LiteralPath $RICORDO_DEPOSITO -Raw -ErrorAction SilentlyContinue)
-    if ($ricordato) { $ricordato = $ricordato.Trim() }
+if (-not $Template) {
+    $Template = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'template-claude-developing'
+}
+
+# Il magazzino puo' stare fuori dal profilo utente, per esempio su un disco dati. La scelta si
+# ricorda nella variabile utente DESIGN_SYSTEMS_DEPOSITO, che appartiene alla macchina, e non in
+# un file del progetto, che viaggia con la copia e portava su un PC i percorsi di un altro. Un
+# -Deposito esplicito vince sempre; senza ricordo vale il profilo dell'utente corrente.
+if (-not $PSBoundParameters.ContainsKey('Deposito')) {
+    $ricordato = [Environment]::GetEnvironmentVariable('DESIGN_SYSTEMS_DEPOSITO', 'User')
     if ($ricordato -and (Test-Path -LiteralPath $ricordato -PathType Container)) {
         $Deposito = $ricordato
     } elseif ($ricordato) {
@@ -321,13 +320,11 @@ if ($Applica -and -not $Rimuovi) {
         Write-Host ''
         Write-Host 'Il magazzino contiene gia'' il pacchetto: non viene sovrascritto.' -ForegroundColor DarkGray
     }
-    # Gli strumenti del template trovano il magazzino da questa variabile.
+    # Da questa variabile lo trovano gli strumenti del template e le prossime invocazioni.
     if ([Environment]::GetEnvironmentVariable('DESIGN_SYSTEMS_DEPOSITO', 'User') -ne $Deposito) {
         [Environment]::SetEnvironmentVariable('DESIGN_SYSTEMS_DEPOSITO', $Deposito, 'User')
         Write-Host ("Variabile utente DESIGN_SYSTEMS_DEPOSITO = {0}" -f $Deposito)
     }
-    # Si registra il magazzino appena usato, cosi' le invocazioni successive non devono ripeterlo.
-    Set-Content -LiteralPath $RICORDO_DEPOSITO -Value $Deposito -Encoding UTF8
 }
 
 $depositoPronto = Test-Path -LiteralPath $destinazioneDeposito

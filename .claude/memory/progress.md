@@ -1,5 +1,57 @@
 # Work-log
 
+## 24/12/2026 - Una sola copia di lavoro, sul disco esterno
+
+Decisione del proprietario, che sostituisce quella presa durante l'allestimento: si lavora direttamente sulla cartella dei progetti del disco esterno, che è quella che torna sulla macchina d'origine. La copia interna in `C:/sviluppo` è ritirata per windows-status e non si aggiorna più. La copia interna del template resta solo perché i comandi e gli hook degli account installati la richiamano: non è una copia di lavoro.
+
+Prove: confronto completo dei file fra le due copie, esclusi `.git` e le cache; mancavano sul disco esterno solo materiali ignorati da git, ora copiati e verificati identici. Ramo, riferimenti e configurazione locale di git coincidono nei due progetti. Git rifiuta però le cartelle del disco esterno, perché exFAT non registra il proprietario: serve l'eccezione `safe.directory`, che lancia il proprietario. Fino ad allora i controlli di chiusura su quella cartella non sono eseguibili.
+
+**Template:** nessuna
+
+## 24/12/2026 - Account installati sul portatile e lezioni della prima prova reale
+
+Il proprietario ha lanciato `Agenti.ps1 verifica` e poi `installa` su una macchina senza radici: sei radici create, Codex CLI 0.180.0 installato, sette comandi nel profilo PowerShell, `superpowers` registrato nelle tre radici di Claude. È la prima esecuzione dell'installatore in scrittura su una macchina nuova. Nessun login eseguito, per scelta. Direttiva del proprietario: ogni lezione che nasce da un errore si scrive nel progetto e nel suo controllo di versione, compresa la copia di origine sul disco esterno.
+
+Corretto `tools/Test-Anonymization.py`, che dichiarava «pulito» senza aver letto file quando git rifiuta la cartella: ora esce 2 se git fallisce o se il perimetro è vuoto, e non cade più sui caratteri fuori dalla codifica della console. La revisione del codice ha trovato un secondo caso: i file con nomi accentati arrivavano da git fra virgolette, non si aprivano e venivano saltati in silenzio; ora si leggono, e un file illeggibile ferma il controllo. Quattro prove nuove in `tests/test_anonimizzazione_perimetro.py`: falliscono tutte sulla versione precedente, passano su quella corretta.
+
+Osservato durante l'installazione: l'hook di fine sessione risulta «cancelled» dopo l'aggiunta del plugin nelle tre radici di Claude. Il plugin è registrato; la causa dell'annullamento non è stata accertata e la pulizia di fine sessione va provata alla prima sessione vera. `fix-accents.py` e `fix-dashes.py` senza `--check` scrivono sui file: per una sola verifica si passa `--check`.
+
+Decisione del proprietario registrata in ADR-012: i progetti della copia si lavorano e si versionano come sulla macchina d'origine. Ricognizione in sola lettura del disco: 37 repository, tutti con remoto sull'alias personale, e 9 cartelle senza git. L'installazione preliminare di Claude e Claude Code è ora il primo passo di `docs/22_POSTAZIONE_TEMPORANEA.md`.
+
+Contesto unito da una seconda sessione dello stesso giorno, che ha eseguito `Prima-Installazione.ps1` con i passi SNAPSHOT, PARACADUTE e APPLICATIVI: snapshot iniziale fatto, otto applicativi installati con winget. Il debloat non è partito, perché Windows sta installando un aggiornamento cumulativo. Tre difetti della catena osservati in quella sessione e corretti qui: scambia per gestione aziendale le registrazioni predefinite di Windows su un PC personale, non tratta in modo corretto l'edizione Home, scrive «punto di ripristino creato» anche quando Windows lo salta per il limite di uno ogni 24 ore.
+
+Design system privato installato dal proprietario con `-Sorgente` esplicita: deposito nel profilo utente, collegamento e blocco di istruzioni nelle sei radici. La radice predefinita `.claude`, usata dall'app desktop, richiede `-IncludiPredefinite`: aggiunta in un secondo passaggio insieme a `.codex`, otto radici in tutto.
+
+Correzioni in `scripts/Prima-Installazione.ps1`: una registrazione conta come gestione remota solo con un utente, un indirizzo di servizio o un fornitore esterno; l'edizione Home si riconosce anche come Core; la creazione del punto di ripristino si verifica confrontando l'elenco dei punti prima e dopo. La prova `tests/test_prima_installazione.py` esercita le funzioni isolate con comandi di sistema simulati. Il caso aziendale vero è solo simulato: va riprovato in sola lettura sulla macchina d'origine al rientro.
+
+In sospeso: debloat e controllo finale; configurazione di `instradamento-modelli` assente nelle tre radici di Claude; copie protette del controllo Craft e della memoria di sessione per Codex, che chiedono un terminale amministratore; plugin di Codex non verificabile prima del login.
+
+**Template:** L-018, L-019, L-020, L-021
+
+## 24/12/2026 - Allestimento di un portatile personale, copia locale
+
+Decisione del proprietario: si lavora su una copia locale in `C:/sviluppo` e la copia sul disco esterno resta la base intatta. Si configurano tutti e sei gli account dei due agenti senza eseguire i login; il design system è il solo `privato-tecnico-sobrio`. Il kit di postazione non era sul disco, quindi progetto e template sono stati copiati con `copia_albero` di `postazione.py`.
+
+Prove: 15.916 file confrontati per SHA-256 fra origine e copia, unica differenza `.git/index` nei due repository, che `git status` riscrive. Test del progetto verdi nella copia. Da fare: `Agenti.ps1 installa` e `Installa-DesignSystem.ps1` con `-Sorgente` esplicita, entrambi lanciati dal proprietario; poi chiave SSH e login.
+
+**Template:** nessuna
+
+## 24/12/2026 - Utente e percorsi ricavati dal PC di destinazione
+
+Tolti dagli script i valori del PC su cui il progetto è nato. `Agenti.ps1`, `Riapri-Sessione.ps1` e `Installa-DesignSystem.ps1` cercano il template accanto a questo progetto invece che in un percorso fisso. Il magazzino dei design system si ricorda nella sola variabile utente `DESIGN_SYSTEMS_DEPOSITO`: eliminato `scripts/design-system-deposito.txt`, che viaggiava con la copia. Il kit di postazione ricava la lettera dei progetti dalla macchina di partenza e, se su Windows è occupata, riscrive la configurazione degli agenti con i percorsi locali.
+
+Prove: 12 test su 12 in `tests/test_postazione.py`, di cui 4 nuovi. Non eseguiti i tre script PowerShell modificati, né il kit su una macchina nuova. Revisione con `/code-review` non eseguita.
+
+**Template:** nessuna
+
+## 23/12/2026 - Kit per portare la postazione su un'altra macchina Windows o Linux
+
+Scritti `scripts/postazione/` (motore Python e due avvii), `docs/22_POSTAZIONE_TEMPORANEA.md` e `tests/test_postazione.py`. Il kit pesa circa 70 MB, sta sul disco esterno fuori dallo snapshot e porta progetto, template, preferenze dei sei account e VS Code, mai le credenziali. Decisione del proprietario: a casa si lavora su una copia locale, e al ritorno i progetti vanno in una cartella separata del disco, così lo snapshot resta la base del confronto a tre versioni.
+
+Prove: 8 test su 8. Installazione in una home temporanea di WSL, con esito positivo per progetto, template, Node, Claude Code, Codex, sei comandi brevi e `chiudi`; la prima corsa era caduta perché mancava Node, ora scaricato e verificato da `avvia.sh`. Su Windows provati estrazione, configurazione degli account e installatore degli agenti in sola lettura. Non provati: `subst`, winget, installatore in scrittura, VS Code e chiave SSH su una macchina nuova, login. Revisione del codice con `/code-review` non eseguita.
+
+**Template:** nessuna
+
 ## 2026-12-16 - Allineamento al template b50cbe8
 
 Passata di `allinea-dal-template.py` contro la testa del template (letta dal commit, non dall'albero di lavoro del template, dove un'altra sessione ha lavoro aperto): 62 file aggiornati da versioni storiche intatte, 10 nuovi, 3 fusi a tre vie, 1 rimosso perché tolto dal template. Fra i nuovi: il presidio dei segreti nel pre-commit, `presidio-segreti.py`, `riscrittura-storia.py`, il pacchetto documento-stampa e le correzioni di fix-typography che leggono soltanto i file visibili a git. Due conflitti comuni a tutti i progetti risolti e registrati con `--risolto`: `allinea-tutti.ps1` portato alla testa (la copia locale differiva solo per un esempio di prova riscritto dalla sanatura della storia e non leggeva le radici dal file della macchina), e `AGENTS.md` rigenerato con `codex-parita.py`. I controlli tipografici segnalano due correzioni in file di un lavoro aperto non ancora committato (laboratorio Hyper-V, rumore e sensori), che l'allineamento non ha toccato: il commit dell'allineamento prende i soli file del template. Dopo la passata: zero conflitti; resta da fare il gate dei pacchetti, perché il censimento segnala scelte mai registrate.

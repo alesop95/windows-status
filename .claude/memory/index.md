@@ -1,5 +1,9 @@
 # Snapshot di sincronizzazione
 
+## 24/12/2026 - Portatile in allestimento, installatore provato su una macchina nuova
+
+Si lavora solo sulla copia del disco esterno; quella in `C:/sviluppo` è ritirata. Ramo `fix/valori-macchina-destinazione`, niente ancora committato. I valori della macchina si ricavano dalla destinazione e il controllo di anonimizzazione si ferma quando non legge file. I sei account sono installati senza login; seguono design system privato, chiave SSH e accessi. Dettaglio nella voce del 24/12 di `progress.md` e in `docs/22_POSTAZIONE_TEMPORANEA.md`.
+
 ## 19/11/2026 - Visualizzazione del promemoria locale confermata
 
 L’attività singola con utente interattivo e privilegi limitati ha richiesto una notifica Windows all’ora prevista; l’utente conferma di averla vista. Il diario tecnico prova la richiesta, la risposta dell’utente ne conferma la visualizzazione: sono evidenze distinte. La scomparsa del pop-up non annulla il lavoro remoto e non richiede di ricreare l’attività. Il promemoria resta separato dall’esecuzione e dalle notifiche del servizio ricordato. Nessun dettaglio di progetto, account remoto o credenziale trasferito qui. **Template:** nessuna.

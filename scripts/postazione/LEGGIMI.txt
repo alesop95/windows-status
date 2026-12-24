@@ -1,0 +1,41 @@
+PORTARE LA POSTAZIONE SU UN ALTRO PC
+
+Questa cartella contiene il progetto windows-status, il template degli agenti,
+le impostazioni degli account Claude e Codex e quelle di VS Code.
+Non contiene login né password.
+
+SUL PC NUOVO, WINDOWS
+  1. Collega il disco e fai doppio clic su INSTALLA.cmd in questa cartella.
+     Non usare "Esegui come amministratore".
+  2. Rispondi SI (maiuscolo) a ogni passo che vuoi eseguire.
+  3. Quando mostra una chiave, copiala in GitHub: Settings, SSH and GPG keys,
+     New SSH key. Poi premi Invio.
+  4. Alla domanda sugli altri progetti scrivi i nomi, separati da virgola.
+  5. Apri un terminale NUOVO e scrivi claude-account1. Fai il login in una
+     finestra privata del browser, controlla l'account con /status.
+     Ripeti per claude-account2, claude-account3, codex-account1, 2 e 3.
+     In Codex approva anche gli hook con /hooks.
+
+SUL PC NUOVO, LINUX
+  Da questa cartella:   bash avvia.sh
+  Poi i passi da 2 a 5.
+
+DOVE TROVI I PROGETTI
+  Windows: C:\sviluppo, visibile anche come E: se la lettera è libera.
+  Linux:   ~/sviluppo
+
+PER LAVORARE
+  Apri un terminale, entra nella cartella del progetto, scrivi claude-account1.
+  Per finire: chiudi.
+
+DOPO, DAL MENU DEL PROGETTO (.\Avvia.ps1, solo Windows)
+  Kv  controlla che cosa manca
+  Kc  copia qui altri progetti
+  Kr  riporta sul disco i progetti lavorati, prima di tornare
+  Su Linux, da questa cartella: bash avvia.sh verifica
+                                bash avvia.sh copia --progetti NOME
+                                bash avvia.sh riporta --progetti NOME
+
+SE QUALCOSA SI FERMA
+  Rilancia INSTALLA.cmd: i progetti già copiati non vengono toccati.
+  Il dettaglio è in windows-status\docs\22_POSTAZIONE_TEMPORANEA.md.

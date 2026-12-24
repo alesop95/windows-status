@@ -25,6 +25,7 @@ Molte voci danno molto di più da **amministratore**: senza, allo snapshot manca
 | capire perché la macchina è lenta o instabile | voci `2c`, `2f`, e `2d` se il sospetto è PowerPoint |
 | portare la macchina alle best practice di sicurezza | voce `3` (solo report), poi `4` (applicazione guidata) |
 | **preparare un PC nuovo** | `LEGGIMI-PC-NUOVO.md`, poi voce `P` |
+| **lavorare da un altro PC, Windows o Linux, come da questo** | voce `K` qui; là doppio clic su `INSTALLA.cmd` nel kit (Linux: `bash avvia.sh`); poi `Kv`, `Kc`, `Kr`. Passi in `docs/22` |
 | preparare la chiavetta per un PC senza rete | voce `11`, dalla macchina **vecchia** |
 | censire una macchina che non ha questo progetto | voce `10` qui, oppure `scripts\censimento\` copiato là |
 | accendere il monitoraggio continuo del parco | voce `12` sull'hub, e il passo `MONITORAGGIO` sui PC |
@@ -51,6 +52,7 @@ Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 | `2h` | Recupera un supporto rimovibile che sta cedendo | sola lettura | `Recupera-Supporto.ps1` |
 | `2i` | Disco USB occupato: chi lo blocca | sola lettura | `Espelli-Supporto.ps1` |
 | `2j` | Disco USB: espelli (chiude anteprime e Esplora) | **MODIFICA** | `Espelli-Supporto.ps1` |
+| `2k` | Diagnostica rumore (carico, sensori, registrazione) | sola lettura | `Diagnostica-Rumore.ps1` |
 | `3` | Report baseline di sicurezza (divario) | sola lettura | `Allinea-BestPractice.ps1` |
 | `4` | Applica baseline di sicurezza (guidato) | **MODIFICA** | `Allinea-BestPractice.ps1` |
 | `5` | Reinstalla software da winget export | **MODIFICA** | `Reinstall-Software.ps1` |
@@ -70,10 +72,14 @@ Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 | `13` | Scorciatoia Ctrl+Alt+Q (terminale admin): stato | sola lettura | `Scorciatoia-TerminaleAdmin.ps1` |
 | `14` | Crash dei terminali: copie shadow utilizzabili | sola lettura | `Recupera-DaShadow.ps1` |
 | `14s` | Crash dei terminali: sessioni recuperate | sola lettura | `Riapri-Sessione.ps1` |
+| `K` | ALTRO PC: crea il kit per portare tutto (Windows o Linux) | sola lettura | `postazione\postazione.py` |
+| `Kv` | ALTRO PC: controlla che cosa manca | sola lettura | (interno al menu) |
+| `Kc` | ALTRO PC: copia qui altri progetti dal disco | sola lettura | (interno al menu) |
+| `Kr` | ALTRO PC: riporta sul disco i progetti lavorati | sola lettura | (interno al menu) |
 | `G` | Guida: è allineata al progetto? | sola lettura | `Aggiorna-Guida.ps1` |
 | `Ga` | Guida: riallinea GUIDA.md al progetto | sola lettura | `Aggiorna-Guida.ps1` |
 
-Voci totali: 32, di cui 8 che modificano il sistema.
+Voci totali: 37, di cui 8 che modificano il sistema.
 <!-- FINE GENERATO: menu -->
 
 ## Gli strumenti
@@ -91,6 +97,7 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 | `scripts/Compare-Snapshot.ps1` | Confronta due snapshot e mostra COSA È CAMBIATO |
 | `scripts/Controlla-Salute.ps1` | Check di SOLA LETTURA di salute e stabilità del PC |
 | `scripts/Diagnostica-PowerPoint.ps1` | Diagnosi di PowerPoint lento (cache identità Office) |
+| `scripts/Diagnostica-Rumore.ps1` | Perché il PC fa rumore |
 | `scripts/Diagnostica-Vincolata.ps1` | Chi trattiene la memoria vincolata che cresce |
 | `scripts/Espelli-Supporto.ps1` | chi tiene occupato un disco USB, e poi l'espulsione |
 | `scripts/Genera-Report.ps1` | Report HTML autoconsistente da uno snapshot |
@@ -108,6 +115,8 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 | `scripts/Snapshot-Stato.ps1` | Fotografia di SOLA LETTURA di un PC Windows 11 |
 | `scripts/censimento/hw-report.sh` | censimento hardware di UNA macchina Linux |
 | `scripts/censimento/hw-report-windows.ps1` | censimento hardware di UNA macchina Windows |
+| `scripts/postazione/avvia.ps1` | prepara un PC Windows e avvia postazione.py. Vedi docs\22. |
+| `scripts/postazione/avvia.sh` | prepara una macchina Linux e avvia postazione.py. Vedi docs/22. |
 | `scripts/rmm/Disk-LayoutDrift.ps1` | Rileva variazioni nel layout dei volumi (GUID) dei dischi fissi. |
 | `scripts/rmm/Fix-OfficeDocToIdMapping.ps1` | Rileva e bonifica la cache Office "DocToIdMapping" sovradimensionata |
 | `scripts/rmm/Veeam-BackupFreshness.ps1` | Monitor freschezza backup Veeam Agent for Microsoft Windows. |
@@ -138,6 +147,9 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 | `docs/17_MONITORAGGIO_APERTO_DEL_PARCO.md` | 17 - Monitoraggio aperto del parco |
 | `docs/18_USB_SOSPENSIONE_E_SUPPORTI_RIMOVIBILI.md` | 18 - Un supporto USB che non risponde blocca le interrogazioni sui dischi di tutta la macchina |
 | `docs/19_RECUPERO_DOPO_CRASH_DEI_TERMINALI.md` | 19 - Recupero delle sessioni degli agenti dopo un crash dei terminali |
+| `docs/20_LABORATORIO_HYPERV.md` | Laboratorio Hyper-V su una postazione Windows |
+| `docs/21_RUMORE_E_SENSORI.md` | 21 - Perché il PC fa rumore: registrazione, carico e sensori |
+| `docs/22_POSTAZIONE_TEMPORANEA.md` | 22 - La stessa postazione su un'altra macchina, Windows o Linux |
 <!-- FINE GENERATO: documenti -->
 
 ## I progetti di terze parti che il progetto usa

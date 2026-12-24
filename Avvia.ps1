@@ -38,6 +38,7 @@ $voci = @(
   @{ N='2h';Titolo='Recupera un supporto rimovibile che sta cedendo'; Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Recupera-Supporto.ps1') -Destinazione (Read-Host 'Cartella di destinazione') } }
   @{ N='2i';Titolo='Disco USB occupato: chi lo blocca';              Tipo='sola lettura'; Azione={ & (Join-Path $scripts 'Espelli-Supporto.ps1') -Lettera (Read-Host 'Lettera del disco (es. J)') } }
   @{ N='2j';Titolo='Disco USB: espelli (chiude anteprime e Esplora)'; Tipo='MODIFICA';     Azione={ & (Join-Path $scripts 'Espelli-Supporto.ps1') -Lettera (Read-Host 'Lettera del disco (es. J)') -Espelli -ChiudiInnocui } }
+  @{ N='2k';Titolo='Diagnostica rumore (carico, sensori, registrazione)'; Tipo='sola lettura'; Azione={ $r = Read-Host 'Registrazione audio/video (Invio per nessuna)'; $h = Read-Host 'Avviare HWiNFO64 per i sensori? (S/N)'; $a = @{}; if($r){ $a.Registrazione = $r }; if($h -match '^[sS]'){ $a.AvviaHWiNFO = $true; $a.Secondi = 90 }; & (Join-Path $scripts 'Diagnostica-Rumore.ps1') @a } }
   @{ N='3'; Titolo='Report baseline di sicurezza (divario)';      Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Allinea-BestPractice.ps1') } }
   @{ N='4'; Titolo='Applica baseline di sicurezza (guidato)';     Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Allinea-BestPractice.ps1') -Apply } }
   @{ N='5'; Titolo='Reinstalla software da winget export';        Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Reinstall-Software.ps1') } }
@@ -57,9 +58,27 @@ $voci = @(
   @{ N='13';Titolo='Scorciatoia Ctrl+Alt+Q (terminale admin): stato'; Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Scorciatoia-TerminaleAdmin.ps1') } }
   @{ N='14';Titolo='Crash dei terminali: copie shadow utilizzabili';  Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Recupera-DaShadow.ps1') -Prima ([datetime](Read-Host 'Ora del crash (aaaa-mm-gg hh:mm)')) } }
   @{ N='14s';Titolo='Crash dei terminali: sessioni recuperate';      Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Riapri-Sessione.ps1') -Recupero (Read-Host 'Cartella del recupero') } }
+  @{ N='K'; Titolo='ALTRO PC: crea il kit per portare tutto (Windows o Linux)'; Tipo='sola lettura'; Azione={ & python -B (Join-Path $scripts 'postazione\postazione.py') esporta --kit (Read-Host 'Cartella del kit (es. J:\kit-postazione)') } }
+  @{ N='Kv';Titolo='ALTRO PC: controlla che cosa manca';             Tipo='sola lettura';   Azione={ Invoke-Kit 'verifica' } }
+  @{ N='Kc';Titolo='ALTRO PC: copia qui altri progetti dal disco';   Tipo='sola lettura';   Azione={ Invoke-Kit 'copia' -ConProgetti } }
+  @{ N='Kr';Titolo='ALTRO PC: riporta sul disco i progetti lavorati'; Tipo='sola lettura';  Azione={ Invoke-Kit 'riporta' -ConProgetti } }
   @{ N='G'; Titolo='Guida: è allineata al progetto?';                Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') } }
   @{ N='Ga';Titolo='Guida: riallinea GUIDA.md al progetto';           Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') -Applica } }
 )
+
+# Le voci Kv, Kc e Kr si usano sul PC di arrivo e lavorano con il kit sul disco.
+function Invoke-Kit($azione, [switch]$ConProgetti) {
+    $kit = Read-Host 'Cartella del kit (es. J:\kit-postazione)'
+    $motore = Join-Path $kit 'postazione.py'
+    if (-not (Test-Path -LiteralPath $motore)) { Write-Host "Qui non c'è un kit: $kit" -ForegroundColor Red; return }
+    $argomenti = @($azione)
+    if ($ConProgetti) {
+        $nomi = @((Read-Host 'Nomi dei progetti, separati da virgola') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if (-not $nomi) { Write-Host 'Nessun progetto indicato.'; return }
+        $argomenti += @('--progetti') + $nomi
+    }
+    & python -X utf8 -B $motore @argomenti
+}
 
 # Percorso guidato del PC nuovo: non esegue niente da se', dice a che punto
 # sei e qual e' la voce successiva. Lo stato lo deduce da cio' che e' verificabile
