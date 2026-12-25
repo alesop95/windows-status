@@ -1,0 +1,21 @@
+{
+  "_note": "Elenco unico dei programmi: lo leggono avvia.ps1 per installare e postazione.py per verificare. I facoltativi si segnalano e non si installano da soli.",
+  "base": [
+    { "comando": "python", "winget": "Python.Python.3.13", "serve": "strumenti del progetto e controlli" },
+    { "comando": "git", "winget": "Git.Git", "serve": "versionamento" },
+    { "comando": "gitleaks", "winget": "Gitleaks.Gitleaks", "serve": "ricerca di password e chiavi prima di ogni commit" },
+    { "comando": "node", "winget": "OpenJS.NodeJS.LTS", "serve": "Claude Code, Codex e progetti web" },
+    { "comando": "code", "winget": "Microsoft.VisualStudioCode", "serve": "editor" },
+    { "comando": "gh", "winget": "GitHub.cli", "serve": "GitHub da terminale" },
+    { "comando": "wt", "winget": "Microsoft.WindowsTerminal", "serve": "terminale", "solo_windows": true }
+  ],
+  "facoltativi": [
+    { "comando": "ffmpeg", "winget": "Gyan.FFmpeg", "serve": "audio, video e trascrizioni" },
+    { "comando": "deno", "winget": "DenoLand.Deno", "serve": "retrogame-mod-pok-dev, per yt-dlp" },
+    { "comando": "java", "winget": "EclipseAdoptium.Temurin.21.JRE", "serve": "my-wedding-day, emulatori Firebase" },
+    { "comando": "dotnet", "winget": "Microsoft.DotNet.SDK.10", "serve": "retrogame-mod-pok-dev, compilazione" },
+    { "comando": "uv", "winget": "astral-sh.uv", "serve": "ambienti Python separati" },
+    { "comando": "terraform", "winget": "Hashicorp.Terraform", "serve": "progetti con infrastruttura cloud" },
+    { "comando": "gcloud", "winget": "Google.CloudSDK", "serve": "progetti su Google Cloud" }
+  ]
+}

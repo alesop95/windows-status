@@ -69,7 +69,8 @@ param(
 
     # Cartella di lavoro per il codice di terze parti. Fuori dal repository:
     # codice scaricato non sta accanto agli script del progetto.
-    [string]   $Cartella = (Join-Path $env:TEMP 'windows-status-prima-installazione'),
+    # Senza, vale strumenti\ accanto al progetto (chiavetta), altrimenti una cartella temporanea.
+    [string]   $Cartella,
 
     # Procede anche su macchina unita a dominio o registrata a un tenant.
     # Serve una decisione umana, non un parametro dimenticato: vedi paletto 4.
@@ -83,6 +84,11 @@ $ErrorActionPreference = 'Stop'
 $VERSIONE = '1.0'
 
 $Radice     = Split-Path $PSScriptRoot -Parent
+# Qui e non nel blocco param: con -File, in PowerShell 5.1, la' $PSScriptRoot e' vuoto.
+if (-not $Cartella) {
+    $Cartella = Join-Path (Split-Path $Radice -Parent) 'strumenti'
+    if (-not (Test-Path $Cartella)) { $Cartella = Join-Path $env:TEMP 'windows-status-prima-installazione' }
+}
 $Manifesto  = Join-Path $PSScriptRoot 'prima-installazione\strumenti.json'
 $PS51       = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $TUTTI      = @('SNAPSHOT','PARACADUTE','APPLICATIVI','AI','DEBLOAT','SNELLIMENTO','MONITORAGGIO','LOG','SUPPORTI','CONTROLLO')
@@ -537,11 +543,16 @@ function Passo-Debloat {
 
 function Test-VoceProtetta {
     # Paletto 4: queste voci non si toccano nemmeno se il profilo le elenca. L'audio di
-    # Windows serve anche a una scheda esterna, quindi sta qui e non fra i superflui.
-    param([string]$Nome)
+    # Windows serve anche a una scheda esterna, e quello integrato quando la scheda si stacca.
+    # Attivita', avvii e app hanno nomi diversi dai servizi: delle attivita' conta anche la cartella.
+    param([string]$Nome, [string]$Percorso)
+    if ($Percorso -match ('^\\?Microsoft\\(Office|Windows\\(Windows Defender|WindowsUpdate|UpdateOrchestrator|WaaSMedic|' +
+        'BitLocker|Application Experience|Customer Experience Improvement Program))(\\|$)')) { return $true }
     return $Nome -match ('^(WinDefend|WdNisSvc|MDCoreSvc|Sense|SecurityHealth.*|wscsvc|mpssvc|BFE|' +
-        'wuauserv|UsoSvc|WaaSMedicSvc|BITS|DoSvc|TrustedInstaller|edgeupdate.*|OneDrive.*|ClickToRunSvc|' +
-        'DiagTrack|BDESVC|EventLog|RpcSs|Audiosrv|AudioEndpointBuilder)$')
+        'wuauserv|UsoSvc|WaaSMedicSvc|BITS|DoSvc|TrustedInstaller|edgeupdate.*|MicrosoftEdge.*|OneDrive.*|ClickToRunSvc|' +
+        'Windows Defender.*|(Microsoft )?Office.*|Microsoft Compatibility Appraiser.*|ProgramDataUpdater|Consolidator|UsbCeip|' +
+        'Microsoft\.(MicrosoftEdge|SecHealthUI|Windows\.SecHealthUI|OneDrive|Office|MicrosoftOffice).*|' +
+        'DiagTrack|BDESVC|EventLog|RpcSs|Audiosrv|AudioEndpointBuilder|DtsApo.*|RtkAud.*)$')
 }
 
 function Get-StatoServizio {
@@ -557,9 +568,10 @@ function Get-StatoServizio {
 
 function Set-AvvioServizio {
     # Il controllo sta qui perche' vale anche per l'annullamento, che legge un file. sc.exe
-    # accetterebbe pure boot e system, con cui il PC puo' non avviarsi.
+    # accetterebbe pure boot e system, con cui il PC puo' non avviarsi. Una voce protetta non si
+    # spegne mai, ma si riaccende: puo' averla spenta una versione che non la conosceva.
     param([string]$Nome, [string]$Avvio)
-    if ((Test-VoceProtetta $Nome) -or @('auto', 'delayed-auto', 'demand', 'disabled') -notcontains $Avvio) { return $false }
+    if (((Test-VoceProtetta $Nome) -and $Avvio -eq 'disabled') -or @('auto', 'delayed-auto', 'demand', 'disabled') -notcontains $Avvio) { return $false }
     & sc.exe config $Nome start= $Avvio | Out-Null
     return ((Get-StatoServizio $Nome).avvio -eq $Avvio)
 }
@@ -603,7 +615,8 @@ function Passo-Snellimento {
     }
     foreach ($v in @($Conf.attivita | Where-Object { $_ })) {
         $t = Get-ScheduledTask -TaskPath $v.percorso -TaskName $v.nome -ErrorAction SilentlyContinue
-        if (-not $t -or $t.State -eq 'Disabled' -or (Test-VoceProtetta $v.nome)) { continue }
+        if (Test-VoceProtetta $v.nome $v.percorso) { Avviso "$($v.nome): voce protetta, non si tocca"; continue }
+        if (-not $t -or $t.State -eq 'Disabled') { continue }
         Info "attivita' $($v.percorso)$($v.nome): spenta. $($v.motivo)"
         $stato.attivita += [pscustomobject]@{ percorso = $v.percorso; nome = $v.nome }
     }
@@ -622,6 +635,7 @@ function Passo-Snellimento {
     }
     foreach ($v in @($Conf.app | Where-Object { $_ })) {
         if ("$($v.famiglia)$($v.attivita)" -notmatch '^[\w.-]+$') { Avviso "app '$($v.famiglia)': nome non valido, saltata"; continue }
+        if (Test-VoceProtetta $v.famiglia) { Avviso "$($v.famiglia): voce protetta, non si tocca"; continue }
         $k = "$APPAVVII\$($v.famiglia)\$($v.attivita)"
         $x = Get-ItemProperty $k -ErrorAction SilentlyContinue
         if (-not $x -or $x.State -ne 2) { continue }
@@ -676,7 +690,6 @@ function Annulla-Snellimento {
         if ($v.attivo) { Start-Service $v.nome -ErrorAction SilentlyContinue }
     }
     foreach ($v in $stato.attivita) {
-        if (Test-VoceProtetta $v.nome) { $falliti += $v.nome; continue }
         try { Enable-ScheduledTask -TaskPath $v.percorso -TaskName $v.nome -ErrorAction Stop | Out-Null } catch { $falliti += $v.nome }
     }
     foreach ($v in $stato.avvii) {
@@ -977,7 +990,11 @@ if ($Passi -contains 'AI') {
         Write-Host ''
         Avviso 'RIAVVIO NECESSARIO prima di proseguire.'
         Info   'Questo script non riavvia mai da se''. Riavvia quando ti e'' comodo e'
-        Info   'poi riprendi con:  .\Prima-Installazione.ps1 -Applica -Passi DEBLOAT,CONTROLLO'
+        # Tutto cio' che segue, e niente di gia' fatto: una seconda fotografia iniziale nasconderebbe l'AI tolta.
+        $dopo  = @($Passi | Where-Object { $TUTTI.IndexOf($_.ToUpper()) -gt $TUTTI.IndexOf('AI') })
+        if (-not $dopo) { Info 'poi non resta nessun passo fra quelli chiesti'; return }
+        Info   "poi riprendi con:  .\Prima-Installazione.ps1 -Applica -Passi $($dopo -join ',')"
+        if ($dopo.Count -eq $TUTTI.Count - $TUTTI.IndexOf('AI') - 1) { Info 'oppure con la voce 9b di Avvia.ps1, che fa lo stesso' }
         if (-not (Conferma 'Hai gia'' riavviato e vuoi proseguire adesso lo stesso?')) {
             Info 'catena sospesa al punto giusto'
             return

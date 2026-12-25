@@ -4,8 +4,9 @@
   esporta   sulla macchina di partenza: scrive il kit in una cartella
   piano     (default) dice che cosa farebbe l'installazione, senza modificare
   installa  sulla macchina nuova: progetti, agenti, comandi, VS Code, chiave SSH
+  gancio    controllo delle identita' su ogni commit del PC; anche dal repository
   copia     porta altri progetti dallo snapshot del disco alla cartella locale
-  verifica  un esito per riga, sola lettura
+  verifica  un esito per riga, sola lettura; funziona anche dal repository, senza kit
   riporta   ricopia i progetti lavorati in una cartella nuova del disco
 
 Le credenziali non si esportano mai: ogni account rifa' il proprio login.
@@ -60,10 +61,10 @@ def copia_di_riserva(p):
 
 
 def esegui(*comando, cattura=False, **kw):
-    """Risolve anche i .cmd di Windows; restituisce None se il programma manca."""
+    """Risolve anche i .cmd di Windows; un programma assente e' un esito 127, come nella shell."""
     exe = shutil.which(comando[0])
     if not exe:
-        return None
+        return subprocess.CompletedProcess(comando, 127, '', f'{comando[0]} assente')
     return subprocess.run([exe, *map(str, comando[1:])], capture_output=cattura, text=True,
                           encoding='utf-8', errors='replace', **kw)
 
@@ -114,7 +115,8 @@ def salta_stato(r):
 def salta_template(r):
     if r == '_vault':
         return True
-    ammesso = (r + '/').startswith('_notes/design-systems/') or (r.endswith('.md') and r.count('/') == 1)
+    ammesso = ((r + '/').startswith('_notes/design-systems/') or (r.endswith('.md') and r.count('/') == 1)
+               or r in ('_notes/identita-macchina.txt', '_notes/allineamento', '_notes/allineamento/identita-personali.txt'))
     return r.startswith('_notes/') and not ammesso
 
 
@@ -125,7 +127,7 @@ def esporta(a):
     if conf.exists():
         shutil.rmtree(conf)
     conf.mkdir(parents=True)
-    for nome in ('postazione.py', 'avvia.ps1', 'avvia.sh', 'INSTALLA.cmd', 'LEGGIMI.txt'):
+    for nome in ('postazione.py', 'avvia.ps1', 'avvia.sh', 'INSTALLA.cmd', 'LEGGIMI.txt', 'programmi.json'):
         shutil.copy2(QUI / nome, kit / nome)
 
     grezze = vscode_utente() / 'settings.json'
@@ -368,7 +370,6 @@ def agenti_linux(m, dest):
                 link.parent.mkdir(parents=True, exist_ok=True)
                 if not link.exists():
                     link.symlink_to(deposito)
-    scrivi(CASA / '.config/template-claude-path.txt', f'{dest / BASE[1]}\n')
     for profilo in (CASA / '.bashrc', CASA / '.zshrc'):
         if profilo.name == '.bashrc' or profilo.exists():
             scrivi_blocco(profilo, blocco_shell(m))
@@ -419,13 +420,55 @@ def configura_account(m, dest):
                        env=ambiente, cattura=True)
         for plugin in accesi:
             r = esegui('claude', 'plugin', 'install', plugin, env=ambiente, cattura=True)
-            if r is None or r.returncode:
+            if r.returncode:
                 print(f'  claude-account{n}: dopo il login lancia /plugin install {plugin}')
         print(f'  claude-account{n}: istruzioni, skill e preferenze ripristinate')
     if (QUI / 'conf/craft-apps').is_dir() and not (CASA / '.craft-apps').exists():
         shutil.copytree(QUI / 'conf/craft-apps', CASA / '.craft-apps')
         for p in (CASA / '.craft-apps').rglob('*.json'):
             scrivi(p, adatta(p.read_text(encoding='utf-8-sig'), m, dest))
+
+
+def gancio(dest):
+    """Il pre-commit globale e' un'impostazione del PC: non viaggia con le cartelle dei progetti."""
+    tpl = dest / BASE[1]
+    modelli = tpl / '.claude/templates/gancio-globale/hooks'
+    elenco, sorgente = CASA / '.config/identita-personali.txt', tpl / '_notes/allineamento/identita-personali.txt'
+    macchina = dest / BASE[0] / '_notes/identita-macchina.txt'
+    if not (modelli / 'pre-commit').is_file():
+        print(f'  gancio non trovato nel template: {modelli}')
+        return 1
+    # Senza elenco il gancio rifiuterebbe ogni commit del PC. Senza le righe `ambito:` cercherebbe
+    # l'identita' personale anche nei progetti personali, e li rifiuterebbe tutti lo stesso. Senza voci
+    # personali direbbe pulito nei progetti di lavoro. Vale anche per un elenco gia' presente.
+    fonti = [elenco] if elenco.exists() else [macchina, sorgente]
+    testo = '\n'.join(f.read_text(encoding='utf-8-sig') if f.is_file() else '' for f in fonti)
+    for che, forma in (('una riga «ambito:»', r'ambito:\s*\S'), ('una riga «lavoro:»', r'lavoro:\s*\S'),
+                       ('una voce personale', r'(?!#|ambito:|lavoro:)\S')):
+        if not re.search(r'(?mi)^[ \t]*' + forma, testo):
+            print(f'  manca {che} in: {", ".join(map(str, fonti))}. Il controllo non e\' stato attivato')
+            return 1
+    r = esegui('git', 'config', '--global', '--get', 'core.hooksPath', cattura=True)
+    attuale, voluto = r.stdout.strip(), CASA / '.githooks'
+    if attuale and Path(attuale).expanduser() != voluto:
+        print(f'  core.hooksPath globale vale gia\' {attuale}: non lo cambio')
+        return 1
+    if not elenco.exists():
+        scrivi(elenco, testo)
+    voluto.mkdir(exist_ok=True)
+    for da in modelli.iterdir():
+        a = voluto / da.name
+        if not a.exists() or a.read_bytes() != da.read_bytes():
+            copia_di_riserva(a)
+            shutil.copyfile(da, a)
+        a.chmod(0o755)
+    scrivi(CASA / '.config/template-claude-path.txt', f'{tpl.as_posix()}\n')
+    if not attuale and esegui('git', 'config', '--global', 'core.hooksPath', voluto.as_posix()).returncode:
+        print('  git non ha accettato l\'impostazione')
+        return 1
+    print('  controlli attivi su ogni commit di questo PC: identita\', e i passi .githooks di ogni progetto allineato')
+    print('  si annulla con: git config --global --unset core.hooksPath')
+    return 0
 
 
 def configura_vscode():
@@ -497,9 +540,12 @@ def installa(a, m):
             os.environ['PATH'] += ';' + str(Path(os.environ['APPDATA']) / 'npm')
         else:
             os.environ['PATH'] = f'{CASA / ".local/bin"}:{os.environ["PATH"]}'
-    if conferma('3/6 Creo le radici degli account, i comandi brevi e le preferenze?'):
+    if conferma('3/6 Creo le radici degli account, i comandi brevi, le preferenze e il controllo dei commit?'):
         (agenti_windows if WIN else agenti_linux)(m, dest)
         configura_account(m, dest)
+        scrivi(CASA / '.config/template-claude-path.txt', f'{(dest / BASE[1]).as_posix()}\n')
+        if gancio(dest):
+            print('  ATTENZIONE: il controllo delle identita\' sui commit non e\' attivo, leggi sopra')
     if conferma('4/6 Installo estensioni e impostazioni di VS Code?'):
         configura_vscode()
     if conferma('5/6 Preparo chiave SSH nuova e alias github-personal?'):
@@ -512,7 +558,66 @@ def installa(a, m):
     for tipo in m['account']:
         for n in m['account'][tipo]:
             print(f'  {tipo}-account{n}')
-    print('In Codex approva gli hook con /hooks. Poi lancia: verifica')
+    print('In Codex approva gli hook con /hooks. Poi rilancia: verifica\n\nStato adesso:')
+    verifica(a, m)
+
+
+def macchina_senza_kit():
+    """Dal repository non c'e' macchina.json: gli account si leggono da questo PC."""
+    return {'account': {t: sorted(int(p.name.rpartition('account')[2]) for p in CASA.glob(f'.{t}-account*')
+                                  if p.is_dir() and p.name.rpartition('account')[2].isdigit())
+                        for t in ('claude', 'codex')}}
+
+
+def come_installare(p):
+    return f'winget install -e --id {p["winget"]}' if WIN else 'si installa dal gestore di pacchetti'
+
+
+RIFIUTO = 'safe.directory'
+ALTRUI = ('git rifiuta le cartelle perche\' risultano di un altro utente, come su un disco esterno o exFAT. '
+          'I progetti non sono rotti: si copiano sul disco interno e si rilancia')
+
+
+def avvisi_progetti(radice):
+    """Cio' che un progetto copiato si aspetta e qui non c'e': sono avvisi, si correggono nel progetto."""
+    if not radice.is_dir():
+        return [f'la cartella dei progetti non esiste ancora: {radice}']
+    avvisi, senza_presidio = [], []
+    for p in sorted(x for x in radice.iterdir() if (x / '.git').exists()):
+        dove = esegui('git', '-C', p, 'rev-parse', '--absolute-git-dir', cattura=True)
+        if dove.returncode == 127:
+            return ['git manca: i progetti non si possono controllare']
+        if RIFIUTO in dove.stderr:
+            return [ALTRUI]
+        if dove.returncode:
+            avvisi.append(f'{p.name}: git non riconosce la cartella (.git rotto, o collegato a un percorso assente qui)')
+            continue
+        # Un ramo appena creato non ha ancora commit ne' registro: non e' un guasto. Con il registro, il ramo e' andato perso.
+        testa = esegui('git', '-C', p, 'rev-parse', '-q', '--verify', 'HEAD', cattura=True)
+        ramo = esegui('git', '-C', p, 'symbolic-ref', '-q', 'HEAD', cattura=True).stdout.strip()
+        registro = esegui('git', '-C', p, 'rev-parse', '--git-path', f'logs/{ramo}', cattura=True).stdout.strip()
+        usato = testa.returncode == 0 or bool(ramo) and (p / registro).is_file()
+        if usato and esegui('git', '-C', p, 'rev-list', '--count', 'HEAD', cattura=True).returncode:
+            avvisi.append(f'{p.name}: storia git incompleta, la copia del disco non e\' buona. Si recupera da GitHub')
+        r = esegui('git', '-C', p, 'config', '--local', '--get', 'core.hooksPath', cattura=True)
+        hook = r.stdout.strip() if r else ''
+        if hook and not (p / hook).is_dir():
+            avvisi.append(f'{p.name}: i controlli di git puntano a {hook}, che qui non esiste e quindi non girano')
+        mcp = p / '.mcp.json'
+        if WIN and mcp.is_file():
+            testo = mcp.read_text(encoding='utf-8', errors='replace').replace('\\\\', '/').replace('\\', '/')
+            persi = sorted({x for x in re.findall(r'"([A-Za-z]:/[^"]+)"', testo) if not Path(x).exists()})
+            if '"<' in testo:
+                avvisi.append(f'{p.name}: .mcp.json contiene un server mai compilato, che fallisce a ogni avvio')
+            if persi:
+                avvisi.append(f'{p.name}: .mcp.json cita percorsi assenti qui: ' + ', '.join(persi))
+        if (p / 'tools/chiudi-sessione.ps1').is_file() and not (
+                (p / 'tools/presidio-segreti.py').is_file() or (p / (hook or '.githooks') / 'pre-commit.d/segreti').is_file()):
+            senza_presidio.append(p.name)
+    if senza_presidio:
+        avvisi.append('nessun controllo di password e chiavi prima del commit, si risolve allineando al template: '
+                      + ', '.join(senza_presidio))
+    return avvisi
 
 
 def verifica(a, m):
@@ -521,28 +626,62 @@ def verifica(a, m):
     def riga(ok, testo):
         esiti.append(ok)
         print(f'  [{"x" if ok else " "}] {testo}')
-    for c in ('git', 'node', 'npm', 'claude', 'codex', 'code', 'ssh'):
+    programmi = leggi(QUI / 'programmi.json')
+    for p in programmi['base']:
+        # Lo script gira gia' in Python, che su Linux si chiama python3.
+        if (WIN or not p.get('solo_windows')) and p['comando'] != 'python':
+            c = bool(shutil.which(p['comando']))
+            riga(c, f'programma {p["comando"]}' + ('' if c else f': {p["serve"]}. {come_installare(p)}'))
+    for c in ('npm', 'claude', 'codex', 'ssh'):
         riga(bool(shutil.which(c)), f'programma {c}')
     for nome in BASE:
         r = esegui('git', '-C', a.destinazione / nome, 'log', '-1', '--format=%h %s', cattura=True)
-        riga(bool(r) and r.returncode == 0, f'{nome}: ' + (r.stdout.strip() if r else 'git assente'))
+        riga(r.returncode == 0, f'{nome}: ' + (r.stdout.strip() or (ALTRUI if RIFIUTO in r.stderr else 'assente, o git manca')))
+    presidio = a.destinazione / BASE[0] / 'tools/presidio-segreti.py'
+    r = esegui(sys.executable, presidio, '--programma', cattura=True) if presidio.is_file() else None
+    riga(bool(r) and r.returncode == 0, 'chiudi cerca password e chiavi prima del commit')
+    indirizzo = CASA / '.config/template-claude-path.txt'
+    riga(indirizzo.is_file() and (Path(indirizzo.read_text(encoding='utf-8-sig').strip()) / '.claude/templates').is_dir(),
+         'gli strumenti degli account trovano il template (~/.config/template-claude-path.txt)')
+    r = esegui('git', '-C', a.destinazione / BASE[0], 'config', '--get', 'core.hooksPath', cattura=True)
+    attivo = bool(r) and r.returncode == 0 and (Path(r.stdout.strip()).expanduser() / 'pre-commit').is_file()
+    riga(attivo and (CASA / '.config/identita-personali.txt').is_file(),
+         'controllo delle identita\' su ogni commit del PC' + ('' if attivo else ': postazione.py gancio'))
     for tipo, file in (('claude', '.credentials.json'), ('codex', 'auth.json')):
+        if not m['account'][tipo]:
+            riga(False, f'nessun account {tipo} su questo PC')
         for n in m['account'][tipo]:
             radice = CASA / f'.{tipo}-account{n}'
             riga(radice.is_dir(), f'{tipo}-account{n}: configurato')
             riga((radice / file).exists(), f'{tipo}-account{n}: login fatto')
     nomi = [f'{t}-account{n}' for t in m['account'] for n in m['account'][t]]
     if WIN:
-        r = esegui('powershell', '-Command', f'Get-Command {",".join(nomi)} -ErrorAction Stop', cattura=True)
+        # avvia.ps1 gira con -ExecutionPolicy Bypass e la passa ai figli: un terminale vero non ce l'ha.
+        pulito = {k: v for k, v in os.environ.items() if k.upper() != 'PSEXECUTIONPOLICYPREFERENCE'}
+        r = esegui('powershell', '-Command', f'Get-Command {",".join(nomi)} -ErrorAction Stop', cattura=True, env=pulito)
     else:
         r = esegui('bash', '-ic', 'type ' + ' '.join(nomi), cattura=True)
-    riga(bool(r) and r.returncode == 0, 'comandi brevi in un terminale nuovo')
-    r = esegui('code', '--list-extensions', cattura=True)
-    attese = set((QUI / 'conf/vscode/estensioni.txt').read_text(encoding='utf-8').lower().split())
-    mancano = attese - set((r.stdout if r else '').lower().split())
-    riga(not mancano, 'estensioni VS Code' + (': mancano ' + ', '.join(sorted(mancano)) if mancano else ''))
+    riga(bool(nomi) and r.returncode == 0, 'comandi brevi in un terminale nuovo')
+    elenco = QUI / 'conf/vscode/estensioni.txt'
+    if elenco.exists():
+        r = esegui('code', '--list-extensions', cattura=True)
+        mancano = set(elenco.read_text(encoding='utf-8').lower().split()) - set((r.stdout if r else '').lower().split())
+        riga(not mancano, 'estensioni VS Code' + (': mancano ' + ', '.join(sorted(mancano)) if mancano else ''))
+    else:
+        print('  [?] estensioni VS Code: si confrontano solo dal kit')
     r = esegui('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github-personal', cattura=True)
     riga(bool(r) and 'successfully authenticated' in r.stderr, 'GitHub risponde con la chiave personale')
+    assenti = [p for p in programmi['facoltativi'] if not shutil.which(p['comando'])]
+    if assenti:
+        print('\nFacoltativi assenti, si installano solo se servono:')
+        for p in assenti:
+            print(f'  {p["comando"]}: {p["serve"]}. {come_installare(p)}')
+    avvisi = avvisi_progetti(a.destinazione)
+    if avvisi:
+        print('\nDa guardare nei progetti:')
+        for x in avvisi:
+            print('  ' + x)
+    print(f'\n{sum(esiti)} su {len(esiti)} a posto.')
     return 0 if all(esiti) else 1
 
 
@@ -566,14 +705,18 @@ def riporta(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('azione', nargs='?', default='piano',
-                   choices=['esporta', 'piano', 'installa', 'copia', 'verifica', 'riporta'])
+                   choices=['esporta', 'piano', 'installa', 'copia', 'gancio', 'verifica', 'riporta'])
     p.add_argument('--kit', type=Path, help='esporta: cartella del kit')
     p.add_argument('--radice', type=Path, help='esporta: cartella dei progetti')
-    p.add_argument('--destinazione', type=Path, default=DESTINAZIONE)
+    p.add_argument('--destinazione', type=Path, help='cartella dei progetti su questo PC')
     p.add_argument('--snapshot', type=Path, help='cartella da cui copiare i progetti')
     p.add_argument('--progetti', nargs='+')
     p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti dello snapshot')
     a = p.parse_args()
+    kit = (QUI / 'conf/macchina.json').exists()
+    # Dal repository i progetti sono quelli accanto a lui, dal kit quelli della cartella locale.
+    a.destinazione = a.destinazione or (
+        DESTINAZIONE if kit or a.azione not in ('verifica', 'gancio') else QUI.parents[2])
     if a.azione == 'esporta':
         if not a.kit:
             p.error('esporta richiede --kit')
@@ -581,7 +724,11 @@ def main():
         return esporta(a)
     if a.azione == 'riporta':
         return riporta(a)
-    if not (QUI / 'conf/macchina.json').exists():
+    if a.azione == 'gancio':
+        return gancio(a.destinazione)
+    if a.azione == 'verifica' and not kit:
+        return verifica(a, macchina_senza_kit())
+    if not kit:
         raise SystemExit('Questo comando si lancia dalla cartella del kit, non dal repository.')
     m = leggi(QUI / 'conf/macchina.json')
     if a.azione == 'piano':

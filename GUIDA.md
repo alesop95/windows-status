@@ -26,6 +26,7 @@ Molte voci danno molto di più da **amministratore**: senza, allo snapshot manca
 | portare la macchina alle best practice di sicurezza | voce `3` (solo report), poi `4` (applicazione guidata) |
 | **preparare un PC nuovo** | `LEGGIMI-PC-NUOVO.md`, poi voce `P` |
 | **lavorare da un altro PC, Windows o Linux, come da questo** | voce `K` qui; là doppio clic su `INSTALLA.cmd` nel kit (Linux: `bash avvia.sh`); poi `Kv`, `Kc`, `Kr`. Passi in `docs/22` |
+| **sapere se un PC nuovo è pronto** | voce `Kv`, anche senza kit: un esito per riga, con il comando per ciò che manca. Voce `Kp` per installare i programmi di base mancanti |
 | preparare la chiavetta per un PC senza rete | voce `11`, dalla macchina **vecchia** |
 | censire una macchina che non ha questo progetto | voce `10` qui, oppure `scripts\censimento\` copiato là |
 | accendere il monitoraggio continuo del parco | voce `12` sull'hub, e il passo `MONITORAGGIO` sui PC |
@@ -63,6 +64,7 @@ Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 | `9` | PC NUOVO: piano della prima installazione | sola lettura | `Prima-Installazione.ps1` |
 | `9s` | PC NUOVO: scarica e verifica gli strumenti | sola lettura | `Prima-Installazione.ps1` |
 | `9a` | PC NUOVO: esegui la catena (AI + debloat) | **MODIFICA** | `Prima-Installazione.ps1` |
+| `9b` | PC NUOVO: riprendi la catena dopo il riavvio | **MODIFICA** | `Prima-Installazione.ps1` |
 | `9c` | PC NUOVO: controlla i residui AI, dopo | sola lettura | `Prima-Installazione.ps1` |
 | `10` | Censimento hardware di questa macchina (anonimo) | sola lettura | `censimento\hw-report-windows.ps1` |
 | `11` | Prepara la cartella per un PC nuovo (chiavetta) | sola lettura | `Prepara-Chiavetta.ps1` |
@@ -73,13 +75,15 @@ Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 | `14` | Crash dei terminali: copie shadow utilizzabili | sola lettura | `Recupera-DaShadow.ps1` |
 | `14s` | Crash dei terminali: sessioni recuperate | sola lettura | `Riapri-Sessione.ps1` |
 | `K` | ALTRO PC: crea il kit per portare tutto (Windows o Linux) | sola lettura | `postazione\postazione.py` |
-| `Kv` | ALTRO PC: controlla che cosa manca | sola lettura | (interno al menu) |
+| `Kv` | PC NUOVO: controlla che cosa manca (anche senza kit) | sola lettura | `postazione\avvia.ps1` |
+| `Kp` | PC NUOVO: installa i programmi di base mancanti | **MODIFICA** | `postazione\avvia.ps1` |
+| `Kg` | PC NUOVO: controllo delle identità su ogni commit | **MODIFICA** | `postazione\avvia.ps1` |
 | `Kc` | ALTRO PC: copia qui altri progetti dal disco | sola lettura | (interno al menu) |
 | `Kr` | ALTRO PC: riporta sul disco i progetti lavorati | sola lettura | (interno al menu) |
 | `G` | Guida: è allineata al progetto? | sola lettura | `Aggiorna-Guida.ps1` |
 | `Ga` | Guida: riallinea GUIDA.md al progetto | sola lettura | `Aggiorna-Guida.ps1` |
 
-Voci totali: 37, di cui 8 che modificano il sistema.
+Voci totali: 40, di cui 11 che modificano il sistema.
 <!-- FINE GENERATO: menu -->
 
 ## Gli strumenti
@@ -97,7 +101,7 @@ Tutti gli script del progetto, con la loro riga di sintesi presa dalla loro stes
 | `scripts/Compare-Snapshot.ps1` | Confronta due snapshot e mostra COSA È CAMBIATO |
 | `scripts/Controlla-Salute.ps1` | Check di SOLA LETTURA di salute e stabilità del PC |
 | `scripts/Diagnostica-PowerPoint.ps1` | Diagnosi di PowerPoint lento (cache identità Office) |
-| `scripts/Diagnostica-Rumore.ps1` | Perché il PC fa rumore |
+| `scripts/Diagnostica-Rumore.ps1` | Da dove viene il rumore del PC |
 | `scripts/Diagnostica-Vincolata.ps1` | Chi trattiene la memoria vincolata che cresce |
 | `scripts/Espelli-Supporto.ps1` | chi tiene occupato un disco USB, e poi l'espulsione |
 | `scripts/Genera-Report.ps1` | Report HTML autoconsistente da uno snapshot |

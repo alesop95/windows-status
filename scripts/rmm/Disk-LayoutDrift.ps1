@@ -149,13 +149,13 @@ $diff = Compare-Object -ReferenceObject $baselineIds -DifferenceObject $currentI
 
 if (-not $diff) {
     Write-Output "OK: layout volumi invariato ($($currentIds.Count) volumi su disco fisso)."
-    Write-Output "Baseline del $([datetime]::Parse($baseline.Created).ToString('dd/MM/yyyy HH:mm'))."
+    Write-Output "Baseline del $([datetime]::Parse($baseline.Created, [Globalization.CultureInfo]::InvariantCulture).ToString('dd/MM/yyyy HH:mm'))."
     exit 0
 }
 
 # ---------- Layout modificato ----------
 Write-Output "ALERT: LAYOUT VOLUMI MODIFICATO rispetto alla baseline."
-Write-Output "Baseline del $([datetime]::Parse($baseline.Created).ToString('dd/MM/yyyy HH:mm')) - $($baselineIds.Count) volumi"
+Write-Output "Baseline del $([datetime]::Parse($baseline.Created, [Globalization.CultureInfo]::InvariantCulture).ToString('dd/MM/yyyy HH:mm')) - $($baselineIds.Count) volumi"
 Write-Output "Stato attuale                        - $($currentIds.Count) volumi"
 Write-Output ""
 

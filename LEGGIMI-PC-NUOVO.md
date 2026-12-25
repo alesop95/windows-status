@@ -26,7 +26,7 @@ Dalla macchina vecchia, un comando prepara tutto:
 .\scripts\Prepara-Chiavetta.ps1 -Destinazione E:\
 ```
 
-Sul PC nuovo quella cartella basta a se stessa: niente rete, niente git.
+Sul PC nuovo quella cartella basta per la catena, cioè fino al passo 12: gli strumenti e il `software_winget.json` che le stanno dentro si trovano da soli, e la rete serve solo a winget per scaricare i programmi. La copia però non è un repository: prima del passo 13 il progetto si clona con git, altrimenti `Kv` lascia vuota la riga `windows-status`.
 
 **Se vuoi anche il monitoraggio**, serve una macchina che faccia da hub: un fisso dell'ufficio, una macchina virtuale o il server Linux. Si prepara una volta sola per tutto il parco (vedi il passo 9) e poi non si tocca più.
 
@@ -49,13 +49,14 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | 5 | Scaricare e verificare gli strumenti | `9s` | 3 min | si, sola lettura |
 | 6 | Catena: fotografia, paracadute, software, AI | `9a` | 20 min | guidato, conferma per passo |
 | 7 | **Riavvio** | - | 2 min | no, mai automatico |
-| 8 | Catena: debloat, metriche, log | `9a` | 10 min | guidato, conferma per passo |
+| 8 | Catena, seconda metà: debloat, snellimento, metriche, log, dischi | `9b` | 10 min | guidato, conferma per passo |
 | 9 | **Riavvio** | - | 2 min | no |
 | 10 | Controllo residui e confronto delle due fotografie | `9c` | 5 min | si, sola lettura |
 | 11 | Reinstallare i programmi della macchina vecchia | `5` | variabile | serve `software_winget.json` |
 | 12 | Baseline di sicurezza: prima il report, poi applicarlo | `3` poi `4` | 15 min | guidato |
 | 13 | Identità git, chiavi SSH, Claude e Codex, dotfiles | - | 15 min | no, per scelta |
 | 14 | Ripristinare gli strumenti dei progetti clonati, per ora `retrogame-mod-pok-dev` con `tools\ripristina-ambiente.ps1` | - | 10 min | si, per progetto, vedi `docs/09` sezione 8 |
+| 15 | **Verifica finale**: programmi, controllo dei segreti, account, GitHub, percorsi dei progetti | `Kv`; `Kp` per i programmi, `Kg` per il controllo dei commit | 2 min | sì; il PC non è pronto finché una riga resta `[ ]` |
 
 La voce `P` stampa questa sequenza con lo stato di ogni passo, così non si perde il conto fra i due riavvii. Distingue tre cose: `[x]` fatto, `[ ]` da fare, `[?]` **non verificabile da qui** - l'immagine Veeam resta sempre `[?]`, perché nessuno script può sapere se l'hai fatta.
 
@@ -95,8 +96,10 @@ Il profilo toglie le interfacce di terze parti. **Non toglie le conferme**: ogni
 | `APPLICATIVI` | winget, oppure Ninite | winget: MIT | si |
 | `AI` | RemoveWindowsAI | MIT | **solo in parte** |
 | `DEBLOAT` | Win11Debloat | MIT | si |
+| `SNELLIMENTO` | avvii, attività e servizi scritti nel profilo | - | si, con lo stato salvato |
 | `MONITORAGGIO` | windows_exporter | MIT | si |
 | `LOG` | Grafana Alloy | Apache-2.0 | si |
+| `SUPPORTI` | lettera fissa ai dischi esterni | - | si |
 | `CONTROLLO` | seconda fotografia + `Compare-Snapshot.ps1` | - | sola lettura |
 
 Ogni strumento è appuntato a una versione precisa e **verificato per digest** prima di essere eseguito. Se un digest non corrisponde la catena si ferma, e va bene così: vuol dire che il progetto a monte è cambiato o che il file è stato alterato. La risposta non è aggiornare il manifesto, è guardare perché.

@@ -17,6 +17,9 @@ param([string]$Json)
 $base=Split-Path -Parent $MyInvocation.MyCommand.Path
 $snapRoot=Join-Path (Split-Path -Parent $base) 'snapshots'
 
+# Dalla chiavetta il manifesto della macchina vecchia sta accanto al progetto e vince su quello di questo PC.
+$daChiavetta=Join-Path (Split-Path -Parent (Split-Path -Parent $base)) 'software_winget.json'
+if(-not $Json -and (Test-Path -LiteralPath $daChiavetta)){ $Json=$daChiavetta }
 if(-not $Json){
     $Json = Get-ChildItem $snapRoot -Recurse -Filter 'software_winget.json' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName

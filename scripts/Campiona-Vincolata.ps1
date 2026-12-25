@@ -1,6 +1,6 @@
-<#
+﻿<#
 ================================================================================
- Campiona-Vincolata.ps1  —  Campionatore di SOLA LETTURA della memoria vincolata
+ Campiona-Vincolata.ps1  -  Campionatore di SOLA LETTURA della memoria vincolata
 ================================================================================
  SCOPO
    Individuare chi trattiene la memoria vincolata (commit) che non risulta in

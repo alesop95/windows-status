@@ -23,6 +23,9 @@ known_hosts
 secrets*
 *token*
 *.secret
+# La regola sull'economia dei token e la sua prova: il nome combacia, il contenuto non e' un segreto.
+!token-economy.md
+!test_token_economy.py
 
 # Profilo della prima installazione: puo' contenere il token di Netdata
 # (segreto, paletto 5). Si versiona solo profilo.esempio.json.
@@ -59,3 +62,10 @@ _notes/.tmp-docx-*/
 
 # Documenti Word grezzi (binari); dichiarare qui eventuali eccezioni curate
 *.docx
+
+# Vista Obsidian del progetto: si ricrea con vault-progetto.py crea.
+_vault*/
+# Stato personale di Obsidian: mai versionato.
+**/.obsidian/workspace*.json
+# Proposte di fusione dell'allineamento: si leggono e si cancellano, mai versionate.
+*.conflitto

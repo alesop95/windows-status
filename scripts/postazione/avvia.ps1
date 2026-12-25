@@ -1,6 +1,7 @@
 # avvia.ps1 - prepara un PC Windows e avvia postazione.py. Vedi docs\22.
 #   powershell -ExecutionPolicy Bypass -File .\avvia.ps1            installa
-#   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 verifica
+#   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 programmi  solo i programmi, anche senza kit
+#   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 verifica   anche senza kit
 # Si lancia da un terminale NORMALE: winget chiede l'elevazione quando serve.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Argomenti)
 $ErrorActionPreference = 'Stop'
@@ -17,14 +18,16 @@ function Test-Python {
     & python.exe -c 'import sys; sys.exit(sys.version_info < (3, 11))' | Out-Null
     return ($LASTEXITCODE -eq 0)
 }
-if ($Argomenti[0] -eq 'installa') {
-    $mancano = @()
-    if (-not (Test-Python)) { $mancano += 'Python.Python.3.13' }
-    foreach ($c in @(@('git.exe', 'Git.Git'), @('node.exe', 'OpenJS.NodeJS.LTS'),
-                     @('code.cmd', 'Microsoft.VisualStudioCode'), @('gh.exe', 'GitHub.cli'),
-                     @('wt.exe', 'Microsoft.WindowsTerminal'))) {
-        if (-not (Get-Command $c[0] -ErrorAction SilentlyContinue)) { $mancano += $c[1] }
+function Get-Mancanti {
+    $elenco = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'programmi.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($p in $elenco.base) {
+        $presente = if ($p.comando -eq 'python') { Test-Python } else { [bool](Get-Command $p.comando -CommandType Application -ErrorAction SilentlyContinue) }
+        if (-not $presente) { $p.winget }
     }
+}
+if ($Argomenti[0] -in 'installa', 'programmi') {
+    Update-Percorso
+    $mancano = @(Get-Mancanti)
     if ($mancano.Count -gt 0) {
         Write-Host "Mancano: $($mancano -join ', ')"
         if ((Read-Host 'Digita SI per installarli con winget') -ne 'SI') { throw 'Fermato: servono per proseguire.' }
@@ -33,7 +36,10 @@ if ($Argomenti[0] -eq 'installa') {
             if ($LASTEXITCODE -ne 0) { Write-Host "ATTENZIONE: $id, winget ha restituito $LASTEXITCODE" -ForegroundColor Yellow }
         }
         Update-Percorso
+        $restano = @(Get-Mancanti)
+        if ($restano.Count -gt 0) { Write-Host "NON INSTALLATI: $($restano -join ', ')" -ForegroundColor Red }
     }
+    if ($Argomenti[0] -eq 'programmi') { $Argomenti = @('verifica') }
     # Il profilo di PowerShell contiene i comandi brevi: senza questa politica non si carica.
     if ("$(Get-ExecutionPolicy -Scope CurrentUser)" -in @('Undefined', 'Restricted', 'AllSigned')) {
         if ((Read-Host 'Digita SI per consentire gli script locali al tuo utente (RemoteSigned)') -eq 'SI') {
@@ -41,7 +47,9 @@ if ($Argomenti[0] -eq 'installa') {
         }
     }
 }
-if (-not (Test-Python)) { throw 'Python 3.11 o successivo non trovato: chiudi il terminale, riaprilo e rilancia.' }
+if (-not (Test-Python)) {
+    throw "Python 3.11 o successivo non trovato. Mancano: $(@(Get-Mancanti) -join ', '). Si installano con: avvia.ps1 programmi. Se li hai appena installati, riapri il terminale."
+}
 $ErrorActionPreference = 'Continue'
 & python.exe -X utf8 -B (Join-Path $PSScriptRoot 'postazione.py') @Argomenti
 exit $LASTEXITCODE

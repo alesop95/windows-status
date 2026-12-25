@@ -55,11 +55,15 @@ Se l'ordine c'è, si ripete con `-ForzaAziendale`, che esiste apposta per render
 
 ## Snellire un PC con poca memoria
 
-Il passo `SNELLIMENTO` spegne gli avvii automatici, le attività pianificate e i servizi elencati nella sezione `snellimento` del profilo. Cambia solo il modo di avvio, scrive prima lo stato in `C:\ProgramData\WindowsStatus\snellimento` e non disinstalla niente. Rifiuta Defender, Windows Update, Edge, OneDrive, Office, telemetria e audio di Windows anche quando il profilo li elenca.
+Finita la catena, il PC si controlla con la voce `Kv` del menu (`docs/22`): la catena pulisce Windows, ma non sa se gli strumenti di lavoro ci sono tutti.
+
+Il passo `SNELLIMENTO` spegne gli avvii automatici, le attività pianificate e i servizi elencati nella sezione `snellimento` del profilo. Cambia solo il modo di avvio, scrive prima lo stato in `C:\ProgramData\WindowsStatus\snellimento` e non disinstalla niente. Rifiuta Defender, Windows Update, Edge, OneDrive, Office, telemetria e audio di Windows anche quando il profilo li elenca, sia come servizi sia come attività pianificate, avvii o app: il filtro riconosce i nomi noti e, per le attività, la cartella.
 
 L'elenco si scrive dopo aver misurato, e la misura ha una trappola. La colonna che conta non è una sola: la *memoria privata* dice quanta ne è stata prenotata, il *working set* quanta sta davvero in RAM. Su un portatile da 8 GB il servizio degli effetti audio DTS aveva 3,8 GB di privata e 3 MB di working set: spegnerlo restituisce margine al limite di memoria impegnata, non RAM. La RAM la occupavano le applicazioni aperte, e nessun servizio spento la compensa.
 
-I servizi del produttore non sono tutti superflui. Sui portatili ASUS le fonti trovate legano `ASUSOptimization` ai tasti funzione e `AsusPTPService` al tastierino sul touchpad: restano accesi. `ASUSSoftwareManager`, `ASUSSystemAnalysis` e `ASUSSystemDiagnosis` riguardano aggiornamenti e diagnostica. I servizi dell'audio integrato, cioè quelli di Realtek e DTS, restano accesi anche su un PC che usa una scheda audio esterna: quella esterna si stacca, e l'audio del portatile deve continuare a funzionare. Si mettono in elenco solo se il proprietario li nomina.
+I servizi del produttore non sono tutti superflui. Sui portatili ASUS le fonti trovate legano `ASUSOptimization` ai tasti funzione e `AsusPTPService` al tastierino sul touchpad: restano accesi. `ASUSSoftwareManager`, `ASUSSystemAnalysis` e `ASUSSystemDiagnosis` riguardano aggiornamenti e diagnostica. I servizi dell'audio integrato, cioè quelli di Realtek e DTS, restano accesi anche su un PC che usa una scheda audio esterna: quella esterna si stacca, e l'audio del portatile deve continuare a funzionare. La catena li rifiuta anche se il profilo li elenca.
+
+Una regolazione resta a mano, perché dipende dal PC. Sul portatile il piano energetico spegneva i dischi dopo 30 secondi, con attese alla riaccensione. Si legge con `powercfg /query SCHEME_CURRENT SUB_DISK DISKIDLE` e si corregge con `powercfg /change disk-timeout-ac 0` e `powercfg /change disk-timeout-dc 10`. L'effetto sui blocchi non è stato misurato.
 
 Il menu a caselle di Win11Debloat compare solo senza opzioni. Selezionare tutte le app toglie anche Strumento di cattura, Paint, Note adesive, Registratore, Teams e Spotify: si reinstallano dallo Store, ma i dati locali di un'app rimossa possono andare persi.
 
@@ -88,10 +92,10 @@ Senza parametri non tocca niente: stampa chi è la macchina, se è aziendale, se
 | `-OpzioniAI <...>` | argomenti passati tali e quali a RemoveWindowsAi.ps1; senza, parte la sua interfaccia |
 | `-OpzioniDebloat <...>` | argomenti passati tali e quali a Win11Debloat.ps1; senza, parte il suo menu |
 | `-ForzaAziendale` | procede su macchina a dominio, tenant o MDM |
-| `-Cartella <percorso>` | dove mettere il codice di terze parti; per default una cartella temporanea, **fuori dal repository** |
+| `-Cartella <percorso>` | dove mettere il codice di terze parti; per default `strumenti\` accanto al progetto se c'è, altrimenti una cartella temporanea; sempre **fuori dal repository** |
 | `-SenzaSnapshot` | salta le fotografie, se sono già state fatte a mano |
 
-L'ordine è `SNAPSHOT`, `PARACADUTE`, `AI`, riavvio, `DEBLOAT`, `MONITORAGGIO`, riavvio, `CONTROLLO`. Prima il passo senza ritorno, su un sistema ancora intatto, perché cerca pacchetti e voci che un debloating precedente potrebbe avere già spostato; poi quello reversibile, che è anche quello che si rifà volentieri una seconda volta quando si cambia idea su un dettaglio dell'interfaccia.
+L'ordine è `SNAPSHOT`, `PARACADUTE`, `APPLICATIVI`, `AI`, riavvio, `DEBLOAT`, `SNELLIMENTO`, `MONITORAGGIO`, `LOG`, `SUPPORTI`, `CONTROLLO`, riavvio. Dopo il primo riavvio si riprende con la voce `9b`, che esegue solo i passi rimasti: rifare tutta la catena scatterebbe una nuova fotografia iniziale e il confronto finale non mostrerebbe più che cosa ha tolto `AI`. Prima il passo senza ritorno, su un sistema ancora intatto, perché cerca pacchetti e voci che un debloating precedente potrebbe avere già spostato; poi quello reversibile, che è anche quello che si rifà volentieri una seconda volta quando si cambia idea su un dettaglio dell'interfaccia.
 
 Il codice di terze parti viene scaricato in una cartella temporanea e non dentro il progetto: codice altrui non vive accanto agli script del progetto, e non finisce per sbaglio in un commit.
 
@@ -140,14 +144,12 @@ Le voci di Ninite nel profilo sono i nomi che compaiono nel suo indirizzo: `nini
 
 Netdata è il terzo strumento, e ha una natura diversa dagli altri due: non toglie, installa un servizio che resta acceso e raccoglie metriche al secondo. Si disinstalla come un normale MSI, quindi è reversibile.
 
-Il motivo per cui nel profilo sta a `installa: false` non è tecnico, è una decisione da prendere consapevolmente. Dalla documentazione di Netdata: **su Windows, con il piano gratuito Community, il cruscotto locale `http://localhost:19999` è bloccato**. L'agente raccoglie, ma i dati si guardano su Netdata Cloud. Le conseguenze sono due, e sono entrambe importanti qui:
+La catena Windows non lo installa più, e al suo posto ci sono windows_exporter e Alloy, descritti in `docs/17`. Resta nel manifesto per Linux. Il motivo è una scelta, non un limite tecnico. Dalla documentazione di Netdata: **su Windows, con il piano gratuito Community, il cruscotto locale `http://localhost:19999` è bloccato**. L'agente raccoglie, ma i dati si guardano su Netdata Cloud. Le conseguenze sono due, e sono entrambe importanti qui:
 
 - **senza token** di aggancio l'agente gira e non mostra niente, né in locale né altrove: si installa un servizio inutile;
 - **con il token** le metriche della macchina escono verso un servizio di terze parti, cosa che su una macchina aziendale è una decisione di chi governa i dati, non di chi installa il PC.
 
-Per questo la catena non lo installa se il profilo non lo dice, e se il profilo non ha un token lo chiede una seconda volta prima di procedere.
-
-Due note operative. L'agente apre la **porta 19999 in ascolto**: compare nella sezione superficie d'attacco dello snapshot, e se il cruscotto si guarda dal Cloud non serve che sia raggiungibile dalla rete - `chiudiFirewall: true` nel profilo fa creare, a conferma, una regola in ingresso che la blocca. E l'installatore pesa circa 173 MB: su una macchina senza rete va portato con la chiavetta.
+Chi lo installa a mano tenga presente che l'agente apre la **porta 19999 in ascolto**, visibile nella sezione superficie d'attacco dello snapshot.
 
 Il digest di Netdata nel manifesto non è calcolato da noi su una copia scaricata una volta: è quello pubblicato dall'autore nel file `sha256sums.txt` della release. È una differenza che conta, perché un digest calcolato su ciò che si è scaricato certifica solo che il file non è cambiato *dopo*.
 
@@ -163,11 +165,7 @@ Dentro ci finiscono il progetto senza cronologia git, senza `snapshots\` e senza
 
 Il profilo viene copiato solo con `-ConProfilo`, e se contiene un token lo script avvisa che da quel momento la chiavetta è essa stessa un segreto.
 
-Sul PC nuovo si indica alla catena dove sono gli strumenti e la rete non serve:
-
-```powershell
-.\scripts\Prima-Installazione.ps1 -Applica -Cartella <percorso di strumenti\>
-```
+Sul PC nuovo si copia tutta la cartella, non solo `windows-status\`: finché gli strumenti e l'elenco dei programmi le restano accanto, le voci di menu li trovano da sole. Senza rete la catena funziona, tranne winget che scarica i programmi. Se stanno altrove si passa `-Cartella` a `Prima-Installazione.ps1` e `-Json` a `Reinstall-Software.ps1`.
 
 ## Dove sono arrivato
 

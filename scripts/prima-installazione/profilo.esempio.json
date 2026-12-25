@@ -46,7 +46,8 @@
       "VideoLAN.VLC",
       "Mozilla.Firefox",
       "Notepad++.Notepad++",
-      "Git.Git"
+      "Git.Git",
+      "Gitleaks.Gitleaks"
     ],
     "_app_se_ninite": [
       "7zip",

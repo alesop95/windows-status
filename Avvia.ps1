@@ -49,6 +49,7 @@ $voci = @(
   @{ N='9'; Titolo='PC NUOVO: piano della prima installazione';     Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') } }
   @{ N='9s';Titolo='PC NUOVO: scarica e verifica gli strumenti';    Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') -Scarica } }
   @{ N='9a';Titolo='PC NUOVO: esegui la catena (AI + debloat)';     Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') -Applica } }
+  @{ N='9b';Titolo='PC NUOVO: riprendi la catena dopo il riavvio';   Tipo='MODIFICA';          Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') -Applica -Passi DEBLOAT,SNELLIMENTO,MONITORAGGIO,LOG,SUPPORTI,CONTROLLO } }
   @{ N='9c';Titolo='PC NUOVO: controlla i residui AI, dopo';        Tipo='sola lettura';      Azione={ & (Join-Path $scripts 'Prima-Installazione.ps1') -Controlla } }
   @{ N='10';Titolo='Censimento hardware di questa macchina (anonimo)'; Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'censimento\hw-report-windows.ps1') } }
   @{ N='11';Titolo='Prepara la cartella per un PC nuovo (chiavetta)'; Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Prepara-Chiavetta.ps1') -Destinazione (Read-Host 'Destinazione (es. E:\)') } }
@@ -59,14 +60,16 @@ $voci = @(
   @{ N='14';Titolo='Crash dei terminali: copie shadow utilizzabili';  Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Recupera-DaShadow.ps1') -Prima ([datetime](Read-Host 'Ora del crash (aaaa-mm-gg hh:mm)')) } }
   @{ N='14s';Titolo='Crash dei terminali: sessioni recuperate';      Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Riapri-Sessione.ps1') -Recupero (Read-Host 'Cartella del recupero') } }
   @{ N='K'; Titolo='ALTRO PC: crea il kit per portare tutto (Windows o Linux)'; Tipo='sola lettura'; Azione={ & python -B (Join-Path $scripts 'postazione\postazione.py') esporta --kit (Read-Host 'Cartella del kit (es. J:\kit-postazione)') } }
-  @{ N='Kv';Titolo='ALTRO PC: controlla che cosa manca';             Tipo='sola lettura';   Azione={ Invoke-Kit 'verifica' } }
+  @{ N='Kv';Titolo='PC NUOVO: controlla che cosa manca (anche senza kit)'; Tipo='sola lettura'; Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') verifica } }
+  @{ N='Kp';Titolo='PC NUOVO: installa i programmi di base mancanti';  Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') programmi } }
+  @{ N='Kg';Titolo='PC NUOVO: controllo delle identità su ogni commit'; Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') gancio } }
   @{ N='Kc';Titolo='ALTRO PC: copia qui altri progetti dal disco';   Tipo='sola lettura';   Azione={ Invoke-Kit 'copia' -ConProgetti } }
   @{ N='Kr';Titolo='ALTRO PC: riporta sul disco i progetti lavorati'; Tipo='sola lettura';  Azione={ Invoke-Kit 'riporta' -ConProgetti } }
   @{ N='G'; Titolo='Guida: è allineata al progetto?';                Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') } }
   @{ N='Ga';Titolo='Guida: riallinea GUIDA.md al progetto';           Tipo='sola lettura';   Azione={ & (Join-Path $scripts 'Aggiorna-Guida.ps1') -Applica } }
 )
 
-# Le voci Kv, Kc e Kr si usano sul PC di arrivo e lavorano con il kit sul disco.
+# Le voci Kc e Kr si usano sul PC di arrivo e lavorano con il kit sul disco.
 function Invoke-Kit($azione, [switch]$ConProgetti) {
     $kit = Read-Host 'Cartella del kit (es. J:\kit-postazione)'
     $motore = Join-Path $kit 'postazione.py'
@@ -86,10 +89,11 @@ function Invoke-Kit($azione, [switch]$ConProgetti) {
 function Mostra-Percorso {
     $snapRoot = Join-Path $base 'snapshots'
     $snapshot = @(Get-ChildItem $snapRoot -Directory -ErrorAction SilentlyContinue).Count
-    $strumenti = Test-Path (Join-Path $env:TEMP 'windows-status-prima-installazione')
-    $netdata  = [bool](Get-Service -Name 'netdata' -ErrorAction SilentlyContinue)
+    $accanto   = Split-Path -Parent $base   # la chiavetta mette strumenti e manifesto accanto al progetto
+    $strumenti = (Test-Path (Join-Path $accanto 'strumenti')) -or (Test-Path (Join-Path $env:TEMP 'windows-status-prima-installazione'))
+    $metriche = [bool](Get-Service -Name 'windows_exporter' -ErrorAction SilentlyContinue)
     $profilo  = Test-Path (Join-Path $scripts 'prima-installazione\profilo.json')
-    $winget   = [bool](Get-ChildItem $snapRoot -Recurse -Filter 'software_winget.json' -ErrorAction SilentlyContinue)
+    $winget   = (Test-Path (Join-Path $accanto 'software_winget.json')) -or [bool](Get-ChildItem $snapRoot -Recurse -Filter 'software_winget.json' -ErrorAction SilentlyContinue)
     $punti    = 0
     try { $punti = @(Get-ComputerRestorePoint -ErrorAction Stop).Count } catch { }
 
@@ -111,14 +115,14 @@ function Mostra-Percorso {
     Riga $(if($snapshot -gt 0){'si'}else{'no'}) "fotografie nel progetto: $snapshot"                 '1 oppure 9a'
     Riga $(if($strumenti){'si'}else{'no'}) 'strumenti di terze parti scaricati e verificati'         '9s'
     Riga '?'   'RemoveWindowsAI eseguito (lo dice il controllo dei residui)'  '9c'
-    Riga '?'   'Win11Debloat eseguito'                                        '9a'
-    Riga $(if($netdata){'si'}else{'no'}) 'Netdata installato (opzionale, vedi docs\16)'              '9a'
-    Riga '?'   'dischi esterni con la loro lettera (passo SUPPORTI, disco collegato)' '9a'
+    Riga '?'   'Win11Debloat eseguito'                                        '9b'
+    Riga $(if($metriche){'si'}else{'?'}) 'windows_exporter attivo (opzionale, vedi docs\17)'          '9b'
+    Riga '?'   'dischi esterni con la loro lettera (passo SUPPORTI, disco collegato)' '9b'
     Riga $(if($winget){'si'}else{'no'}) 'software_winget.json disponibile per la reinstallazione'    '11 sulla macchina VECCHIA'
     Riga '?'   'baseline di sicurezza applicato'                              '3 poi 4'
-    Riga '?'   'identita git, SSH, Claude e Codex, dotfiles (docs\03,04,10)'  $null
+    Riga '?'   'programmi, controllo dei segreti, SSH, Claude e Codex'        'Kv, da rifare finche'' e'' tutto a posto'
     Write-Host ''
-    Write-Host '  Ordine consigliato: immagine -> 9 -> 9s -> 9a -> RIAVVIO -> 9a -> RIAVVIO -> 9c -> 5 -> 3 -> 4' -ForegroundColor Cyan
+    Write-Host '  Ordine consigliato: immagine -> 9 -> 9s -> 9a -> RIAVVIO -> 9b -> RIAVVIO -> 9c -> 5 -> 3 -> 4 -> Kv' -ForegroundColor Cyan
     Write-Host '  Dettagli e cautele: LEGGIMI-PC-NUOVO.md in radice, e docs\16.'
     Write-Host '  I riavvii non sono mai automatici: li decidi tu.' -ForegroundColor Yellow
 }

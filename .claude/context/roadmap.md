@@ -50,7 +50,7 @@ Memoria vincolata (2026-10-13, docs/13): causa accertata con l'esperimento di ri
 
 PowerPoint lento (2026-10-13, docs/12): la causa della crescita della cache sul caso della flotta resta ignota; sulla flotta, corsa periodica dello script RMM in `-ReportOnly`.
 
-Server MCP locale che esponga gli snapshot (ultimo stato, diff, ricerca) come tool: rimandato, `.mcp.json` segnaposto già in radice, implementazione da progettare in `mcp/`.
+Server MCP locale che esponga gli snapshot (ultimo stato, diff, ricerca) come tool: rimandato, `.mcp.json` in radice è vuoto dal 2026-12-25, perché il segnaposto falliva a ogni avvio, implementazione da progettare in `mcp/`.
 
 Compilazione della mappa `docs/01_MAPPA_CONFIGURAZIONE.md` con il primo snapshot reale (le sezioni 🔄), e documentazione manuale del job Veeam (sezione 10 della mappa).
 

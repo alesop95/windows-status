@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -74,7 +75,7 @@ foreach ($n in 'Test-VoceProtetta', 'Get-StatoServizio', 'Set-AvvioServizio', 'P
 }
 $env:ProgramData = '@CARTELLA@'
 $script:si = $true
-$script:sistema = @{ Superfluo = 'delayed-auto'; WinDefend = 'auto'; Audiosrv = 'auto'; Fermo = 'disabled'; Ostinato = 'auto' }
+$script:sistema = @{ Superfluo = 'delayed-auto'; WinDefend = 'auto'; Audiosrv = 'auto'; DtsApo4Service = 'auto'; Fermo = 'disabled'; Ostinato = 'auto' }
 $script:registro = @()
 function Titolo($m) { }
 function Info($m) { }
@@ -92,7 +93,7 @@ $AVVII = 'Software\windows-status-prova\Run'
 $APPAVVII = 'HKCU:\Software\windows-status-prova\App'
 function Stop-Service { }
 function Start-Service { }
-$conf = [pscustomobject]@{ servizi = @('Superfluo', 'WinDefend', 'Audiosrv', 'Fermo', 'Assente', 'Ostinato' | ForEach-Object {
+$conf = [pscustomobject]@{ servizi = @('Superfluo', 'WinDefend', 'Audiosrv', 'DtsApo4Service', 'Fermo', 'Assente', 'Ostinato' | ForEach-Object {
     [pscustomobject]@{ nome = $_; avvio = 'disabled'; motivo = 'prova' } }) }
 $conf.servizi += [pscustomobject]@{ nome = 'Avviabile'; avvio = 'boot'; motivo = 'prova' }
 $conf.servizi += [pscustomobject]@{ nome = "Nome'rotto"; avvio = 'disabled'; motivo = 'prova' }
@@ -106,13 +107,24 @@ $r.fatto = Passo-Snellimento $conf
 $r.dopo = $script:sistema.Superfluo
 $r.difeso = $script:sistema.WinDefend
 $r.audio = $script:sistema.Audiosrv
+$r.integrato = $script:sistema.DtsApo4Service
 $r.avvisoFallito = [bool]($script:registro -match 'non riuscite: Ostinato')
 $file = @(Get-ChildItem (Join-Path $env:ProgramData 'WindowsStatus/snellimento') -Filter *.json)
 $r.file = $file.Count
 Annulla-Snellimento $file[0].FullName
 $r.annullato = $script:sistema.Superfluo
+$r.scoperti = @('MicrosoftEdgeUpdateTaskMachineCore', 'MicrosoftEdgeAutoLaunch_X', 'MicrosoftEdgeElevationService',
+    'Windows Defender Scheduled Scan', 'Office Automatic Updates 2.0', 'Microsoft Compatibility Appraiser', 'OneDrive',
+    'Microsoft.MicrosoftEdge.Stable_x', 'Microsoft.SecHealthUI_x' | Where-Object { -not (Test-VoceProtetta $_) }) -join ' '
+$r.cartella = (Test-VoceProtetta 'Qualunque' '\Microsoft\Windows\WindowsUpdate\') -and (Test-VoceProtetta 'Qualunque' '\Microsoft\Office\')
+$r.liberi = @('ASUSSystemAnalysis', 'MapsBroker', 'XblGameSaveTask', 'Proton Drive' | Where-Object { Test-VoceProtetta $_ '\Microsoft\XblGameSave\' }) -join ' '
 $r.avvioNonAmmesso = $script:sistema.Avviabile
 $finto = Join-Path $env:ProgramData 'manomesso.json'
+$script:sistema.DtsApo4Service = 'disabled'
+$riaccendi = Join-Path $env:ProgramData 'riaccendi.json'
+@{ servizi = @(@{ nome = 'DtsApo4Service'; avvio = 'auto' }); attivita = @(); avvii = @(); app = @() } | ConvertTo-Json -Depth 5 | Set-Content $riaccendi
+Annulla-Snellimento $riaccendi
+$r.riacceso = $script:sistema.DtsApo4Service
 @{ servizi = @(@{ nome = 'WinDefend'; avvio = 'disabled' }, @{ nome = 'Superfluo'; avvio = 'boot' }); attivita = @()
    avvii = @(@{ chiave = 'HKCU:\Software\windows-status-prova\Altrove'; nome = 'x'; byte = @(2) })
    app = @(@{ chiave = 'HKCU:\Software\windows-status-prova\Altrove'; valore = 2 }) } | ConvertTo-Json -Depth 5 | Set-Content $finto
@@ -144,9 +156,23 @@ class CatenaTests(unittest.TestCase):
         self.assertTrue(r.stdout.strip().startswith('{'), r.stdout + r.stderr)
         self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), {
             'rifiutato': False, 'dopoRifiuto': 'delayed-auto', 'fatto': True, 'dopo': 'disabled', 'difeso': 'auto',
-            'audio': 'auto', 'avvisoFallito': True, 'file': 1, 'annullato': 'delayed-auto',
+            'audio': 'auto', 'integrato': 'auto', 'avvisoFallito': True, 'file': 1, 'annullato': 'delayed-auto',
+            'riacceso': 'auto', 'scoperti': '', 'cartella': True, 'liberi': '',
             'avvioNonAmmesso': 'auto', 'manomesso': 'auto delayed-auto False',
             'manomessoAvviso': r'non riuscite: WinDefend, Superfluo, x, HKCU:\Software\windows-status-prova\Altrove'})
+
+    def test_piano_lanciato_con_file(self):
+        """Con -File i valori predefiniti dei parametri non conoscono la cartella dello script."""
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(SCRIPT)],
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('cartella lavoro', r.stdout)
+
+    def test_ripresa_dopo_il_riavvio(self):
+        """La voce 9b esegue tutti i passi che seguono AI: uno nuovo non resta fuori in silenzio."""
+        passi = re.findall(r"'(\w+)'", re.search(r'\$TUTTI\s*=\s*@\((.+?)\)', SCRIPT.read_text(encoding='utf-8-sig')).group(1))
+        menu = (SCRIPT.parents[1] / 'Avvia.ps1').read_text(encoding='utf-8-sig')
+        self.assertEqual(re.search(r"N='9b'.+?-Passi ([\w,]+)", menu).group(1).split(','), passi[passi.index('AI') + 1:])
 
     def test_digest_con_conversione_dei_fine_riga(self):
         """Con core.autocrlf=true il file autentico passa e quello diverso resta fermo."""

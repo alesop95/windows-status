@@ -1,6 +1,6 @@
 <#
 ================================================================================
- Diagnostica-Rumore.ps1  -  Perche' il PC fa rumore
+ Diagnostica-Rumore.ps1  -  Da dove viene il rumore del PC
 ================================================================================
  SCOPO
    Mette insieme le quattro prove che servono a dire da dove viene il rumore

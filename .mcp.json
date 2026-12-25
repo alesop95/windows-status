@@ -1,13 +1,3 @@
 {
-  "mcpServers": {
-    "<nome-server>": {
-      "command": "node",
-      "args": [
-        "./mcp/<entrypoint>.js"
-      ],
-      "env": {
-        "PROJECT_ROOT": "${workspaceFolder}"
-      }
-    }
-  }
+  "mcpServers": {}
 }
