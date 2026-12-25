@@ -123,6 +123,33 @@
     ]
   },
 
+  "snellimento": {
+    "_commento": [
+      "Avvii, attivita' e servizi superflui da spegnere, uno per riga con il",
+      "motivo. L'elenco dipende dalla macchina: prima si misura chi consuma,",
+      "poi si scrive qui. Il passo cambia solo il modo di avvio, salva lo",
+      "stato di prima e si annulla con -AnnullaSnellimento. Defender, Windows",
+      "Update, Edge, OneDrive, Office, telemetria e audio di Windows sono",
+      "rifiutati anche se elencati.",
+      "",
+      "avvio: disabled (spento) oppure demand (parte solo se qualcuno lo",
+      "chiede). Attenzione ai servizi del produttore: alcuni gestiscono tasti",
+      "funzione, touchpad e limite di carica della batteria.",
+      "",
+      "avvii: il nome della voce nella chiave Run. app: famiglia del pacchetto",
+      "e nome dell'attivita' di avvio, come li mostra SystemAppData."
+    ],
+    "servizi": [
+      { "nome": "ASUSSystemAnalysis", "avvio": "disabled", "motivo": "diagnostica del produttore" },
+      { "nome": "MapsBroker", "avvio": "disabled", "motivo": "mappe offline" }
+    ],
+    "attivita": [
+      { "percorso": "\\Microsoft\\XblGameSave\\", "nome": "XblGameSaveTask", "motivo": "salvataggi Xbox" }
+    ],
+    "avvii": [],
+    "app": []
+  },
+
   "supporti": [
     {
       "_commento": [

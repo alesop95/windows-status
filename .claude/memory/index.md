@@ -2,7 +2,7 @@
 
 ## 24/12/2026 - Portatile in allestimento, installatore provato su una macchina nuova
 
-Si lavora solo sulla copia del disco esterno; quella in `C:/sviluppo` è ritirata. Ramo `fix/valori-macchina-destinazione`, niente ancora committato. I valori della macchina si ricavano dalla destinazione e il controllo di anonimizzazione si ferma quando non legge file. I sei account sono installati senza login; seguono design system privato, chiave SSH e accessi. Dettaglio nella voce del 24/12 di `progress.md` e in `docs/22_POSTAZIONE_TEMPORANEA.md`.
+Si lavora solo sulla copia del disco esterno; quella in `C:/sviluppo` è ritirata. Ramo `fix/valori-macchina-destinazione`, primo commit locale 35b43f7, push non eseguito. Paracadute fatto; debloat eseguito il 25/12; passo SNELLIMENTO pronto e provato a vuoto, da lanciare; poi riavvio, misura e CONTROLLO. I valori della macchina si ricavano dalla destinazione e il controllo di anonimizzazione si ferma quando non legge file. I sei account sono installati senza login; seguono design system privato, chiave SSH e accessi. Dettaglio nella voce del 24/12 di `progress.md` e in `docs/22_POSTAZIONE_TEMPORANEA.md`.
 
 ## 19/11/2026 - Visualizzazione del promemoria locale confermata
 

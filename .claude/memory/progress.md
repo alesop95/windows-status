@@ -1,5 +1,39 @@
 # Work-log
 
+## 25/12/2026 - Blocchi del portatile indagati, nuovo passo SNELLIMENTO
+
+Il proprietario segnala blocchi frequenti di Esplora risorse e ha ordinato di alleggerire al massimo il PC da 8 GB, in autonomia. Nessun blocco si è verificato durante le misure e il registro non riporta arresti di Explorer nei trenta giorni: la causa non è dimostrata. L'indizio più forte è la poca memoria: 0,5-0,85 GB di RAM disponibile, circa 13,6 GB impegnati su 17,6. Il servizio degli effetti audio DTS tiene 3,8 GB di memoria privata con 3 MB di working set, e Windows l'aveva già segnalato come possibile perdita il 24/12: spegnerlo libera limite, forse poca RAM. Disco interno, barra e menu contestuali classici non mostrano problemi.
+
+Applicato: il piano energetico spegneva i dischi dopo 30 secondi, in rete e a batteria; ora mai in rete e dopo 10 minuti a batteria. Effetto sui blocchi non misurato. Si annulla con `powercfg /setacvalueindex SCHEME_CURRENT SUB_DISK DISKIDLE 30`, lo stesso con `/setdcvalueindex`, poi `powercfg /setactive SCHEME_CURRENT`.
+
+Nuovo passo `SNELLIMENTO` nella catena, guidato dal profilo, con voci protette e annullamento. Sul portatile propone 12 modifiche ed è stato provato solo a vuoto: va lanciato dal proprietario come amministratore. La disattivazione di Hyper-V e dell'integrità della memoria non è stata proposta, perché la prima serve a una funzione dell'app di Claude e la seconda è una protezione.
+
+Il proprietario ha poi usato il menu di Win11Debloat: 146 voci selezionate. Verificate assenti dopo la corsa, fra le altre, Strumento di cattura, Paint, Note adesive, Registratore, Teams, Outlook e Spotify; non è noto quali fossero installate prima. Unico errore, la Sandbox, che la Home non ha. Sulla barra non c'è traccia di Authy, né sul PC: niente da riparare. I quattro plugin del progetto sono installati con ambito di progetto e attivi nella sessione.
+
+Il proprietario ha lanciato il passo e si è fermato alla seconda conferma, prima di qualunque modifica: l'audio integrato deve restare. Tolte dal profilo le tre voci Realtek e DTS, quindi le modifiche proposte scendono da 12 a 9; corretti anche l'esempio e docs/16. Verificato in sola lettura che servizi e schede audio sono attivi. Il repository resta pubblico, confermato dal proprietario (ADR-006).
+
+**Template:** L-023, L-024, L-025
+
+## 25/12/2026 - Debloat eseguito sul portatile personale
+
+Il passo DEBLOAT è stato rilanciato dal proprietario con il digest corretto ed è terminato con codice 0. Il registro di Win11Debloat, in `%LOCALAPPDATA%/Win11Debloat/Logs`, non riporta errori per questa corsa. Riscontro sul sistema prima del riavvio: assenti le tre app scelte, Copilot e i pacchetti dei widget; attivi i valori di registro controllati per estensioni visibili, barra a sinistra, menu contestuale classico, Bing, Copilot, Recall, avvio rapido, accelerazione del mouse e «Termina attività». Defender e il servizio di Windows Update risultano in esecuzione. Mancano il riavvio e il passo CONTROLLO.
+
+Come si annulla: copia del registro del 25/12 in `%LOCALAPPDATA%/Win11Debloat/Backups` e punto di ripristino del 24/12; le app si reinstallano dallo Store, i pacchetti dei widget non vengono reinstallati dallo strumento.
+
+Lo stesso registro chiarisce una voce aperta: il 27/11 Win11Debloat era già stato usato su questo PC dalla sua finestra, con scelte più ampie, fra cui telemetria, posizione, aggiornamenti anticipati e attivazione di WSL. L'origine di WSL non è quindi più ignota. La catena passa le opzioni del profilo e perciò non mostra il menu dello strumento, che compare solo senza opzioni.
+
+**Template:** nessuna
+
+## 24/12/2026 - Debloat fermato da un digest falso positivo, corretto
+
+Primo lancio reale di PARACADUTE e DEBLOAT sul portatile personale. Il riconoscimento corretto ha funzionato: macchina non aziendale, edizione Home. Il ripristino configurazione risultava disattivato su C: ed è stato attivato, poi il punto di ripristino è stato creato, secondo il registro della catena; il punto delle 10:13 non risultava quindi esistere. Win11Debloat non è partito: il digest non corrispondeva e la catena si è fermata prima di eseguirlo, senza modifiche di debloat al sistema.
+
+Causa misurata: `core.autocrlf=true`, che Git per Windows imposta a livello di sistema, converte i sorgenti in CRLF. Il contenuto del commit appuntato ha il digest atteso, e lo stesso contenuto convertito ha esattamente quello trovato. `Prima-Installazione.ps1` clona ora con `core.autocrlf=false` e il cancello del digest resta invariato. La copia già scaricata è stata riscritta con i fine riga originali e ogni suo file confrontato con il commit. La prova nuova passa con la correzione, fallisce con la riga precedente e verifica che un digest davvero diverso sia ancora rifiutato.
+
+Controllate anche le opzioni del profilo contro la versione appuntata: esistono tutte, e le tre app da togliere sono nel suo elenco. Resta da rilanciare il solo passo DEBLOAT.
+
+**Template:** L-022
+
 ## 24/12/2026 - Una sola copia di lavoro, sul disco esterno
 
 Decisione del proprietario, che sostituisce quella presa durante l'allestimento: si lavora direttamente sulla cartella dei progetti del disco esterno, che è quella che torna sulla macchina d'origine. La copia interna in `C:/sviluppo` è ritirata per windows-status e non si aggiorna più. La copia interna del template resta solo perché i comandi e gli hook degli account installati la richiamano: non è una copia di lavoro.

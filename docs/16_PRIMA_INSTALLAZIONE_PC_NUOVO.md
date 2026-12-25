@@ -53,6 +53,16 @@ Su una macchina unita a un dominio, registrata a un tenant o gestita via MDM, lo
 
 Se l'ordine c'è, si ripete con `-ForzaAziendale`, che esiste apposta per rendere la decisione una cosa presa e non una cosa dimenticata. Lo stato della macchina viene letto da `dsregcmd /status` e dalle registrazioni MDM, e il piano lo stampa prima di qualunque cosa.
 
+## Snellire un PC con poca memoria
+
+Il passo `SNELLIMENTO` spegne gli avvii automatici, le attività pianificate e i servizi elencati nella sezione `snellimento` del profilo. Cambia solo il modo di avvio, scrive prima lo stato in `C:\ProgramData\WindowsStatus\snellimento` e non disinstalla niente. Rifiuta Defender, Windows Update, Edge, OneDrive, Office, telemetria e audio di Windows anche quando il profilo li elenca.
+
+L'elenco si scrive dopo aver misurato, e la misura ha una trappola. La colonna che conta non è una sola: la *memoria privata* dice quanta ne è stata prenotata, il *working set* quanta sta davvero in RAM. Su un portatile da 8 GB il servizio degli effetti audio DTS aveva 3,8 GB di privata e 3 MB di working set: spegnerlo restituisce margine al limite di memoria impegnata, non RAM. La RAM la occupavano le applicazioni aperte, e nessun servizio spento la compensa.
+
+I servizi del produttore non sono tutti superflui. Sui portatili ASUS le fonti trovate legano `ASUSOptimization` ai tasti funzione e `AsusPTPService` al tastierino sul touchpad: restano accesi. `ASUSSoftwareManager`, `ASUSSystemAnalysis` e `ASUSSystemDiagnosis` riguardano aggiornamenti e diagnostica. I servizi dell'audio integrato, cioè quelli di Realtek e DTS, restano accesi anche su un PC che usa una scheda audio esterna: quella esterna si stacca, e l'audio del portatile deve continuare a funzionare. Si mettono in elenco solo se il proprietario li nomina.
+
+Il menu a caselle di Win11Debloat compare solo senza opzioni. Selezionare tutte le app toglie anche Strumento di cattura, Paint, Note adesive, Registratore, Teams e Spotify: si reinstallano dallo Store, ma i dati locali di un'app rimossa possono andare persi.
+
 ## Uso
 
 ```powershell
@@ -72,7 +82,8 @@ Senza parametri non tocca niente: stampa chi è la macchina, se è aziendale, se
 | `-Scarica` | prende e verifica gli strumenti senza eseguirli; si può fare prima, anche altrove |
 | `-Applica` | esegue la catena |
 | `-Controlla` | verifica dopo: pacchetti AI, servizio `WSAIFabricSvc`, attività pianificate, funzionalità Recall, più il confronto fra le due fotografie |
-| `-Passi <elenco>` | `SNAPSHOT`, `PARACADUTE`, `APPLICATIVI`, `AI`, `DEBLOAT`, `MONITORAGGIO`, `LOG`, `SUPPORTI`, `CONTROLLO` |
+| `-Passi <elenco>` | `SNAPSHOT`, `PARACADUTE`, `APPLICATIVI`, `AI`, `DEBLOAT`, `SNELLIMENTO`, `MONITORAGGIO`, `LOG`, `SUPPORTI`, `CONTROLLO` |
+| `-AnnullaSnellimento <file>` | con `-Applica`, rimette servizi, attività e avvii com'erano, dal file di stato scritto dal passo |
 | `-Profilo <percorso>` | le scelte già prese per i tre strumenti; senza, usa `prima-installazione\profilo.json` se esiste |
 | `-OpzioniAI <...>` | argomenti passati tali e quali a RemoveWindowsAi.ps1; senza, parte la sua interfaccia |
 | `-OpzioniDebloat <...>` | argomenti passati tali e quali a Win11Debloat.ps1; senza, parte il suo menu |
@@ -176,7 +187,7 @@ I tre progetti sono vivi e cambiano spesso. Appuntare una versione significa che
 
 Per Win11Debloat il manifesto punta al **tag di rilascio** e non alla punta del ramo: un rilascio è un artefatto che l'autore ha dichiarato stabile. RemoveWindowsAI non pubblica rilasci, quindi lì si appunta un commit.
 
-Se un giorno il digest non corrisponde senza che nessuno abbia aggiornato il manifesto, la risposta giusta non è aggiornare il manifesto: è guardare perché.
+Se un giorno il digest non corrisponde senza che nessuno abbia aggiornato il manifesto, la risposta giusta non è aggiornare il manifesto: è guardare perché. Il primo caso reale, il 24/12/2026, non era un file alterato: Git per Windows converte i fine riga in CRLF durante lo scaricamento, e il digest si calcola sui byte originali. Lo script clona ora con `core.autocrlf=false`; una copia scaricata prima della correzione resta convertita e va eliminata dalla cartella di lavoro.
 
 ## Dopo: cosa resta
 

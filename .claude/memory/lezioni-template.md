@@ -91,3 +91,19 @@ L'installatore degli agenti chiude suggerendo per il login .\scripts\Avvia-Codex
 ## L-021 - 2026-12-24 - Un esito si legge dallo stato del sistema, non dall'assenza di un errore
 
 La catena di prima installazione scriveva «punto di ripristino creato» anche quando Windows lo aveva saltato per il limite di uno ogni 24 ore: il comando avvisa e non fallisce, quindi il blocco che intercetta gli errori non scatta. Lo stesso script scambiava un PC personale per aziendale, perché contava come gestione remota le registrazioni che Windows crea da sé, e non riconosceva l'edizione Home, che il registro chiama Core. Dopo un'operazione si confronta lo stato prima e dopo, e un riconoscimento si prova almeno su una macchina per ciascuna delle classi che deve distinguere: provato solo sulla macchina aziendale d'origine, il riconoscimento sbagliato dava sempre la risposta giusta.
+
+## L-022 - 2026-12-24 - Un digest si confronta su byte che nessuno strumento ha convertito
+
+La catena di prima installazione ha rifiutato un file autentico: Git per Windows imposta core.autocrlf=true a livello di sistema e il clone riscrive i fine riga, quindi il digest calcolato sul disco non è quello del contenuto pubblicato. Chi verifica un digest dopo un clone disattiva la conversione nel clone stesso, perché l'impostazione della macchina non è sotto il suo controllo. Un digest diverso non si risolve aggiornando il valore atteso: si confronta prima il contenuto del commit con il file su disco, che in questo caso ha dato la causa in un passaggio. La prova imposta la conversione allo stesso livello in cui la mette Git per Windows, perché dalle variabili di ambiente avrebbe priorità sulla correzione e la farebbe sembrare inefficace.
+
+## L-023 - 2026-12-25 - La memoria privata di un processo non dice quanta RAM occupa
+
+Un servizio con quasi quattro gigabyte di memoria privata sembrava la causa di un PC da otto gigabyte che si blocca, ma il suo working set era di tre megabyte: consumava il limite di memoria impegnata, non la RAM. Chi cerca il responsabile di una carenza legge insieme memoria privata, working set, memoria impegnata sul limite, file di paging e memoria compressa, e scrive quale delle risorse il rimedio libera davvero. Finché il difetto non è stato osservato mentre accade, la causa resta un'ipotesi e l'effetto del rimedio si misura prima e dopo.
+
+## L-024 - 2026-12-25 - Uno strumento che agisce in silenzio dice prima che cosa ha scelto e da dove
+
+Il debloat eseguito con le opzioni del profilo non ha mostrato il menu che il proprietario si aspettava, e il proprietario lo ha riaperto a mano selezionando 146 voci, fra cui applicazioni di uso quotidiano. L'esito era corretto e la comunicazione no. Quando una scelta è già scritta altrove, lo strumento elenca in parole comuni che cosa farà e in quale file si cambia, prima di chiedere conferma; e chi consegna un menu largo nomina le voci che tolgono qualcosa di uso comune, non solo quelle pericolose per il sistema.
+
+## L-025 - 2026-12-25 - Avere un'alternativa a un componente non autorizza a spegnerlo
+
+Il proprietario aveva detto di non avere bisogno di niente per l'audio perché usa una scheda esterna, e l'agente ne ha dedotto che i servizi dell'audio integrato fossero superflui. Li ha messi fra le voci da spegnere, e il proprietario ha fermato la catena alla conferma: l'audio del portatile serve quando il dispositivo esterno non è collegato. Una frase generica su un componente si traduce in una domanda sulla singola voce, non in una disattivazione. La conferma che elenca ogni modifica con il motivo è ciò che ha permesso di accorgersene prima di applicare.

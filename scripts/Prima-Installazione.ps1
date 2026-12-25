@@ -49,11 +49,14 @@ param(
     # Controllo dopo l'intervento: cosa resta dell'AI, sola lettura.
     [switch]   $Controlla,
 
-    # Sottoinsieme di passi: SNAPSHOT, PARACADUTE, AI, DEBLOAT, CONTROLLO.
+    # Sottoinsieme di passi: SNAPSHOT, PARACADUTE, AI, DEBLOAT, SNELLIMENTO, CONTROLLO.
     [string[]] $Passi,
 
     # Argomenti passati tali e quali a Win11Debloat.ps1. Senza, parte il suo menu.
     [string[]] $OpzioniDebloat,
+
+    # Rimette servizi, attivita' e avvii com'erano: vuole il file scritto dal passo SNELLIMENTO.
+    [string] $AnnullaSnellimento,
 
     # Argomenti passati tali e quali a RemoveWindowsAi.ps1. Senza, parte la sua UI.
     [string[]] $OpzioniAI,
@@ -82,7 +85,7 @@ $VERSIONE = '1.0'
 $Radice     = Split-Path $PSScriptRoot -Parent
 $Manifesto  = Join-Path $PSScriptRoot 'prima-installazione\strumenti.json'
 $PS51       = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$TUTTI      = @('SNAPSHOT','PARACADUTE','APPLICATIVI','AI','DEBLOAT','MONITORAGGIO','LOG','SUPPORTI','CONTROLLO')
+$TUTTI      = @('SNAPSHOT','PARACADUTE','APPLICATIVI','AI','DEBLOAT','SNELLIMENTO','MONITORAGGIO','LOG','SUPPORTI','CONTROLLO')
 
 if (-not $Passi -or $Passi.Count -eq 0) { $Passi = $TUTTI }
 $Passi = @($Passi | ForEach-Object { $_ -split '[,;\s]+' } |
@@ -271,14 +274,15 @@ function Mostra-Piano {
     Write-Host '    4 AI           RemoveWindowsAI con -backupMode, passo quasi senza ritorno'
     Write-Host '                   Poi RIAVVIO manuale'
     Write-Host '    5 DEBLOAT      Win11Debloat, reversibile. Poi RIAVVIO manuale'
-    Write-Host '    6 MONITORAGGIO windows_exporter, solo se il profilo lo dice: 11 MB, un'
+    Write-Host '    6 SNELLIMENTO  avvii, attivita'' e servizi superflui del profilo, reversibile'
+    Write-Host '    7 MONITORAGGIO windows_exporter, solo se il profilo lo dice: 11 MB, un'
     Write-Host '                   servizio, nessun account. I cruscotti stanno sulla'
     Write-Host '                   macchina centrale (Prometheus + Grafana OSS), vedi docs/17'
-    Write-Host '    7 LOG          Grafana Alloy: registro eventi verso Loki sulla centrale.'
+    Write-Host '    8 LOG          Grafana Alloy: registro eventi verso Loki sulla centrale.'
     Write-Host '                   Spinge lui, quindi nessuna porta in ingresso su questo PC'
-    Write-Host '    8 SUPPORTI     lettera fissa ai dischi esterni del profilo (es. il disco'
+    Write-Host '    9 SUPPORTI     lettera fissa ai dischi esterni del profilo (es. il disco'
     Write-Host '                   di backup sempre su J:), riconosciuti per modello e serie'
-    Write-Host '    9 CONTROLLO    seconda fotografia e confronto: cosa e'' cambiato davvero'
+    Write-Host '   10 CONTROLLO    seconda fotografia e confronto: cosa e'' cambiato davvero'
     Write-Host ''
     Write-Host "  Passi scelti: $($Passi -join ', ')"
     Write-Host ''
@@ -323,7 +327,9 @@ function Scarica-Strumento {
         if (-not (Test-Path $Cartella)) { New-Item -ItemType Directory -Path $Cartella -Force | Out-Null }
         if (Get-Command git -ErrorAction SilentlyContinue) {
             Info "$($T.nome): clone e checkout del commit appuntato"
-            & git -c advice.detachedHead=false clone --quiet $T.repo $dest 2>&1 | Out-Null
+            # core.autocrlf=false: Git per Windows convertirebbe i fine riga in
+            # CRLF, e il digest di un file autentico risulterebbe diverso.
+            & git clone --quiet --config core.autocrlf=false $T.repo $dest 2>&1 | Out-Null
             & git -C $dest checkout --quiet $T.commit 2>&1 | Out-Null
         } else {
             Info "$($T.nome): scarico lo zip del commit appuntato"
@@ -523,6 +529,170 @@ function Passo-Debloat {
     $p = Start-Process -FilePath $PS51 -ArgumentList $arg -Wait -PassThru -Verb RunAs
     Info "Win11Debloat terminato con codice $($p.ExitCode)"
     return $true
+}
+
+# --- snellimento -------------------------------------------------------------
+# Avvii, attivita' e servizi superflui, elencati nel profilo. Si cambia solo il modo
+# di avvio e si salva prima lo stato: non si disinstalla e non si cancella niente.
+
+function Test-VoceProtetta {
+    # Paletto 4: queste voci non si toccano nemmeno se il profilo le elenca. L'audio di
+    # Windows serve anche a una scheda esterna, quindi sta qui e non fra i superflui.
+    param([string]$Nome)
+    return $Nome -match ('^(WinDefend|WdNisSvc|MDCoreSvc|Sense|SecurityHealth.*|wscsvc|mpssvc|BFE|' +
+        'wuauserv|UsoSvc|WaaSMedicSvc|BITS|DoSvc|TrustedInstaller|edgeupdate.*|OneDrive.*|ClickToRunSvc|' +
+        'DiagTrack|BDESVC|EventLog|RpcSs|Audiosrv|AudioEndpointBuilder)$')
+}
+
+function Get-StatoServizio {
+    param([string]$Nome)
+    # Il nome arriva da un file e finisce in un filtro: un apice farebbe cadere la catena.
+    if ($Nome -notmatch '^[\w .()$-]+$') { return $null }
+    $s = Get-CimInstance Win32_Service -Filter "Name='$Nome'"
+    if (-not $s) { return $null }
+    $avvio = switch ($s.StartMode) { 'Auto' { 'auto' } 'Manual' { 'demand' } 'Disabled' { 'disabled' } default { $null } }
+    if ($avvio -eq 'auto' -and $s.DelayedAutoStart) { $avvio = 'delayed-auto' }
+    [pscustomobject]@{ avvio = $avvio; attivo = ($s.State -eq 'Running') }
+}
+
+function Set-AvvioServizio {
+    # Il controllo sta qui perche' vale anche per l'annullamento, che legge un file. sc.exe
+    # accetterebbe pure boot e system, con cui il PC puo' non avviarsi.
+    param([string]$Nome, [string]$Avvio)
+    if ((Test-VoceProtetta $Nome) -or @('auto', 'delayed-auto', 'demand', 'disabled') -notcontains $Avvio) { return $false }
+    & sc.exe config $Nome start= $Avvio | Out-Null
+    return ((Get-StatoServizio $Nome).avvio -eq $Avvio)
+}
+
+function Get-Consumo {
+    $o = Get-CimInstance Win32_OperatingSystem
+    $p = @(Get-Process)
+    [pscustomobject]@{
+        quando       = (Get-Date).ToString('s')
+        minutiAcceso = [int]((Get-Date) - $o.LastBootUpTime).TotalMinutes
+        processi     = $p.Count
+        ramLiberaMB  = [int]($o.FreePhysicalMemory / 1KB)
+        impegnataMB  = [int](($o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1KB)
+        maggiori     = @($p | Group-Object Name | ForEach-Object {
+            [pscustomobject]@{ nome = $_.Name; privataMB = [int](($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB) }
+        } | Sort-Object privataMB -Descending | Select-Object -First 10)
+    }
+}
+
+$AVVII = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+$APPAVVII = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
+
+function Passo-Snellimento {
+    param($Conf)
+    Titolo 'SNELLIMENTO - avvii, attivita'' e servizi superflui (reversibile)'
+    if (-not $Conf) { Avviso 'nel profilo manca la sezione snellimento: passo saltato'; return $false }
+
+    $prima = Get-Consumo
+    Info "adesso: $($prima.processi) processi, RAM libera $($prima.ramLiberaMB) MB, memoria impegnata $($prima.impegnataMB) MB"
+    $stato = [ordered]@{ prima = $prima; servizi = @(); attivita = @(); avvii = @(); app = @() }
+
+    foreach ($v in @($Conf.servizi | Where-Object { $_ })) {
+        if (Test-VoceProtetta $v.nome) { Avviso "$($v.nome): voce protetta, non si tocca"; continue }
+        $ora = Get-StatoServizio $v.nome
+        if (-not $ora) { Info "$($v.nome): non presente"; continue }
+        if (@('demand', 'disabled') -notcontains $v.avvio) { Avviso "$($v.nome): avvio '$($v.avvio)' non ammesso, saltato"; continue }
+        if (-not $ora.avvio) { Avviso "$($v.nome): modo di avvio non riconosciuto, saltato"; continue }
+        if ($ora.avvio -eq $v.avvio) { Info "$($v.nome): niente da cambiare"; continue }
+        Info "servizio $($v.nome): $($ora.avvio) -> $($v.avvio). $($v.motivo)"
+        $stato.servizi += [pscustomobject]@{ nome = $v.nome; avvio = $ora.avvio; attivo = $ora.attivo; nuovo = $v.avvio }
+    }
+    foreach ($v in @($Conf.attivita | Where-Object { $_ })) {
+        $t = Get-ScheduledTask -TaskPath $v.percorso -TaskName $v.nome -ErrorAction SilentlyContinue
+        if (-not $t -or $t.State -eq 'Disabled' -or (Test-VoceProtetta $v.nome)) { continue }
+        Info "attivita' $($v.percorso)$($v.nome): spenta. $($v.motivo)"
+        $stato.attivita += [pscustomobject]@{ percorso = $v.percorso; nome = $v.nome }
+    }
+    foreach ($v in @($Conf.avvii | Where-Object { $_ })) {
+        if (Test-VoceProtetta $v.nome) { Avviso "$($v.nome): voce protetta, non si tocca"; continue }
+        foreach ($radice in 'HKCU:', 'HKLM:') {
+            $run = Get-ItemProperty "$radice\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
+            if (-not $run -or -not $run.PSObject.Properties[$v.nome]) { continue }
+            $k = "$radice\$AVVII"
+            $a = Get-ItemProperty $k -ErrorAction SilentlyContinue
+            $byte = if ($a -and $a.PSObject.Properties[$v.nome]) { @($a.($v.nome)) } else { $null }
+            if ($byte -and ($byte[0] % 2)) { continue }
+            Info "avvio automatico $($v.nome): spento. $($v.motivo)"
+            $stato.avvii += [pscustomobject]@{ chiave = $k; nome = $v.nome; byte = $byte }
+        }
+    }
+    foreach ($v in @($Conf.app | Where-Object { $_ })) {
+        if ("$($v.famiglia)$($v.attivita)" -notmatch '^[\w.-]+$') { Avviso "app '$($v.famiglia)': nome non valido, saltata"; continue }
+        $k = "$APPAVVII\$($v.famiglia)\$($v.attivita)"
+        $x = Get-ItemProperty $k -ErrorAction SilentlyContinue
+        if (-not $x -or $x.State -ne 2) { continue }
+        Info "avvio dell'app $($v.famiglia): spento. $($v.motivo)"
+        $stato.app += [pscustomobject]@{ chiave = $k; valore = 2 }
+    }
+
+    $n = $stato.servizi.Count + $stato.attivita.Count + $stato.avvii.Count + $stato.app.Count
+    if ($n -eq 0) { Ok 'gia'' snello: niente da cambiare'; return $false }
+    if (-not (Conferma "Applico queste $n modifiche?")) { Avviso 'passo SNELLIMENTO saltato'; return $false }
+
+    # Lo stato si scrive prima di toccare: se la corsa cade a meta' si puo' annullare lo stesso.
+    $dir = Join-Path $env:ProgramData 'WindowsStatus\snellimento'
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $file = Join-Path $dir ('stato-{0}.json' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $stato | ConvertTo-Json -Depth 6 | Set-Content $file -Encoding UTF8
+
+    $falliti = @()
+    foreach ($v in $stato.servizi) {
+        if (-not (Set-AvvioServizio $v.nome $v.nuovo)) { $falliti += $v.nome; continue }
+        if ($v.nuovo -eq 'disabled' -and $v.attivo) {
+            try { Stop-Service $v.nome -Force -ErrorAction Stop -WarningAction SilentlyContinue }
+            catch { Info "$($v.nome): si fermera' al riavvio" }
+        }
+    }
+    foreach ($v in $stato.attivita) {
+        try { Disable-ScheduledTask -TaskPath $v.percorso -TaskName $v.nome -ErrorAction Stop | Out-Null } catch { $falliti += $v.nome }
+    }
+    foreach ($v in $stato.avvii) {
+        try {
+            if (-not (Test-Path $v.chiave)) { New-Item $v.chiave -Force -ErrorAction Stop | Out-Null }
+            Set-ItemProperty $v.chiave -Name $v.nome -Type Binary -Value ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -ErrorAction Stop
+        } catch { $falliti += $v.nome }
+    }
+    foreach ($v in $stato.app) {
+        try { Set-ItemProperty $v.chiave -Name State -Type DWord -Value 1 -ErrorAction Stop } catch { $falliti += $v.chiave }
+    }
+    if ($falliti) { Avviso "non riuscite: $($falliti -join ', ')" }
+    Ok "$($n - $falliti.Count) modifiche su $n applicate"
+    Info "per tornare indietro: -Applica -AnnullaSnellimento '$file'"
+    return $true
+}
+
+function Annulla-Snellimento {
+    param([string]$File)
+    Titolo 'ANNULLA SNELLIMENTO'
+    $stato = Get-Content $File -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not (Conferma 'Rimetto servizi, attivita'' e avvii com''erano?')) { return }
+    $falliti = @()
+    foreach ($v in $stato.servizi) {
+        if (-not (Set-AvvioServizio $v.nome $v.avvio)) { $falliti += $v.nome; continue }
+        if ($v.attivo) { Start-Service $v.nome -ErrorAction SilentlyContinue }
+    }
+    foreach ($v in $stato.attivita) {
+        if (Test-VoceProtetta $v.nome) { $falliti += $v.nome; continue }
+        try { Enable-ScheduledTask -TaskPath $v.percorso -TaskName $v.nome -ErrorAction Stop | Out-Null } catch { $falliti += $v.nome }
+    }
+    foreach ($v in $stato.avvii) {
+        try {
+            if (@("HKCU:\$AVVII", "HKLM:\$AVVII") -notcontains $v.chiave) { throw 'chiave non ammessa' }
+            if ($v.byte) { Set-ItemProperty $v.chiave -Name $v.nome -Type Binary -Value ([byte[]]$v.byte) -ErrorAction Stop }
+            elseif ((Get-Item $v.chiave).Property -contains $v.nome) { Remove-ItemProperty $v.chiave -Name $v.nome -ErrorAction Stop }
+        } catch { $falliti += $v.nome }
+    }
+    foreach ($v in $stato.app) {
+        try {
+            if (-not $v.chiave.StartsWith("$APPAVVII\") -or $v.chiave.Contains('..')) { throw 'chiave non ammessa' }
+            Set-ItemProperty $v.chiave -Name State -Type DWord -Value $v.valore -ErrorAction Stop
+        } catch { $falliti += $v.chiave }
+    }
+    if ($falliti) { Avviso "non riuscite: $($falliti -join ', ')" } else { Ok 'tutto com''era prima' }
 }
 
 function Passo-Supporti {
@@ -783,6 +953,8 @@ if (-not (Conferma 'Confermi di voler iniziare la catena su QUESTA macchina?')) 
     return
 }
 
+if ($AnnullaSnellimento) { Annulla-Snellimento $AnnullaSnellimento; return }
+
 $eseguiti = @()
 
 if ($Passi -contains 'SNAPSHOT' -and -not $SenzaSnapshot) {
@@ -818,6 +990,14 @@ if ($Passi -contains 'DEBLOAT') {
     if (Passo-Debloat $ing) {
         $eseguiti += 'Win11Debloat'
         Avviso 'Un riavvio rende effettive tutte le modifiche di interfaccia.'
+    }
+}
+
+if ($Passi -contains 'SNELLIMENTO') {
+    $conf = if ($Prof) { $Prof.snellimento } else { $null }
+    if (Passo-Snellimento $conf) {
+        $eseguiti += 'snellimento'
+        Avviso 'Un riavvio rende effettive tutte le modifiche.'
     }
 }
 

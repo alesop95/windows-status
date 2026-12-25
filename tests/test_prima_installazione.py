@@ -1,8 +1,11 @@
 """Funzioni della catena di prima installazione, provate senza toccare il sistema."""
+import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/Prima-Installazione.ps1'
@@ -48,6 +51,78 @@ $r | ConvertTo-Json -Compress
 """
 
 
+SCARICO = r"""
+$ErrorActionPreference = 'Stop'
+$albero = [Management.Automation.Language.Parser]::ParseFile('@SCRIPT@', [ref]$null, [ref]$null)
+$f = $albero.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Scarica-Strumento' }, $true)
+. ([scriptblock]::Create($f.Extent.Text))
+function Info($m) { }
+function Ok($m) { }
+function Stop_($m) { }
+$Cartella = '@CARTELLA@'
+$T = [pscustomobject]@{ nome = 'Finto'; tipo = 'git'; repo = '@REPO@'; commit = '@COMMIT@'; ingresso = 'a.ps1'; sha256 = '@SHA@' }
+try { $null = Scarica-Strumento $T; 'accettato' } catch { "rifiutato: $($_.Exception.Message)" }
+"""
+
+
+SNELLO = r"""
+$ErrorActionPreference = 'Stop'
+$albero = [Management.Automation.Language.Parser]::ParseFile('@SCRIPT@', [ref]$null, [ref]$null)
+foreach ($n in 'Test-VoceProtetta', 'Get-StatoServizio', 'Set-AvvioServizio', 'Passo-Snellimento', 'Annulla-Snellimento') {
+    $f = $albero.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+    . ([scriptblock]::Create($f.Extent.Text))
+}
+$env:ProgramData = '@CARTELLA@'
+$script:si = $true
+$script:sistema = @{ Superfluo = 'delayed-auto'; WinDefend = 'auto'; Audiosrv = 'auto'; Fermo = 'disabled'; Ostinato = 'auto' }
+$script:registro = @()
+function Titolo($m) { }
+function Info($m) { }
+function Ok($m) { }
+function Avviso($m) { $script:registro += $m }
+function Conferma($m) { $script:si }
+function Get-Consumo { [pscustomobject]@{ processi = 1; ramLiberaMB = 1; impegnataMB = 1 } }
+$modi = @{ auto = 'Auto'; 'delayed-auto' = 'Auto'; demand = 'Manual'; disabled = 'Disabled' }
+function Get-CimInstance($Classe, $Filter) {
+    $n = $Filter -replace "^Name='(.*)'$", '$1'; $a = $script:sistema[$n]
+    if ($a) { [pscustomobject]@{ StartMode = $modi[$a]; DelayedAutoStart = ($a -eq 'delayed-auto'); State = 'Running' } }
+}
+function sc.exe($verbo, $n, $campo, $a) { if ($n -ne 'Ostinato') { $script:sistema[$n] = $a } }
+$AVVII = 'Software\windows-status-prova\Run'
+$APPAVVII = 'HKCU:\Software\windows-status-prova\App'
+function Stop-Service { }
+function Start-Service { }
+$conf = [pscustomobject]@{ servizi = @('Superfluo', 'WinDefend', 'Audiosrv', 'Fermo', 'Assente', 'Ostinato' | ForEach-Object {
+    [pscustomobject]@{ nome = $_; avvio = 'disabled'; motivo = 'prova' } }) }
+$conf.servizi += [pscustomobject]@{ nome = 'Avviabile'; avvio = 'boot'; motivo = 'prova' }
+$conf.servizi += [pscustomobject]@{ nome = "Nome'rotto"; avvio = 'disabled'; motivo = 'prova' }
+$script:sistema.Avviabile = 'auto'
+$r = [ordered]@{}
+$script:si = $false
+$r.rifiutato = Passo-Snellimento $conf
+$r.dopoRifiuto = $script:sistema.Superfluo
+$script:si = $true
+$r.fatto = Passo-Snellimento $conf
+$r.dopo = $script:sistema.Superfluo
+$r.difeso = $script:sistema.WinDefend
+$r.audio = $script:sistema.Audiosrv
+$r.avvisoFallito = [bool]($script:registro -match 'non riuscite: Ostinato')
+$file = @(Get-ChildItem (Join-Path $env:ProgramData 'WindowsStatus/snellimento') -Filter *.json)
+$r.file = $file.Count
+Annulla-Snellimento $file[0].FullName
+$r.annullato = $script:sistema.Superfluo
+$r.avvioNonAmmesso = $script:sistema.Avviabile
+$finto = Join-Path $env:ProgramData 'manomesso.json'
+@{ servizi = @(@{ nome = 'WinDefend'; avvio = 'disabled' }, @{ nome = 'Superfluo'; avvio = 'boot' }); attivita = @()
+   avvii = @(@{ chiave = 'HKCU:\Software\windows-status-prova\Altrove'; nome = 'x'; byte = @(2) })
+   app = @(@{ chiave = 'HKCU:\Software\windows-status-prova\Altrove'; valore = 2 }) } | ConvertTo-Json -Depth 5 | Set-Content $finto
+Annulla-Snellimento $finto
+$r.manomesso = "$($script:sistema.WinDefend) $($script:sistema.Superfluo) $(Test-Path 'HKCU:\Software\windows-status-prova')"
+$r.manomessoAvviso = $script:registro[-1]
+$r | ConvertTo-Json -Compress
+"""
+
+
 @unittest.skipUnless(sys.platform == 'win32', 'richiede Windows PowerShell')
 class CatenaTests(unittest.TestCase):
     def test_funzioni(self):
@@ -59,6 +134,48 @@ class CatenaTests(unittest.TestCase):
         esito = json.loads(r.stdout.strip().splitlines()[-1])
         veri = {k for k, v in esito.items() if v is True}
         self.assertEqual(veri, {'intune', 'fornitore', 'indirizzo', 'core', 'coreLingua', 'creato'}, esito)
+
+    def test_snellimento(self):
+        """Spegne il superfluo, rifiuta le voci protette, dichiara i fallimenti e torna indietro."""
+        with tempfile.TemporaryDirectory() as radice:
+            codice = SNELLO.replace('@SCRIPT@', str(SCRIPT).replace("'", "''")).replace('@CARTELLA@', radice.replace("'", "''"))
+            r = subprocess.run(['powershell', '-NoProfile', '-Command', '-'], input=codice + '\n',
+                               capture_output=True, text=True, encoding='utf-8', errors='replace')
+        self.assertTrue(r.stdout.strip().startswith('{'), r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), {
+            'rifiutato': False, 'dopoRifiuto': 'delayed-auto', 'fatto': True, 'dopo': 'disabled', 'difeso': 'auto',
+            'audio': 'auto', 'avvisoFallito': True, 'file': 1, 'annullato': 'delayed-auto',
+            'avvioNonAmmesso': 'auto', 'manomesso': 'auto delayed-auto False',
+            'manomessoAvviso': r'non riuscite: WinDefend, Superfluo, x, HKCU:\Software\windows-status-prova\Altrove'})
+
+    def test_digest_con_conversione_dei_fine_riga(self):
+        """Con core.autocrlf=true il file autentico passa e quello diverso resta fermo."""
+        contenuto = b"Write-Host 'uno'\nWrite-Host 'due'\n"
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as radice:
+            # Stesso livello in cui Git per Windows scrive la propria impostazione.
+            sistema = Path(radice, 'gitconfig')
+            sistema.write_text('[core]\n\tautocrlf = true\n', encoding='utf-8')
+            ambiente = dict(os.environ, GIT_CONFIG_SYSTEM=str(sistema), GIT_CONFIG_GLOBAL=os.devnull)
+            repo = Path(radice, 'origine')
+            repo.mkdir()
+
+            def git(*a):
+                return subprocess.run(['git', '-C', str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
+
+            git('init', '-q')
+            Path(repo, 'a.ps1').write_bytes(contenuto)
+            git('-c', 'core.autocrlf=false', 'add', 'a.ps1')
+            git('-c', 'user.name=prova', '-c', 'user.email=prova', '-c', 'commit.gpgsign=false',
+                '-c', 'core.hooksPath=', 'commit', '-q', '-m', 'prova')
+            commit = git('rev-parse', 'HEAD')
+            for sha, atteso in ((hashlib.sha256(contenuto).hexdigest(), 'accettato'), ('0' * 64, 'rifiutato: Digest')):
+                codice = SCARICO
+                for chiave, valore in (('@SCRIPT@', SCRIPT), ('@CARTELLA@', Path(radice, sha[:6])),
+                                       ('@REPO@', repo), ('@COMMIT@', commit), ('@SHA@', sha)):
+                    codice = codice.replace(chiave, str(valore).replace("'", "''"))
+                r = subprocess.run(['powershell', '-NoProfile', '-Command', '-'], input=codice + '\n', env=ambiente,
+                                   capture_output=True, text=True, encoding='utf-8', errors='replace')
+                self.assertTrue(r.stdout.strip().startswith(atteso), r.stdout + r.stderr)
 
 
 if __name__ == '__main__':
