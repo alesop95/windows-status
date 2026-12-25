@@ -6,8 +6,8 @@ description: >
   reale di git, individua che cosa una sessione caduta a metà non ha scritto, e solo dopo
   ricostruisce il punto di ripresa leggendo lo snapshot di memoria e la feature attiva. Si
   esegue come primo atto di ogni sessione nuova. È di sola lettura sul codice e non esegue
-  mai git add, commit o push.
-disable-model-invocation: true
+  mai git add, commit o push. L'agente la carica da sé quando l'apertura o una compattazione
+  gli chiede di verificare il file di ripresa.
 ---
 
 ## Contesto (best-effort, pre-iniettato)

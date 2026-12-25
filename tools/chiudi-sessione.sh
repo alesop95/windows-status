@@ -46,6 +46,25 @@ difetto_messaggio() {
     if [ -n "$lung" ] && [ "$lung" -gt 72 ]; then echo "l'oggetto e' di $lung caratteri, la regola ne ammette al massimo 72"; fi
 }
 
+# Dal 2026-12-23 (L-109): prima di chiedere si scarta cio' che e' stato battuto prima della
+# domanda; si accettano solo s o n, tre tentativi, e una risposta vuota vale no, come dice [s/N].
+esito_risposta() {
+    case "$(printf '%s' "$1" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+        s|si|sì|SÌ|y|yes) echo si ;;
+        ""|n|no) echo no ;;
+        *) echo "" ;;
+    esac
+}
+chiedi_si_no() {
+    if [ -t 0 ]; then while read -r -t 0; do read -r -t 0.05 _ || break; done; fi
+    for _tentativo in 1 2 3; do
+        read -r -p "$1" risposta || return 1
+        case "$(esito_risposta "$risposta")" in si) return 0 ;; no) return 1 ;; esac
+        echo "   Rispondere s per confermare oppure n, o Invio, per annullare."
+    done
+    return 1
+}
+
 titolo() { printf '\n== %s\n' "$1"; }
 ok() { printf '   ok  %s\n' "$1"; }
 avvisi=0
@@ -116,6 +135,7 @@ verifica-parita.py|--esegui||1
 verifica-parita.py|--autotest||1
 codex-ponte.py|--autotest||1
 codex-parita.py|--autotest||1
+nuovi-strumenti.py|--autotest||1
 verifica-link-progetto.py|--check --senza-rete|tools/verifica-link-progetto.json|0
 check-copie-modelli.py|||1
 check-catalogo.py|||1
@@ -129,7 +149,12 @@ test-documenti-personali.py|||1
 test-agenti-terminale.py|||1
 controllo-rilascio.py|--autotest||1
 vault-progetto.py|--autotest||1
+vault-progetto.py|verifica --avviso|_vault*|0
+legami-filoni.py|--check||1
+legami-filoni.py|--autotest||1
 test-identita-personali.py|||1
+lint-strumenti.py|||1
+check-visibilita.py|||0
 fonti-a-monte.py|--autotest||1
 retro-segnali.py|--autotest||1
 lint-cultura.py|--autotest||1
@@ -140,23 +165,33 @@ verifica-link-progetto.py|--prova||1"
 falliti=""
 if [ -z "$python" ]; then ko "Python non trovato"; falliti="python"
 else
+    # Dal 2026-12-23 (L-026): un controllo il cui strumento manca nel progetto si dichiara.
+    saltati=""
+    eseguiti=""
     while IFS='|' read -r nome argomenti serve solobundle; do
         [ "$solobundle" = 1 ] && [ $bundle = 0 ] && continue
-        [ -n "$serve" ] && [ ! -e "$serve" ] && continue
+        # serve puo' essere un modello (_vault* copre _vault-<nome> e la vecchia _vault)
+        [ -n "$serve" ] && ! compgen -G "$serve" > /dev/null && continue
         p="$(trova "$nome")"
         # Dal 2026-11-30 il controllo di parita' con Codex gira in ogni progetto, e nei progetti lo
         # strumento sta nella copia dei modelli, non in tools/.
-        [ -n "$p" ] || { [ "$nome" = codex-parita.py ] && [ -f ".claude/templates/tools/$nome" ] && p=".claude/templates/tools/$nome"; }
-        [ -n "$p" ] || continue
+        [ -n "$p" ] || case "$nome" in
+            codex-parita.py) [ -f ".claude/templates/tools/$nome" ] && p=".claude/templates/tools/$nome" ;;
+            vault-progetto.py) [ -f ".claude/templates/vault-di-progetto/tools/$nome" ] && p=".claude/templates/vault-di-progetto/tools/$nome" ;;
+        esac
+        [ -n "$p" ] || { saltati="$saltati $nome"; continue; }
+        eseguiti="$eseguiti $nome"
         # shellcheck disable=SC2086
         uscita="$("$python" "$p" $argomenti 2>&1)"; rc=$?
         if [ $rc = 0 ]; then
-            [ "$nome" != lint-prosa.py ] || printf '%s\n' "$uscita"
+            case "$nome" in lint-prosa.py|vault-progetto.py) [ -z "$uscita" ] || printf '%s\n' "$uscita" ;; esac
             ok "$nome"
         else ko "$nome (uscita $rc)"; printf '%s\n' "$uscita" | tail -15 | sed 's/^/       /'; falliti="$falliti $nome"; fi
     done <<EOF
 $controlli
 EOF
+    # shellcheck disable=SC2086
+    [ -z "$saltati" ] || nota "controlli saltati, strumento assente nel progetto: $(printf '%s\n' $saltati | sort -u | tr '\n' ' ')"
     # I controlli propri del progetto, dal 2026-11-11 (L-011 di un progetto istanziato): uno per
     # riga in tools/controlli-progetto.txt, nome dello strumento in tools/ e argomenti; righe vuote
     # e commenti si saltano, uno strumento dichiarato e assente ferma il commit.
@@ -164,6 +199,7 @@ EOF
         titolo "Controlli propri del progetto (tools/controlli-progetto.txt)"
         while read -r nome argomenti; do
             case "$nome" in ''|'#'*) continue ;; esac
+            eseguiti="$eseguiti $nome"
             if [ ! -f "tools/$nome" ]; then ko "$nome dichiarato in tools/controlli-progetto.txt e assente"; falliti="$falliti $nome"; continue; fi
             # shellcheck disable=SC2086
             uscita="$("$python" "tools/$nome" $argomenti 2>&1)"; rc=$?
@@ -171,6 +207,24 @@ EOF
             else ko "$nome${argomenti:+ $argomenti} (uscita $rc)"; printf '%s\n' "$uscita" | tail -15 | sed 's/^/       /'; falliti="$falliti $nome"; fi
         done < <(tr -d '\r' < tools/controlli-progetto.txt)
     fi
+    # Dal 2026-12-23 (L-055): i passi Python della CI che chiudi non esegue si dichiarano.
+    if [ -d .github/workflows ]; then
+        soloci=""
+        for n in $(cat .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | grep -oE 'python3?[[:space:]]+(\./)?(tools|scripts)/[A-Za-z0-9_.-]+\.py' | sed 's#.*/##' | sort -u); do
+            case " $eseguiti " in *" $n "*) ;; *) soloci="$soloci $n" ;; esac
+        done
+        [ -z "$soloci" ] || nota "passi della CI che chiudi non esegue (dichiararli in tools/controlli-progetto.txt):$soloci"
+    fi
+    # Dal 2026-12-23 (L-098): i file di prova del progetto che la chiusura non lancia si dichiarano.
+    prove=""; nprove=0
+    for n in $(git ls-files -- 'tests/test*.py' 'tools/test[-_]*.py' 'tools/tests/test*.py' 'scripts/test*.py' 2>/dev/null | sed 's#.*/##' | sort -u); do
+        trovato=0
+        for e in $eseguiti; do [ "${e##*/}" = "$n" ] && trovato=1; done
+        [ $trovato = 1 ] && continue
+        nprove=$((nprove + 1)); [ $nprove -le 6 ] && prove="$prove $n"
+    done
+    [ $nprove -le 6 ] || prove="$prove e altri $((nprove - 6))"
+    [ $nprove = 0 ] || nota "file di prova che chiudi non lancia (dichiararli in tools/controlli-progetto.txt):$prove"
 fi
 # Le lezioni verso il template, dal 2026-10-19: avvisano e non fermano il commit. Nel progetto
 # si vede che cosa il progetto deve al template; nel template, il debito di tutti i progetti.
@@ -180,6 +234,27 @@ if [ -n "$python" ] && [ -f .claude/templates/tools/lezioni-template.py ]; then
     lez=$("$python" .claude/templates/tools/lezioni-template.py $modo 2>&1 | grep -v '^[[:space:]]*$')
     [ $bundle = 1 ] && lez=$(printf '%s\n' "$lez" | tail -n 3)
     if [ -n "$lez" ]; then titolo "Lezioni per il template"; printf '%s\n' "$lez" | sed 's/^/   /'; fi
+fi
+# I plugin dichiarati dal progetto e non installati su un account della macchina, dal 2026-12-22
+# (audit, M3): avvisano e non fermano il commit, perche' l'installazione e' dell'account e non del
+# progetto. Si legge solo il disco degli account, senza rete.
+if [ -n "$python" ] && [ -f .claude/templates/tools/installa-plugin.py ]; then
+    # Anche con uscita 0 si mostra, se ci sono plugin installati a sessione aperta da ricaricare.
+    plu=$("$python" .claude/templates/tools/installa-plugin.py --check --tutti-gli-account 2>&1); rcp=$?
+    if [ "$rcp" -ne 0 ] || printf '%s' "$plu" | grep -q 'reload-plugins'; then
+        titolo "Plugin del progetto (avviso)"; printf '%s\n' "$plu" | grep -v '^[[:space:]]*$' | sed 's/^/   /'
+    fi
+fi
+# I raccordi di ogni strumento o skill toccato, dal 2026-12-22 (audit, M11): parita' con Codex,
+# indice letto dagli agenti, prova e voce di work-log. Avvisa e non ferma, finche' le lacune che
+# il template e i progetti hanno gia' non sono chiuse.
+raccordi="$(trova nuovi-strumenti.py)"
+[ -n "$raccordi" ] || { [ -f .claude/templates/tools/nuovi-strumenti.py ] && raccordi=.claude/templates/tools/nuovi-strumenti.py; }
+if [ -n "$python" ] && [ -n "$raccordi" ]; then
+    rac=$("$python" "$raccordi" 2>&1); rcr=$?
+    if [ "$rcr" -ne 0 ]; then
+        titolo "Raccordi degli strumenti toccati (avviso)"; printf '%s\n' "$rac" | grep -v '^[[:space:]]*$' | sed 's/^/   /'
+    fi
 fi
 # Le fonti a monte, dal 2026-10-20: nel template una fonte non censita, senza filone, senza motivo
 # o mai verificata ferma il commit (dal 2026-10-21); nel progetto il censimento avvisa e basta.
@@ -210,6 +285,18 @@ if [ -f "_notes/COMMIT-MSG.txt" ]; then
     difetto="$(difetto_messaggio "$(grep -m1 -v '^[[:space:]]*$' "_notes/COMMIT-MSG.txt")")"
     if [ -n "$difetto" ]; then titolo "Messaggio di commit"; nota "_notes/COMMIT-MSG.txt: $difetto"; falliti="$falliti messaggio-di-commit"; fi
 fi
+# Dal 2026-12-23: il verde di --solo-controlli prevede la chiusura vera (verifica-milestone
+# --prova-chiusura, su una copia dell'indice: lo stage vero non si tocca). Otto lezioni.
+if [ $solo = 1 ] && [ "$ncambi" != 0 ] && [ -n "$python" ]; then
+    prova_ch="$(trova verifica-milestone.py)"
+    [ -n "$prova_ch" ] || prova_ch=".claude/templates/tools/verifica-milestone.py"
+    [ -f "$prova_ch" ] || prova_ch="$dir_script/verifica-milestone.py"
+    if [ -f "$prova_ch" ]; then
+        titolo "Prova della chiusura"
+        "$python" "$prova_ch" --radice "$radice" --prova-chiusura 2>&1 | sed 's/^/   /'
+        [ "${PIPESTATUS[0]}" = 0 ] || falliti="$falliti prova-della-chiusura"
+    fi
+fi
 if [ -n "$falliti" ]; then printf '\nControlli falliti:%s. Mi fermo prima del commit.\n' "$falliti"; exit 1; fi
 [ $solo = 1 ] && { printf '\nControlli verdi.\n'; exit 0; }
 
@@ -230,11 +317,12 @@ if [ "$ncambi" != 0 ]; then
     nome="$(git config --local user.name)"; email="$(git config --local user.email)"
     [ -n "$nome" ] && [ -n "$email" ] || { echo "Identita' git locale non impostata: impostare user.name e user.email del repository e rilanciare."; exit 1; }
     nota "$ncambi file  ->  \"$messaggio\""
-    nota "autore: $nome <$email>"
+    # Dal 2026-12-23 (L-071): la firma vera, anche quando la danno le variabili GIT_AUTHOR_*.
+    firma="$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed -E 's/[[:space:]]+[0-9]+[[:space:]]+[+-][0-9]{4}$//')"
+    nota "autore: ${firma:-$nome <$email>}"
     if [ $si = 0 ]; then
         if [ $nopush = 1 ]; then azione="Committo tutto, senza push,"; else azione="Committo tutto e pusho"; fi
-        read -r -p "   $azione su '$ramo'? [s/N] " r || { echo "Input non disponibile: niente e' stato committato."; exit 1; }
-        case "$r" in s|si|y|yes) ;; *) echo "Annullato: niente e' stato committato."; exit 1 ;; esac
+        chiedi_si_no "   $azione su '$ramo'? [s/N] " || { echo "Annullato: niente e' stato committato."; exit 1; }
     fi
     perimetro="$(trova verifica-milestone.py)"
     [ -n "$perimetro" ] || perimetro=".claude/templates/tools/verifica-milestone.py"
@@ -245,20 +333,19 @@ if [ "$ncambi" != 0 ]; then
     # La conferma aggiuntiva vale anche con --si: il messaggio copre tutte le aree.
     molte_aree=$("$python" -c 'import json,sys; print(int(json.load(open(sys.argv[1],encoding="utf-8"))["conferma_aree"]))' "$snapshot")
     if [ "$molte_aree" = 1 ]; then
-        read -r -p "   Il messaggio descrive tutti i file e le aree mostrate? [s/N] " conferma_aree
-        case "$conferma_aree" in s|si|y|yes) ;; *) echo "Annullato: stage invariato."; exit 1 ;; esac
+        chiedi_si_no "   Il messaggio descrive tutti i file e le aree mostrate? [s/N] " || { echo "Annullato: stage invariato."; exit 1; }
     fi
-    "$python" "$perimetro" --radice "$radice" --verifica "$snapshot" || exit 1
-    percorsi=()
-    while IFS= read -r -d '' percorso; do percorsi+=("$percorso"); done < <("$python" "$perimetro" --radice "$radice" --verifica "$snapshot" --paths0)
-    [ ${#percorsi[@]} -gt 0 ] || { echo "Perimetro vuoto: niente e' stato committato."; exit 1; }
-    git add -A -- "${percorsi[@]}" || { echo "Stage fallito: niente e' stato committato."; exit 1; }
+    # Dal 2026-12-23: lo stage lo prepara verifica-milestone, come nella variante PowerShell, cosi'
+    # un'unione di rami in corso conserva il proprio indice invece di riceverne uno dal disco.
+    in_merge=$("$python" -c 'import json,sys; print(int(bool(json.load(open(sys.argv[1],encoding="utf-8")).get("merge"))))' "$snapshot")
+    [ "$in_merge" = 1 ] && nota "unione di rami in corso: si committa lo stage dell'unione, che non si tocca"
+    "$python" "$perimetro" --radice "$radice" --verifica "$snapshot" --prepara-stage || { echo "Stage fallito: niente e' stato committato."; exit 1; }
     "$python" "$perimetro" --radice "$radice" --stage-risoluzioni || { echo "Risoluzione incoerente: stage conservato per la revisione."; exit 1; }
     # Dal 2026-10-21: nessun identificativo personale nei file in stage ne' nell'identita' del commit.
     if [ -n "$python" ] && identita="$(trova test-identita-personali.py)"; then
         "$python" "$identita" --stage | sed 's/^/   /'
         if [ "${PIPESTATUS[0]}" != 0 ]; then
-            git reset -q
+            [ "$in_merge" = 1 ] || git reset -q
             echo "Commit fermato: dati personali nel commit. Niente e' stato committato."
             exit 1
         fi
@@ -267,13 +354,23 @@ if [ "$ncambi" != 0 ]; then
     if [ -n "$python" ] && segreti="$(trova presidio-segreti.py)"; then
         "$python" "$segreti" --stage | sed 's/^/   /'
         if [ "${PIPESTATUS[0]}" != 0 ]; then
-            git reset -q
+            [ "$in_merge" = 1 ] || git reset -q
             echo "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato."
             exit 1
         fi
     fi
+    # Dal 2026-12-22 (audit M7, 7c): un file in stage coperto da una scheda di contesto che non
+    # entra nello stesso commit ferma la chiusura, salvo la voce di work-log che dice «nessun cambio».
+    if [ -n "$python" ] && [ -d "$radice/.claude/context" ] && schede="$(trova verifica-schede.py)"; then
+        "$python" "$schede" --radice "$radice" --stage | sed 's/^/   /'
+        if [ "${PIPESTATUS[0]}" != 0 ]; then
+            [ "$in_merge" = 1 ] || git reset -q
+            echo "Commit fermato: una scheda di contesto copre file in stage e non e' aggiornata. Niente e' stato committato."
+            exit 1
+        fi
+    fi
     # Lo stage era vuoto prima di questa chiusura: toglierlo riporta l'indice com'era (L-010).
-    git commit -m "$messaggio" || { git reset -q; echo "Commit rifiutato (hook o errore): stage tolto, i file restano modificati. Correggere e rilanciare."; exit 1; }
+    git commit -m "$messaggio" || { [ "$in_merge" = 1 ] || git reset -q; echo "Commit rifiutato (hook o errore): stage tolto, i file restano modificati. Correggere e rilanciare."; exit 1; }
     rm -f "$filemsg"
     rm -f "_notes/COMMIT-SCOPE.json" "$snapshot"
 fi

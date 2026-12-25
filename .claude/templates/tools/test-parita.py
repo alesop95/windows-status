@@ -357,11 +357,30 @@ def economia_token(client):
     return esegui([sys.executable, str(AGENTI / "tests" / "test_token_economy.py")])
 
 
+def plugin_installati(client):
+    """Plugin dichiarati uguale plugin installati, dal 2026-12-22 (audit, M3). Lo strumento è uno
+    per i due client; la prova esegue il suo autotest, con CLI e account finti, e verifica che
+    l'apertura lo lanci: in Claude Code dal settings.json, in Codex attraverso il ponte. Per Codex
+    verifica anche che AGENTS.md porti la regola di revisione e /review prima di chiudi."""
+    ok, ultima = esegui([sys.executable, str(QUI / "installa-plugin.py"), "--autotest"])
+    if not ok:
+        return False, ultima
+    if client == "claude":
+        aperti = [c for c in comandi_sessionstart(lambda m: True) if "installa-plugin.py" in c and "--hook" in c]
+        return bool(aperti), ultima + "; lanciato dall'hook SessionStart di Claude Code" if aperti else "hook SessionStart assente"
+    aperti = [c for c in ponte_esegue("startup") if "installa-plugin.py" in c]
+    modello = (TPL / "AGENTS.md").read_text(encoding="utf-8")
+    regola = "revisione-del-codice.md" in modello and "`/review`" in modello
+    ok = bool(aperti) and regola
+    return ok, (ultima + "; lanciato dal ponte all'apertura di Codex; AGENTS.md nomina la revisione") if ok else f"ponte {bool(aperti)}, AGENTS.md {regola}"
+
+
 PROVE = {"economia-token": economia_token, "consegne-persistenti": consegne_persistenti, "istruzioni": istruzioni, "skill": skill, "hook-progetto": hook_progetto, "ripresa": ripresa,
          "subagent": subagent, "divieti": divieti, "scratchpad": scratchpad, "wipe": wipe,
          "installazione": installazione, "passata": passata, "riserva": riserva, "instradamento": instradamento,
          "memoria-nascosta": memoria_nascosta, "avvio": avvio, "strumenti-condivisi": strumenti_condivisi,
-         "controllo-craft": controllo_craft, "memoria-sessione": memoria_sessione}
+         "controllo-craft": controllo_craft, "memoria-sessione": memoria_sessione,
+         "plugin-installati": plugin_installati}
 
 
 def main(argv: list[str]) -> int:

@@ -384,18 +384,66 @@ def ponte(evento: str, entrata: dict, bash: str | None = None, esegui_hook=esegu
     # Claude Code esegue in parallelo gli hook di uno stesso evento: si fa lo stesso.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(scelti))) as pool:
         esiti = list(pool.map(lambda h: esegui_hook(h, radice, adattata, bash), scelti))
-    for codice, uscita, errore in esiti:
+    memoria = []
+    for h, (codice, uscita, errore) in zip(scelti, esiti):
         if errore.strip():
             sys.stderr.write(errore)
         motivo, contesto = interpreta(codice, uscita, errore)
         if motivo and evento == "PreToolUse":
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                            "permissionDecisionReason": motivo}}
+        # M6g dell'audit del 2026-12-22: il blocco dello Stop di progetto (memoria non aggiornata nel
+        # giro) si perdeva qui, perche' solo il diniego di PreToolUse veniva inoltrato a Codex.
+        if motivo and evento == "Stop" and not entrata.get("stop_hook_active"):
+            return {"decision": "block", "reason": motivo}
         if contesto:
-            contesti.append(contesto)
+            (memoria if "memoria-sessione" in str(h) else contesti).append(contesto)
+    contesti = ordina_contesti(memoria, contesti)
     if contesti and evento in CON_CONTESTO:
         return {"hookSpecificOutput": {"hookEventName": evento, "additionalContext": "\n\n".join(contesti)}}
     return None
+
+
+TETTO_CONTESTO = 10000
+RISERVA_ALTRI = 2500
+
+
+def ordina_contesti(memoria: list, altri: list, tetto: int = TETTO_CONTESTO) -> list:
+    """Il blocco di memoria-sessione per primo e intero; gli altri accorciati per stare sotto il tetto.
+
+    M6g dell'audit del 2026-12-22: in Codex i contesti degli hook arrivavano nell'ordine di
+    esecuzione, e il riepilogo di session-context.sh, 6.343 caratteri da solo, spingeva punti fermi
+    e ripresa oltre il punto in cui il client tronca. Ogni contesto accorciato lo dice."""
+    # Revisione del 2026-12-22: il blocco di memoria arriva fino a 9.500 caratteri, e senza una
+    # riserva gli altri hook, fra cui il riepilogo del gate, restavano a poche centinaia. Se ci sono
+    # altri contesti la memoria si ferma a tetto meno la riserva, e dice dove leggere il resto.
+    fuori = list(memoria)
+    if altri:
+        spazio_memoria = tetto - RISERVA_ALTRI
+        usato = sum(len(c) for c in fuori)
+        if usato > spazio_memoria:
+            nota = ("\n[... memoria accorciata dal ponte di Codex per lasciare spazio agli altri hook: "
+                    "leggi _notes/punti-fermi.md e _notes/RESUME-PROMPT.md per intero]")
+            tenuti, resto_m = [], spazio_memoria - len(nota)
+            for c in fuori:
+                if resto_m <= 0:
+                    break
+                tenuti.append(c[:resto_m])
+                resto_m -= len(c[:resto_m])
+            tenuti[-1] += nota
+            fuori = tenuti
+    resto = tetto - sum(len(c) for c in fuori)
+    for c in altri:
+        if len(c) <= resto:
+            fuori.append(c)
+            resto -= len(c)
+        elif resto > 400:
+            nota = "\n[... accorciato dal ponte di Codex: %d caratteri su %d; il resto si legge rilanciando l'hook]" % (resto - 200, len(c))
+            fuori.append(c[:resto - 200] + nota)
+            resto = 0
+        else:
+            fuori.append("[contesto di un hook omesso dal ponte di Codex: %d caratteri oltre il tetto]" % len(c))
+    return fuori
 
 
 def posta(entrata: dict, radice: Path) -> str:
@@ -517,6 +565,23 @@ def autotest() -> int:
         shutil.rmtree(Path(tempfile.gettempdir()) / "codex" / "senza-hook", ignore_errors=True)
         caso("i nomi degli strumenti si traducono", nome_claude("collaborationspawn_agent") == "Agent" and nome_claude("apply_patch") == "Edit")
         caso("senza hook né divieti il ponte tace", ponte("Stop", {"cwd": str(r)}, "bash", finto) is None)
+        stop = Path(tmp) / "stop-progetto"
+        (stop / ".claude").mkdir(parents=True)
+        (stop / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "python memoria-sessione.py hook --livello progetto"}]}]}}), encoding="utf-8")
+        def blocca(h, rad, ent, b):
+            return 0, json.dumps({"decision": "block", "reason": "memoria non aggiornata"}), ""
+
+        caso("lo Stop di progetto che blocca arriva a Codex",
+             ponte("Stop", {"cwd": str(stop)}, "bash", blocca) == {"decision": "block", "reason": "memoria non aggiornata"})
+        caso("con stop_hook_active il blocco non si ripete",
+             ponte("Stop", {"cwd": str(stop), "stop_hook_active": True}, "bash", blocca) is None)
+        o = ordina_contesti(["M" * 3000], ["A" * 8000, "B" * 100], tetto=10000)
+        caso("la memoria di sessione viene prima e intera, gli altri si accorciano sotto il tetto",
+             o[0] == "M" * 3000 and len("".join(o)) <= 10000 + 300 and "accorciato" in o[1], [len(x) for x in o])
+        o2 = ordina_contesti(["M" * 9400], ["G" * 3000], tetto=10000)
+        caso("con una memoria lunga gli altri hook conservano la riserva",
+             sum(x.count("G") for x in o2) >= RISERVA_ALTRI - 300 and "memoria accorciata" in o2[0], [len(x) for x in o2])
         guasto = Path(tmp) / "guasto"
         (guasto / ".claude").mkdir(parents=True)
         (guasto / ".claude" / "settings.json").write_text("{non json", encoding="utf-8")

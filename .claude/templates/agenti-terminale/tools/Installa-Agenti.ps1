@@ -51,6 +51,9 @@
 .PARAMETER Forza
   Riallinea le installazioni esistenti dalle copie di riferimento.
 
+.PARAMETER ProfiloShell
+  Profilo di PowerShell dove scrivere i comandi brevi; vuoto = quello corrente.
+
 .EXAMPLE
   .\scripts\Installa-Agenti.ps1 -Verifica
 .EXAMPLE
@@ -92,7 +95,12 @@ param(
   # da avere in ogni radice; lo applica Installa-Plugin.ps1. Se non e' indicato
   # si cerca `agenti-macchina.json` nella cartella da cui si lancia e nella sua
   # sottocartella `scripts`, che e' dove lo tiene un repository di macchina.
-  [string]$Valori
+  [string]$Valori,
+
+  # Profilo di PowerShell in cui Installa-Comandi scrive i comandi brevi. Vuoto = quello
+  # dell'utente corrente. Serve dove il profilo non e' quello predefinito, e alla prova di
+  # doppia esecuzione, che altrimenti scriverebbe nel profilo vero (M9d, 2026-12-22).
+  [string]$ProfiloShell
 )
 
 Set-StrictMode -Version Latest
@@ -215,7 +223,9 @@ if (-not $SoloClaude) {
 if (-not $Verifica) {
   Titolo 'Comandi di shell'
   $comandi = Join-Path $PSScriptRoot 'Installa-Comandi.ps1'
-  if (Test-Path -LiteralPath $comandi) { & $comandi }
+  if (Test-Path -LiteralPath $comandi) {
+    if ($ProfiloShell) { & $comandi -Profilo $ProfiloShell } else { & $comandi }
+  }
   else { Nota '  Installa-Comandi.ps1 non presente: i comandi brevi non sono stati installati.' 'DarkYellow' }
 }
 

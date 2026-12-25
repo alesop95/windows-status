@@ -39,6 +39,9 @@ if [ -z "$strumento" ]; then
 fi
 [ -n "$strumento" ] || exit 0
 
+# Dal 2026-12-23 (L-027): una riga d'avvio, perche' un controllo silenzioso su un commit grande
+# sembra bloccato.
+echo "pre-commit: identita' personali su $(git diff --cached --name-only | wc -l | tr -d ' ') file in stage" >&2
 "$py" "$strumento" --radice "$root" --stage
 esito=$?
 if [ "$esito" = "2" ]; then
@@ -46,4 +49,17 @@ if [ "$esito" = "2" ]; then
     echo "  Sistema cio che dice la riga qui sopra, oppure committa con --no-verify se sai perche."
     exit 1
 fi
-exit $esito
+[ "$esito" = "0" ] || exit $esito
+
+# Poi i passi di progetto: dal 2026-12-22 la revisione, i segreti e le risoluzioni stanno in
+# .githooks/pre-commit.d/ di ogni progetto allineato, ma git esegue quella cartella solo dove il
+# progetto imposta core.hooksPath in locale. Qui la si esegue per tutti gli altri, con sh e non
+# per bit di esecuzione, che su Windows non viaggia con il clone. Il passo delle identita' e'
+# gia' stato fatto sopra con la copia del template, quindi si salta.
+[ "$root/.githooks" = "$(git config --local core.hooksPath 2>/dev/null)" ] && exit 0
+for passo in "$root"/.githooks/pre-commit.d/*; do
+    [ -f "$passo" ] || continue
+    case "$passo" in *.sample|*/identita-personali) continue ;; esac
+    PYTHON_CMD="$py" sh "$passo" || exit 1
+done
+exit 0

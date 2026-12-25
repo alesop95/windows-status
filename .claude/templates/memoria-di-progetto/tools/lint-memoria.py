@@ -48,6 +48,25 @@ import sys
 WORKLOG = os.path.join(".claude", "memory", "progress.md")
 REGISTRO = os.path.join(".claude", "context", "registro-dei-pendenti.md")
 
+def _manutenzione():
+    """La definizione unica di commit di manutenzione, da .claude/templates/tools/manutenzione.py.
+
+    Senza, i commit di allineamento dal template risultavano lavoro sul codice senza voce, mentre
+    memoria-sessione li considerava manutenzione: stesso commit, due verdetti (M6e dell'audit del
+    2026-12-22). Se il modulo non c'e', nessun commit si esclude, come prima."""
+    for base in (os.path.join(".claude", "templates", "tools"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(base, "manutenzione.py")):
+            sys.path.insert(0, base)
+            try:
+                import manutenzione
+                return manutenzione.e_manutenzione, manutenzione.di_sistema
+            except ImportError:
+                pass
+    return (lambda oggetto: False), (lambda percorso: False)
+
+
+E_MANUTENZIONE, DI_SISTEMA = _manutenzione()
+
 RE_VOCE = re.compile(r"^## (\d{4}-\d{2}-\d{2})", re.MULTILINE)
 RE_CHIUSA = re.compile(r"\*\*(?:FATTO|FATTA|DECISA|RISOLTO|CHIUSA)\b[^*]*\*\*")
 RE_DATA = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -92,10 +111,15 @@ def main():
         return 2
 
     # 1. Commit atterrati dopo l'ultima voce.
-    for sha, data_c, soggetto, file in commit_dopo(data):
+    scoperti = commit_dopo(data)
+    for sha, data_c, soggetto, file in scoperti:
         codice = [f for f in file if f.startswith(("src/", "functions/"))]
         riga = "%s (%s) %s" % (sha, data_c, soggetto[:70])
-        if codice:
+        # Un oggetto di manutenzione scusa il commit solo se tocca soltanto il sistema di progetto:
+        # «Allineamento dei pulsanti» su src/ resta codice senza voce (revisione del 2026-12-22).
+        if E_MANUTENZIONE(soggetto) and file and all(DI_SISTEMA(f) for f in file):
+            avvisi.append("commit di manutenzione del sistema di progetto, senza voce richiesta: %s" % riga)
+        elif codice:
             problemi.append("commit su CODICE senza voce di work-log: %s -> %s"
                             % (riga, ", ".join(codice[:3]) + ("..." if len(codice) > 3 else "")))
         else:
@@ -116,9 +140,21 @@ def main():
         m = RE_VOCE.match(v)
         if not m or m.group(1) < "2026-09-01":
             continue  # la regola si applica da quando e' stata adottata, non al passato
-        if "File toccati" not in v:
+        # Il template scrive il campo come **File:**, i progetti come File toccati: valgono entrambi
+        # (2026-12-23, misurato sul template: 66 voci su 68 nella prima forma).
+        if "File toccati" not in v and "**File:**" not in v:
             titolo = v.split("\n", 1)[0][:70]
             avvisi.append("voce senza l'elenco dei file toccati: %s" % titolo)
+
+    # Dal 2026-12-23 (L-099 di un progetto istanziato): il caso piu' comune di commit scoperti e' una
+    # sessione che passa la mezzanotte, scrive le voci con la data del giorno prima e committa con
+    # quella nuova. Il rimedio non e' cambiare la data delle voci: e' una voce breve con la data dei
+    # commit, che rimandi alla precedente.
+    nuove = sorted({d for _, d, _, _ in scoperti})
+    if nuove:
+        print("nota     i commit scoperti sono del %s, l'ultima voce del %s: se e' il lavoro di una sessione "
+              "che ha passato la mezzanotte, aprire una voce breve datata %s che rimandi alla precedente"
+              % (", ".join(nuove), data, nuove[-1]))
 
     for p in problemi:
         print("DIFETTO  %s" % p)

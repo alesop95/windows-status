@@ -98,6 +98,26 @@ function Difetto-Messaggio([string]$m) {
     return ""
 }
 
+# Dal 2026-12-23 (L-109 di un progetto istanziato): i tasti battuti prima della domanda, per
+# esempio un Invio di troppo mentre scorrevano i controlli, diventavano la risposta. Prima di
+# chiedere si svuota il buffer della console; si accettano solo s o n, con tre tentativi e il
+# valore atteso nominato; una risposta vuota vale no, come dice [s/N].
+function Esito-Risposta([string]$r) {
+    $t = "$r".Trim().ToLower()
+    if ($t -match '^(s|si|y|yes)$') { return "si" }
+    if ($t -match '^(n|no)?$') { return "no" }
+    return ""
+}
+function Chiedi-SiNo([string]$domanda) {
+    if (-not [Console]::IsInputRedirected) { try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { } }
+    for ($i = 0; $i -lt 3; $i++) {
+        $e = Esito-Risposta (Read-Host $domanda)
+        if ($e) { return ($e -eq "si") }
+        Write-Host "   Rispondere s per confermare oppure n, o Invio, per annullare." -ForegroundColor Yellow
+    }
+    return $false
+}
+
 if ($Autotest) {
     $rossi = 0
     function Caso([string]$nome, [bool]$ok) { if ($ok) { Write-Host "ok   $nome" } else { $script:rossi++; Write-Host "ROSSO $nome" } }
@@ -125,7 +145,10 @@ if ($Autotest) {
     Caso "un oggetto di 72 caratteri passa" (-not (Difetto-Messaggio ("a" * 72)))
     Caso "un oggetto di 73 caratteri si ferma prima dello stage" ((Difetto-Messaggio ("a" * 73)) -match "73 caratteri")
     Caso "una firma dell'agente nel messaggio si ferma" ((Difetto-Messaggio "Aggiunta X. Generated with Claude Code") -match "attribuzione")
-    Caso "un commit rifiutato toglie lo stage" ($src -match 'git commit -m \$Messaggio\r?\n\s*if \(\$LASTEXITCODE -ne 0\) \{\s*& git reset -q')
+    Caso "un commit rifiutato toglie lo stage, salvo un'unione in corso" ($src -match 'git commit -m \$Messaggio\r?\n\s*if \(\$LASTEXITCODE -ne 0\) \{\s*if \(-not \$inMerge\) \{ & git reset -q \}')
+    Caso "una risposta s, si o yes conferma" ((Esito-Risposta "s") -eq "si" -and (Esito-Risposta " SI ") -eq "si" -and (Esito-Risposta "yes") -eq "si")
+    Caso "una risposta vuota o n annulla" ((Esito-Risposta "") -eq "no" -and (Esito-Risposta "N") -eq "no")
+    Caso "una risposta diversa si richiede" ((Esito-Risposta "sss") -eq "" -and (Esito-Risposta "x") -eq "")
     Caso "i controlli validano il messaggio preparato" ($src -match 'falliti \+= "messaggio di commit"')
     Write-Host ""; Write-Host "$(if ($rossi) { 'ROSSO' } else { 'verde' }): $rossi casi falliti"
     exit $(if ($rossi) { 1 } else { 0 })
@@ -162,6 +185,12 @@ function Trova([string]$nome) {
     foreach ($c in $cartelle) { $p = Join-Path $c $nome; if (Test-Path $p) { return $p } }
     return $null
 }
+
+# Gli script figli girano con lo stesso interprete di questo, letto dal processo: "powershell" per
+# nome su Linux non esiste e su Windows con pwsh sarebbe un altro interprete (M9g dell'audit del
+# 2026-12-22, passo intermedio prima del porting in Python).
+$ps = (Get-Process -Id $PID).Path
+if (-not $ps) { $ps = "powershell" }
 
 $python = $null
 # Si prova un import e non basta Get-Command: l'alias del Microsoft Store risponde a
@@ -247,6 +276,7 @@ $controlli = @(
     @{ n = "verifica-parita.py";      a = @("--autotest"); solobundle = $true },
     @{ n = "codex-ponte.py";          a = @("--autotest"); solobundle = $true },
     @{ n = "codex-parita.py";         a = @("--autotest"); solobundle = $true },
+    @{ n = "nuovi-strumenti.py";      a = @("--autotest"); solobundle = $true },
     # Pacchetto verifica-link: istanziato se c'e' la sua configurazione; senza rete, perche' un
     # controllo prima del commit non deve dipendere dalla rete. Nel bundle girano le sole prove.
     @{ n = "verifica-link-progetto.py"; a = @("--check", "--senza-rete"); serve = "tools\verifica-link-progetto.json" },
@@ -270,6 +300,11 @@ $controlli = @(
     @{ n = "controllo-rilascio.py";    a = @("--autotest"); solobundle = $true },
     # Dal 2026-11-17: l'elenco dei plugin del vault e i comandi che lo applicano, con impronte.
     @{ n = "vault-progetto.py";        a = @("--autotest"); solobundle = $true },
+    # Dal 2026-12-22 (audit, M8): il vault del progetto, dove esiste, si verifica a ogni chiusura
+    # come avviso, e i legami fra filoni del template non si rompono in silenzio.
+    @{ n = "vault-progetto.py";        a = @("verifica", "--avviso"); serve = "_vault*"; anche = ".claude\templates\vault-di-progetto\tools" },
+    @{ n = "legami-filoni.py";         a = @("--check"); solobundle = $true },
+    @{ n = "legami-filoni.py";         a = @("--autotest"); solobundle = $true },
     # Dal 2026-10-21: nessun identificativo personale nei file che il template porta nei progetti.
     @{ n = "test-identita-personali.py"; a = @(); solobundle = $true },
     # Dal 2026-10-28: la visibilita' dichiarata si confronta con quella del servizio. La
@@ -293,15 +328,20 @@ if (-not $python) {
     Ko "Python non trovato: nessun controllo eseguibile"
     $falliti += "python"
 } else {
+    # Dal 2026-12-23 (L-026 di un progetto istanziato): un controllo il cui strumento manca nel
+    # progetto si dichiara, invece di saltarlo in silenzio mentre una regola lo promette.
+    $saltati = @()
+    $eseguiti = @()
     foreach ($c in $controlli) {
         if ($c.solobundle -and -not $bundle) { continue }
         if ($c.serve -and -not (Test-Path $c.serve)) { continue }
         $p = Trova $c.n
         if (-not $p -and $c.anche) { $p = Join-Path $c.anche $c.n; if (-not (Test-Path $p)) { $p = $null } }
-        if (-not $p) { continue }
+        if (-not $p) { $saltati += $c.n; continue }
+        $eseguiti += $c.n
         $uscita = & $python $p @($c.a) 2>&1
         if ($LASTEXITCODE -eq 0) {
-            if ($c.n -eq "lint-prosa.py") { $uscita | ForEach-Object { Write-Host "       $_" } }
+            if ($c.n -in @("lint-prosa.py", "vault-progetto.py") -and "$uscita" -notmatch '^\s*$') { $uscita | ForEach-Object { Write-Host "       $_" } }
             Ok $c.n
         } else {
             Ko "$($c.n) (uscita $LASTEXITCODE)"
@@ -309,10 +349,12 @@ if (-not $python) {
             $falliti += $c.n
         }
     }
+    if ($saltati.Count -gt 0) { Nota ("controlli saltati, strumento assente nel progetto: " + (($saltati | Select-Object -Unique) -join ", ")) }
     $propri = Leggi-ControlliProgetto "tools\controlli-progetto.txt"
     if ($propri.Count -gt 0) { Titolo "Controlli propri del progetto (tools\controlli-progetto.txt)" }
     foreach ($c in $propri) {
         $p = Join-Path "tools" $c.n
+        $eseguiti += $c.n
         if (-not (Test-Path $p)) { Ko "$($c.n) dichiarato in tools\controlli-progetto.txt e assente"; $falliti += $c.n; continue }
         $uscita = & $python $p @($c.a) 2>&1
         if ($LASTEXITCODE -eq 0) { Ok $c.riga } else {
@@ -323,6 +365,27 @@ if (-not $python) {
     }
 }
 
+# Dal 2026-12-23 (L-055 di un progetto istanziato): un passo Python della CI che chiudi non esegue
+# si scopriva solo dopo il push. Si leggono i workflow e si dichiarano, senza fermare, i passi
+# "python tools/<nome>.py" o "python scripts/<nome>.py" fuori da entrambi gli elenchi.
+if ($python -and (Test-Path ".github\workflows")) {
+    $ci = @(Get-ChildItem ".github\workflows" -File | Where-Object { $_.Extension -in ".yml", ".yaml" } |
+        Select-String -Pattern 'python3?\s+(?:\./)?(?:tools|scripts)/([\w.-]+\.py)' -AllMatches |
+        ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $soloCi = @($ci | Where-Object { $_ -notin $eseguiti })
+    if ($soloCi.Count -gt 0) { Nota ("passi della CI che chiudi non esegue (dichiararli in tools\controlli-progetto.txt): " + ($soloCi -join ", ")) }
+}
+# Dal 2026-12-23 (L-098 di un progetto istanziato): un test che sorveglia un'invariante vale solo se
+# la chiusura lo lancia. Si dichiarano, senza fermare, i file di prova del progetto fuori dai controlli.
+$nomiEseguiti = @($eseguiti | ForEach-Object { ($_ -split '[\\/]')[-1] })
+$prove = @(git ls-files -- "tests/test*.py" "tools/test[-_]*.py" "tools/tests/test*.py" "scripts/test*.py" 2>$null |
+    ForEach-Object { ($_ -split '/')[-1] } | Where-Object { $_ -notin $nomiEseguiti } | Sort-Object -Unique)
+if ($prove.Count -gt 0) {
+    $elenco = ($prove | Select-Object -First 6) -join ", "
+    if ($prove.Count -gt 6) { $elenco += " e altri " + ($prove.Count - 6) }
+    Nota ("file di prova che chiudi non lancia (dichiararli in tools\controlli-progetto.txt): " + $elenco)
+}
+
 # Le prove interne degli script PowerShell della passata, nel solo template: fino al 2026-10-20
 # esistevano ma nessun controllo le lanciava, e tre difetti di quei giorni erano passati con loro
 # verdi e mai eseguite.
@@ -330,7 +393,7 @@ if ($bundle -and $falliti.Count -eq 0) {
     foreach ($s in "allinea-tutti.ps1", "chiudi-allineamento.ps1", "chiudi-sessione.ps1") {
         $p = Join-Path ".claude\templates\tools" $s
         if (-not (Test-Path $p)) { continue }
-        $uscita = & powershell -NoProfile -ExecutionPolicy Bypass -File $p -Autotest 2>&1
+        $uscita = & $ps -NoProfile -ExecutionPolicy Bypass -File $p -Autotest 2>&1
         if ($LASTEXITCODE -eq 0) { Ok "$s -Autotest" } else {
             Ko "$s -Autotest (uscita $LASTEXITCODE)"
             $uscita | Select-Object -Last 8 | ForEach-Object { Write-Host "       $_" }
@@ -351,6 +414,33 @@ if ($python -and (Test-Path $lezioni)) {
     $righe = @($uscitaLez | Where-Object { "$_".Trim() })
     if ($bundle) { $righe = @($righe | Select-Object -Last 3) }
     if ($righe.Count -gt 0) { Titolo "Lezioni per il template"; $righe | ForEach-Object { Write-Host "   $_" } }
+}
+
+# I plugin dichiarati dal progetto e non installati su un account della macchina, dal 2026-12-22
+# (audit, M3): avvisano e non fermano il commit, perche' l'installazione e' dell'account e non del
+# progetto. Si legge solo il disco degli account, senza rete.
+$plugin = ".claude\templates\tools\installa-plugin.py"
+if ($python -and (Test-Path $plugin)) {
+    $uscitaP = & $python $plugin --check --tutti-gli-account 2>&1
+    # Anche con uscita 0 si mostra, se ci sono plugin installati a sessione aperta da ricaricare.
+    if ($LASTEXITCODE -ne 0 -or ("$uscitaP" -match "reload-plugins")) {
+        Titolo "Plugin del progetto (avviso)"
+        @($uscitaP | Where-Object { "$_".Trim() }) | ForEach-Object { Write-Host "   $_" -ForegroundColor Yellow }
+    }
+}
+
+# I raccordi di ogni strumento o skill toccato, dal 2026-12-22 (audit, M11): parita' con Codex,
+# indice letto dagli agenti, prova e voce di work-log. Avvisa e non ferma, finche' le lacune che
+# il template e i progetti hanno gia' non sono chiuse: un controllo che fermasse ogni chiusura dal
+# primo giorno verrebbe aggirato invece che letto.
+$raccordi = Trova "nuovi-strumenti.py"
+if (-not $raccordi -and (Test-Path ".claude\templates\tools\nuovi-strumenti.py")) { $raccordi = ".claude\templates\tools\nuovi-strumenti.py" }
+if ($python -and $raccordi) {
+    $uscitaR = & $python $raccordi 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Titolo "Raccordi degli strumenti toccati (avviso)"
+        @($uscitaR | Where-Object { "$_".Trim() }) | ForEach-Object { Write-Host "   $_" -ForegroundColor Yellow }
+    }
 }
 
 # Le fonti a monte, dal 2026-10-20: nel template una fonte non censita, senza filone, senza
@@ -392,6 +482,22 @@ if (Test-Path "_notes\COMMIT-MSG.txt") {
     if ($difettoMsg) { Titolo "Messaggio di commit"; Write-Host "   _notes\COMMIT-MSG.txt: $difettoMsg"; $falliti += "messaggio di commit" }
 }
 
+# Dal 2026-12-23: il verde di -SoloControlli prevede la chiusura vera. verifica-milestone fa a secco
+# cio' che il commit farebbe dopo la conferma (stage gia' pieno, consegna del template in sospeso,
+# perimetro, identita' locale, dati personali, segreti e schede sui file che entrerebbero) su una
+# copia dell'indice: lo stage vero non si tocca. Otto lezioni di cinque progetti.
+if ($SoloControlli -and $cambi.Count -gt 0 -and $python) {
+    $provaCh = Trova "verifica-milestone.py"
+    if (-not $provaCh -and (Test-Path ".claude/templates/tools/verifica-milestone.py")) { $provaCh = ".claude/templates/tools/verifica-milestone.py" }
+    if (-not $provaCh -and (Test-Path (Join-Path $PSScriptRoot "verifica-milestone.py"))) { $provaCh = Join-Path $PSScriptRoot "verifica-milestone.py" }
+    if ($provaCh) {
+        Titolo "Prova della chiusura"
+        $uscita = & $python $provaCh --radice $Radice --prova-chiusura 2>&1
+        $uscita | ForEach-Object { Write-Host "   $_" }
+        if ($LASTEXITCODE -ne 0) { $falliti += "prova della chiusura" }
+    }
+}
+
 if ($falliti.Count -gt 0) {
     Write-Host ""
     Write-Host "Controlli falliti: $($falliti -join ', '). Mi fermo prima del commit." -ForegroundColor Red
@@ -425,18 +531,23 @@ if ($cambi.Count -gt 0) {
     $inventario = & $python $perimetro --radice $Radice --snapshot $snapshot --json
     if ($LASTEXITCODE -ne 0) { exit 1 }
     $anteprima = $inventario | ConvertFrom-Json
+    # Dal 2026-12-23: durante un'unione di rami lo stage e' il commit, e git reset cancellerebbe lo
+    # stato dell'unione. Su un errore lo stage si conserva (L-119 e L-013 di due progetti).
+    $inMerge = [bool]$anteprima.merge
     Write-Host "   $(@($anteprima.paths).Count) file  ->  `"$Messaggio`""
-    Write-Host "   autore: $nome <$email>"
+    # Dal 2026-12-23 (L-071 di un progetto istanziato): la firma vera, che le variabili
+    # GIT_AUTHOR_* di un albero condiviso possono rendere diversa dalla configurazione locale.
+    $firma = ((& git var GIT_AUTHOR_IDENT 2>$null) -join '') -replace '\s+\d+\s+[+-]\d{4}$', ''
+    if (-not $firma) { $firma = "$nome <$email>" }
+    Write-Host "   autore: $firma"
     foreach ($avviso in $anteprima.warnings) { Write-Host "   AVVISO: $avviso" -ForegroundColor Yellow }
     if ($anteprima.conferma_aree) {
-        $confermaAree = Read-Host "   Il messaggio descrive tutti i file e le aree mostrate? [s/N]"
-        if ($confermaAree -notmatch '^(s|si|y|yes)$') { Write-Host "Annullato: stage invariato."; exit 1 }
+        if (-not (Chiedi-SiNo "   Il messaggio descrive tutti i file e le aree mostrate? [s/N]")) { Write-Host "Annullato: stage invariato."; exit 1 }
     }
 
     if (-not $Si) {
         $azione = if ($NoPush) { "Committo i file nel perimetro, senza push," } else { "Committo i file nel perimetro e pusho" }
-        $r = Read-Host "   $azione su '$ramo'? [s/N]"
-        if ($r -notmatch '^(s|si|y|yes)$') { Write-Host "Annullato: niente e' stato committato." -ForegroundColor Yellow; exit 1 }
+        if (-not (Chiedi-SiNo "   $azione su '$ramo'? [s/N]")) { Write-Host "Annullato: niente e' stato committato." -ForegroundColor Yellow; exit 1 }
     }
 
     & $python $perimetro --radice $Radice --verifica $snapshot --prepara-stage
@@ -449,7 +560,7 @@ if ($cambi.Count -gt 0) {
     if ($identita -and $python) {
         & $python $identita --stage | ForEach-Object { Write-Host "   $_" }
         if ($LASTEXITCODE -ne 0) {
-            & git reset -q
+            if (-not $inMerge) { & git reset -q }
             Write-Host "Commit fermato: dati personali nel commit. Niente e' stato committato." -ForegroundColor Red
             exit 1
         }
@@ -459,14 +570,25 @@ if ($cambi.Count -gt 0) {
     if ($segreti -and $python) {
         & $python $segreti --stage | ForEach-Object { Write-Host "   $_" }
         if ($LASTEXITCODE -ne 0) {
-            & git reset -q
+            if (-not $inMerge) { & git reset -q }
             Write-Host "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato." -ForegroundColor Red
+            exit 1
+        }
+    }
+    # Dal 2026-12-22 (audit M7, 7c): un file in stage coperto da una scheda di contesto che non
+    # entra nello stesso commit ferma la chiusura, salvo la voce di work-log che dice "nessun cambio".
+    $schede = Trova "verifica-schede.py"
+    if ($schede -and $python -and (Test-Path (Join-Path $Radice ".claude\context"))) {
+        & $python $schede --radice $Radice --stage | ForEach-Object { Write-Host "   $_" }
+        if ($LASTEXITCODE -ne 0) {
+            if (-not $inMerge) { & git reset -q }
+            Write-Host "Commit fermato: una scheda di contesto copre file in stage e non e' aggiornata. Niente e' stato committato." -ForegroundColor Red
             exit 1
         }
     }
     & git commit -m $Messaggio
     if ($LASTEXITCODE -ne 0) {
-        & git reset -q
+        if (-not $inMerge) { & git reset -q }
         # Lo stage era vuoto prima di questa chiusura, perche' verifica-milestone si ferma su uno
         # stage gia' presente: toglierlo riporta l'indice com'era e il rilancio riparte (L-010).
         Write-Host "Commit rifiutato (hook o errore): stage tolto, i file restano modificati. Correggere e rilanciare." -ForegroundColor Red
@@ -519,10 +641,10 @@ if ($NoPush) {
 # Sul template, una modifica a .claude/ si propaga ai progetti solo con la passata di
 # allinea-tutti: lo si ricorda qui, dopo il push, invece di affidarlo alla memoria.
 if ($bundle) {
-    $ps = Trova "passata-in-sospeso.py"
-    if ($ps -and $python) {
+    $passata = Trova "passata-in-sospeso.py"
+    if ($passata -and $python) {
         Titolo "Propagazione ai progetti"
-        & $python $ps | ForEach-Object { Write-Host "   $_" }
+        & $python $passata | ForEach-Object { Write-Host "   $_" }
     }
 }
 
@@ -563,7 +685,7 @@ if ($script.Count -eq 0) {
         Write-Host "   $($aperte.Count) processi Claude Code ancora aperti (CLI o editor): il wipe conserva le loro sessioni e toglie tutte le altre. Una copia del wipe anteriore al 2026-10-09 invece rimanda tutto." -ForegroundColor Yellow
     }
     foreach ($s in $script) {
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $s
+        & $ps -NoProfile -ExecutionPolicy Bypass -File $s
         if ($LASTEXITCODE -eq 0) { Ok $s } else { Ko "$s (uscita $LASTEXITCODE)" }
     }
 }
@@ -575,7 +697,7 @@ $stato = @((Join-Path $PSScriptRoot 'stato-magazzino.ps1')) +
     @(Get-ChildItem $env:USERPROFILE -Directory -Filter ".claude*" -Force -ErrorAction SilentlyContinue |
       ForEach-Object { Join-Path $_.FullName "hooks\stato-magazzino.ps1" }) |
     Where-Object { Test-Path $_ } | Select-Object -First 1
-if ($stato) { & powershell -NoProfile -ExecutionPolicy Bypass -File $stato }
+if ($stato) { & $ps -NoProfile -ExecutionPolicy Bypass -File $stato }
 else { Nota "stato-magazzino.ps1 non trovato: resoconto dei residui saltato" }
 
 Fine ""

@@ -11,28 +11,39 @@ La memoria del sistema sta sotto `.claude/`, e Obsidian non mostra le cartelle i
 ## Che cosa crea
 
 ```
-_vault/
-  memoria   ->  .claude/memory
-  contesto  ->  .claude/context
-  docs      ->  docs
-  .obsidian/    plugin e impostazioni
+_vault-<nome del progetto>/
+  memoria    ->  .claude/memory
+  contesto   ->  .claude/context
+  docs       ->  docs
+  pacchetti  ->  .claude/templates
+  skill      ->  .claude/skills
+  regole     ->  .claude/rules
+  _legami/       note generate da legami-filoni.py, dove il progetto ha docs/filoni.json
+  .obsidian/     plugin e impostazioni
 ```
 
-Su Windows i collegamenti sono giunzioni di cartella, che non chiedono privilegi di amministratore; su Linux e macOS sono collegamenti simbolici. Una cartella che il progetto non ha viene saltata e il comando lo dice. La cartella `_vault/` è una vista e non si versiona: si ricrea con un comando, e `--ignora` aggiunge la riga al `.gitignore`.
+Su Windows i collegamenti sono giunzioni di cartella, che non chiedono privilegi di amministratore; su Linux e macOS sono collegamenti simbolici. Le cartelle `pacchetti`, `skill` e `regole` ci sono dal 2026-12-22: prima un collegamento da un documento a un pacchetto, a una skill o a una regola non aveva nel vault una nota a cui arrivare. Una cartella che il progetto non ha viene saltata e il comando lo dice; non è un difetto, e `verifica` la chiede solo dal giorno in cui il progetto la crea. È il caso del template, che non ha `.claude/context` e ha un vault integro senza la cartella `contesto`. La cartella `_vault/` è una vista e non si versiona: si ricrea con un comando, e `--ignora` aggiunge la riga al `.gitignore`.
 
 ## Uso
 
 ```bash
 python tools/vault-progetto.py crea --ignora
 python tools/vault-progetto.py aggiorna --rete
-python tools/vault-progetto.py verifica
+python tools/vault-progetto.py verifica [--avviso]
 python tools/vault-progetto.py togli
-python tools/vault-progetto.py cerca grafo
+python tools/vault-progetto.py trova registro decisioni
+python tools/vault-progetto.py vicini index.md
+python tools/vault-progetto.py presente
+python tools/vault-progetto.py cerca-plugin grafo
 python tools/vault-progetto.py valuta dataview
 python tools/vault-progetto.py fissa dataview --motivo "..." --stato facoltativo
 ```
 
-Dopo `crea`, in Obsidian si sceglie «Apri cartella come vault» sulla cartella `_vault`. La prima apertura chiede di fidarsi dei plugin della cartella: è la domanda di Obsidian, e la risposta spetta a chi apre. `verifica` esce con zero se i collegamenti puntano alle cartelle vere, i plugin voluti sono installati alla versione fissata e attivi, e la cartella è ignorata da git. `togli` rimuove collegamenti e configurazione, e si ferma se al posto di un collegamento trova una cartella vera. `aggiorna` e `verifica` accettano `--vault <cartella>` per lavorare su un vault qualunque, anche uno non creato da questo strumento, come i vault che il proprietario aveva già.
+Dopo `crea`, in Obsidian si sceglie «Apri cartella come vault» sulla cartella `_vault-<nome del progetto>`, che in Obsidian prende quel nome e si distingue dai vault degli altri progetti (decisione del 2026-12-23; una vecchia cartella `_vault` o `_vault<nome>` si usa finché è sola, e lo strumento spiega come passare al nome nuovo senza rinominare niente da sé: si aggiunge `_vault-<nome del progetto>/` al `.gitignore`, si chiude Obsidian, si rinomina la cartella a mano e si lancia `aggiorna`, così la configurazione di Obsidian resta). La prima apertura chiede di fidarsi dei plugin della cartella: è la domanda di Obsidian, e la risposta spetta a chi apre. `verifica` esce con zero se i collegamenti puntano alle cartelle vere, i plugin voluti sono installati alla versione fissata e attivi, e la cartella è ignorata da git. Con `--avviso` elenca gli stessi problemi ed esce con zero, ed è la forma da usare in un controllo di chiusura che non deve fermare il commit per una vista locale. `togli` rimuove collegamenti e configurazione, e si ferma se al posto di un collegamento trova una cartella vera. `aggiorna` crea anche i collegamenti che una versione nuova dello strumento ha aggiunto, così un vault creato prima di quella versione si porta in pari con lo stesso comando che aggiorna i plugin. `aggiorna` e `verifica` accettano `--vault <cartella>` per lavorare su un vault qualunque, anche uno non creato da questo strumento, come i vault che il proprietario aveva già.
+
+## Per gli agenti: trova e vicini
+
+Un agente non apre Obsidian, e il grafo che il proprietario guarda resterebbe muto per lui. `trova <parole>` cerca le note che contengono tutte le parole, ordinate per numero di occorrenze, con la prima riga utile; `vicini <nota>` dice con quali note una nota è collegata, in uscita e in entrata, contando sia i collegamenti Markdown sia quelli nella forma di Obsidian, e separa i collegamenti verso file che il vault non mostra da quelli che non arrivano a niente. La nota si indica per percorso nel progetto, per percorso nel vault o per nome; un nome che corrisponde a due note viene rifiutato con l'elenco, invece di sceglierne una. Entrambi i comandi sono di sola lettura e leggono le cartelle vere e non il vault, quindi danno la stessa risposta con e senza vault, su Windows e su Linux, a Claude Code e a Codex.
 
 ## I plugin: un elenco versionato, non una lista nel codice
 
@@ -52,7 +63,7 @@ Un plugin è codice che gira dentro Obsidian con i permessi dell'utente. Lo stru
 
 ## Come un plugin entra nella base
 
-La ricerca usa il catalogo ufficiale dei plugin di Obsidian, `https://github.com/obsidianmd/obsidian-releases`. Da lì si leggono l'elenco dei plugin, le statistiche di scaricamento e l'elenco dei plugin tolti dal catalogo con il motivo. `cerca <parole>` filtra per parole su identificativo, nome e descrizione, e ordina per scaricamenti. `valuta <id>` misura cinque criteri. Il plugin deve stare nel catalogo e non esserne stato tolto, avere una licenza dichiarata e leggibile dall'API di GitHub, un rilascio negli ultimi 365 giorni e un rilascio che porta `main.js` e `manifest.json`. La versione minima di Obsidian che chiede, infine, non deve superare quella installata, che lo strumento legge dai dati di Obsidian sulla macchina. Esce con zero solo se passano tutti.
+La ricerca usa il catalogo ufficiale dei plugin di Obsidian, `https://github.com/obsidianmd/obsidian-releases`. Da lì si leggono l'elenco dei plugin, le statistiche di scaricamento e l'elenco dei plugin tolti dal catalogo con il motivo. `cerca-plugin <parole>`, che fino al 2026-12-22 si chiamava `cerca` e ha cambiato nome perché non lo si confonda con la ricerca nei contenuti, filtra per parole su identificativo, nome e descrizione, e ordina per scaricamenti. `valuta <id>` misura cinque criteri. Il plugin deve stare nel catalogo e non esserne stato tolto, avere una licenza dichiarata e leggibile dall'API di GitHub, un rilascio negli ultimi 365 giorni e un rilascio che porta `main.js` e `manifest.json`. La versione minima di Obsidian che chiede, infine, non deve superare quella installata, che lo strumento legge dai dati di Obsidian sulla macchina. Esce con zero solo se passano tutti.
 
 I cinque criteri dicono se un plugin si può mettere nella base, non se serve. L'utilità per chi legge la memoria di un progetto è un giudizio, e spetta al proprietario. Il passo che registra la decisione è `fissa <id> --motivo "..."`, che rifà la valutazione e rifiuta lo stato `base` a un plugin che non la passa. Poi scarica il rilascio, ne calcola le impronte e scrive la voce. Il motivo è obbligatorio, perché un plugin senza ragione scritta è un plugin che nessuno saprà più se togliere. Il repository di ogni plugin dell'elenco va anche nel registro delle fonti del template, così che un rilascio nuovo venga segnalato e si decida se rifissarlo.
 
@@ -60,14 +71,14 @@ I plugin di base sono tre. Il 2026-11-12 erano i plugin comuni a cinque vault de
 
 ## Quando offrirlo, e quando no
 
-Il gate lo propone quando Obsidian è installato sulla macchina e il progetto ha una documentazione abbastanza ampia da perdersi, cioè qualche decina di file Markdown fra `docs/`, memoria e schede, oppure quando l'utente chiede di vedere le relazioni fra i documenti. Si verifica con un comando: su Windows la cartella `Obsidian` sotto i dati locali dell'utente, altrove il comando `obsidian`.
+Il gate lo propone quando Obsidian è installato sulla macchina e il progetto ha una documentazione abbastanza ampia da perdersi, cioè qualche decina di file Markdown fra `docs/`, memoria e schede, oppure quando l'utente chiede di vedere le relazioni fra i documenti. Si verifica con `vault-progetto.py presente`, che esce con zero se Obsidian c'è e dice dove l'ha visto. Su Windows l'installatore per utente mette il programma sotto `Programs\Obsidian` dei dati locali dell'utente e i dati sotto `obsidian` di quelli roaming: la sola cartella `Obsidian` sotto i dati locali, che questo README indicava fino al 2026-12-22, su una macchina con Obsidian 1.15.1 installato non c'era. Su Linux contano il comando `obsidian` e i dati di Obsidian in `~/.config`, in Flatpak o in Snap; su macOS l'applicazione in `/Applications`.
 
 Non si propone dove Obsidian non c'è, perché il pacchetto non lo installa. Non serve a un progetto con pochi documenti, dove l'indice della memoria basta. Non sostituisce `knowledge-wiki`, che costruisce un sapere da fonti, né il motore di lettura ancorata, che legge documenti esterni: qui si guarda soltanto ciò che il progetto ha già scritto. E su una macchina remota senza interfaccia grafica non ha oggetto.
 
 ## Limiti dichiarati
 
-Che Obsidian segua le giunzioni di Windows è stato osservato il 2026-11-17: il proprietario ha aperto il vault del template in Obsidian 1.15.1, ha accettato i plugin, e le note di `docs/` si sono aperte attraverso la giunzione, con il grafo che le mostrava. Lo stesso giorno lo strumento ha trenta prove interne, e due mutazioni deliberate, sull'impronta del file scaricato e sul plugin tolto dal catalogo, fanno fallire ciascuna la prova che la copre. Sul vault reale del template `verifica` ha trovato i tre plugin indietro o diversi dal rilascio, `aggiorna --rete` li ha portati alla versione fissata e la `verifica` successiva è uscita con zero. Sui collegamenti simbolici di Linux e macOS l'apertura in Obsidian non è stata osservata. Il grafo del template, nella stessa prova, aveva pochi archi: la documentazione del template cita gli altri file come codice, fra apici inversi, e Obsidian traccia un arco solo per un collegamento Markdown vero. È una proprietà dei documenti e non del vault, e un progetto che scrive i rimandi come collegamenti ha un grafo più denso. Obsidian scrive nella cartella del vault anche il proprio stato di lavoro, che resta lì e non entra nel repository. I collegamenti fra documenti scritti come percorsi relativi al progetto, per esempio da `docs/` verso `.claude/memory/`, dentro il vault non si risolvono, perché la cartella si chiama `memoria`: il grafo mostra i rimandi interni a ciascuna delle tre cartelle e non quelli che le attraversano.
+Che Obsidian segua le giunzioni di Windows è stato osservato il 2026-11-17: il proprietario ha aperto il vault del template in Obsidian 1.15.1, ha accettato i plugin, e le note di `docs/` si sono aperte attraverso la giunzione, con il grafo che le mostrava. Lo stesso giorno lo strumento ha trenta prove interne, e due mutazioni deliberate, sull'impronta del file scaricato e sul plugin tolto dal catalogo, fanno fallire ciascuna la prova che la copre. Sul vault reale del template `verifica` ha trovato i tre plugin indietro o diversi dal rilascio, `aggiorna --rete` li ha portati alla versione fissata e la `verifica` successiva è uscita con zero. Sui collegamenti simbolici di Linux e macOS l'apertura in Obsidian non è stata osservata. Il grafo del template, nella stessa prova, aveva pochi archi: la documentazione del template cita gli altri file come codice, fra apici inversi, e Obsidian traccia un arco solo per un collegamento Markdown vero. È una proprietà dei documenti e non del vault, e un progetto che scrive i rimandi come collegamenti ha un grafo più denso. Il 2026-12-22 `legami-filoni.py --grafo` contava fra i documenti di `docs/` del template 7 archi su 33 nodi, con 25 orfani; dopo che lo stesso strumento ha scritto la tabella dei filoni e i blocchi «Legami» come collegamenti, 141 archi e nessun orfano, con 110 riferimenti fra apici ancora convertibili. Le giunzioni nuove, `pacchetti`, `skill` e `regole`, sono state create e lette dallo strumento quel giorno, ma il passaggio di Obsidian attraverso di esse non è stato osservato. Obsidian scrive nella cartella del vault anche il proprio stato di lavoro, che resta lì e non entra nel repository. I collegamenti fra documenti scritti come percorsi relativi al progetto, per esempio da `docs/` verso `.claude/memory/`, dentro il vault non si risolvono, perché la cartella si chiama `memoria`: il grafo mostra i rimandi interni a ciascuna cartella e non quelli che le attraversano. È la ragione delle note di `_vault/_legami/`, che `legami-filoni.py --scrivi` genera dove il progetto ha `docs/filoni.json`: portano gli stessi legami nella forma di Obsidian, che si risolve dentro il vault, e restano fuori dal repository perché GitHub e Codex non leggono quella forma come un collegamento. Nei file tracciati restano soltanto collegamenti Markdown, e `legami-filoni.py --check` segnala le doppie quadre che vi finissero. La nota `mappe.md` incorpora le pagine HTML di `docs/` con la sintassi di incorporamento di Obsidian, che il plugin `embed-html` estende ai file HTML; la resa in Obsidian non è stata osservata.
 
 ## Rimozione
 
-`python tools/vault-progetto.py togli`, poi si cancella la riga di `_vault/` dal `.gitignore`. Nessun file del progetto viene toccato, e `.claude/vault-plugin.json`, se c'è, resta con le scelte del progetto.
+`python tools/vault-progetto.py togli`, poi si cancella la riga del vault dal `.gitignore`. Nessun file del progetto viene toccato, e `.claude/vault-plugin.json`, se c'è, resta con le scelte del progetto.

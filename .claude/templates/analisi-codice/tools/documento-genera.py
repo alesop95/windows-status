@@ -32,6 +32,11 @@ consegnare a chi non ha la cartella del tema. Le forme e i colori dei segni acca
 occhielli li assegna il generatore, prendendoli dal tema, perché sono decorazione e non
 contenuto: chi scrive un documento non decide il colore di un quadratino.
 
+Le sezioni si aprono chiuse, che e' la forma delle analisi del codice. Un documento che serve
+aperto, come un report per la direzione, lo dichiara nel frontmatter con `sezioni: aperte`, e
+l'estrattore conserva il campo nel giro chiuso, anche quando vale `chiuse`. Il giro confronta
+il testo, quindi il campo sta dopo titolo, intestazione, etichette, occhiello e sommario.
+
 Il tema non si cabla
 --------------------
 Il percorso del tema è un percorso reale di questa macchina, quindi non sta in un file
@@ -620,7 +625,7 @@ main.querySelectorAll(':scope > section').forEach(function(s){
 var h2=s.querySelector(':scope > h2');
 if(h2){var c=piega(h2,figliDopo(h2,function(){return false}));if(c)sottolivelli(c)}else sottolivelli(s)});
 if(!titoli.length)return;
-titoli.forEach(function(t){t[1].style.transition='none';imposta(t,false)});
+if(document.body.getAttribute('data-sezioni')!=='aperte')titoli.forEach(function(t){t[1].style.transition='none';imposta(t,false)});
 requestAnimationFrame(function(){requestAnimationFrame(function(){titoli.forEach(function(t){t[1].style.transition=''})})});
 var bar=document.createElement('div');bar.className='pieghe-comandi';
 [['Espandi tutto',false],['Comprimi tutto',true]].forEach(function(v){var b=document.createElement('button');b.type='button';b.textContent=v[0];
@@ -635,13 +640,20 @@ def genera(contenuto, tema=None, incorpora=False, con_caratteri=False, rendi=Non
     `rendi` trasforma la fonte di un diagramma in SVG, per difetto con render-diagrams.mjs;
     `diagrammi`, se e' un elenco, riceve le coppie (fonte, SVG) per il controllo delle etichette."""
     campi, righe = frontmatter(contenuto)
+    # Le sezioni chiuse all'apertura sono la forma delle analisi del codice; un documento che
+    # serve aperto, come un report per la direzione, lo dichiara con `sezioni: aperte`
+    # (dal 2026-12-23, L-116 di un progetto istanziato).
+    sezioni = campi.get("sezioni", "chiuse")
+    if sezioni not in ("aperte", "chiuse"):
+        raise ValueError("sezioni: «%s» non e' una forma nota, valgono aperte e chiuse" % sezioni)
     disegnati = diagrammi if diagrammi is not None else []
     forme = forme_del_tema(tema)
 
     testa = ["<!doctype html>", '<html lang="it">', "<head>", '<meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              "<title>%s</title>" % _html.escape(campi.get("titolo", "Documento")),
-             stile(tema, incorpora, con_caratteri), PIEGHE, "</head>", "<body>"]
+             stile(tema, incorpora, con_caratteri), PIEGHE, "</head>",
+             '<body data-sezioni="%s">' % sezioni if "sezioni" in campi else "<body>"]
 
     if campi.get("etichette"):
         testa.append('<div class="utility">' + "".join(
@@ -817,6 +829,13 @@ def autotest():
                 break
 
     prova("la generazione e' deterministica", genera(PROVA) == genera(PROVA))
+    aperte = PROVA.replace("etichette: Etichetta\n---", "etichette: Etichetta\nsezioni: aperte\n---", 1)
+    prova("sezioni aperte: la pagina lo dichiara e il giro lo conserva",
+          '<body data-sezioni="aperte">' in genera(aperte) and giro(aperte)[0])
+    chiuse = PROVA.replace("etichette: Etichetta\n---", "etichette: Etichetta\nsezioni: chiuse\n---", 1)
+    prova("sezioni: chiuse dichiarato chiude il giro", giro(chiuse)[0])
+    prova("senza dichiarazione le sezioni restano chiuse", "<body>" in genera(PROVA) and "data-sezioni" not in genera(PROVA).split("</head>")[1])
+    prova("lo script non chiude le sezioni dichiarate aperte", "getAttribute('data-sezioni')!=='aperte'" in PIEGHE)
     prova("un contenuto senza frontmatter non fa cadere nulla",
           genera("# Solo un titolo\n\nUn paragrafo.\n").count("<section>") == 1)
     prova("un ampersand nel testo non rompe la pagina",

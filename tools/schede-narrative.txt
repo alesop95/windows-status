@@ -1,0 +1,2 @@
+# Schede narrative, senza covers-paths per scelta.
+guida-e-struttura.md

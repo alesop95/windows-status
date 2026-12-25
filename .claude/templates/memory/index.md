@@ -14,14 +14,14 @@ Ambienti:             <solo con una branch per ambiente: commit di produzione e 
 
 ## Stato di verifica delle schede
 
-| Scheda | last-verified | Stato |
+<!-- verifica-schede:tabella:inizio -->
+| Scheda | last-verified-commit | covers-paths |
 |---|---|---|
-| STACK.md | <hash> | <aggiornata / stale / obsoleta> |
-| design-and-security.md | <hash> | <stato> |
-| deployment.md | <hash> | <stato> |
-| dev-testing.md | <hash> | <stato> |
-| current-work.md | <hash> | <stato> |
-| roadmap.md | <hash> | <stato> |
+| STACK.md | <hash> | <numero di percorsi> |
+| deployment.md | <hash> | <numero di percorsi> |
+<!-- verifica-schede:tabella:fine -->
+
+La tabella fra i due marcatori la scrive `python .claude/templates/tools/verifica-schede.py --tabella` dalle schede stesse; lo stato di ciascuna, se serve, si scrive sotto, in prosa.
 
 ## Punto di ripresa
 

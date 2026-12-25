@@ -62,12 +62,26 @@ def test_schema_rejects_existing_unreachable_anchor_with_identical_tree(repo, ke
     assert "STACK.md" in result.stdout
 
 
-@pytest.mark.parametrize("key", ["last-verified-commit", "last-verified"])
-def test_reachable_anchor_is_accepted_from_repository_subdirectory(repo, key):
-    scheda(repo, key, git(repo, "rev-parse", "HEAD"))
+def test_reachable_anchor_is_accepted_from_repository_subdirectory(repo):
+    scheda(repo, "last-verified-commit", git(repo, "rev-parse", "HEAD"))
     result = run(sys.executable, str(TOOLS / "verifica-schede.py"), "--rigoroso", cwd=repo / ".claude")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "schede con covers-paths: 1" in result.stdout
+
+
+def test_non_canonical_key_fails_and_migration_fixes_it_once(repo):
+    """Dal 2026-12-22 `last-verified:` al posto di `last-verified-commit:` è un difetto, e --migra lo corregge."""
+    path = scheda(repo, "last-verified", git(repo, "rev-parse", "HEAD"))
+    result = run(sys.executable, str(TOOLS / "verifica-schede.py"), "--radice", str(repo))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "chiave non canonica" in result.stdout
+    result = run(sys.executable, str(TOOLS / "verifica-schede.py"), "--radice", str(repo), "--migra")
+    assert result.returncode == 0, result.stdout + result.stderr
+    migrato = path.read_bytes()
+    assert b"last-verified-commit:" in migrato
+    result = run(sys.executable, str(TOOLS / "verifica-schede.py"), "--radice", str(repo), "--migra")
+    assert "chiavi migrate a `last-verified-commit:`: 0" in result.stdout
+    assert path.read_bytes() == migrato
 
 
 def test_non_repository_is_not_a_zero_card_success(tmp_path):

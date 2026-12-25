@@ -24,6 +24,11 @@
     "perche": "Fa emergere le affermazioni che invecchiano in silenzio, cioè scadenze scritte in prosa, misure vecchie rispetto alla cadenza dichiarata e incoerenze fra documenti e repository, che nessun `git diff` contraddice mai.",
     "quando_no": "Non si offre a un progetto di solo codice dove ogni affermazione è verificabile eseguendo i test, perché là il posto giusto per un invariante è la suite; senza il registro esce con codice 2 e non dichiara alcun verde."
   },
+  "pacchetto:analisi-codice": {
+    "come": "Si scrive `analisi-codice.json` nella radice dal modello del pacchetto, si scaricano i sorgenti con `sorgenti.py`, poi ogni domanda diventa una ricerca con `ricerca.py nuova`, `mappa` e `genera`, lanciati da `.claude/templates/analisi-codice/tools/`.",
+    "perche": "Risponde a una domanda su un sistema composto da più repository con un'analisi su più livelli: ogni occorrenza degli oggetti coinvolti con link permanente a riga e commit introduttivo, difetti con il commit da `git blame`, pagine con il design system del progetto e sezioni comprimibili.",
+    "quando_no": "Non serve per una domanda su un file solo, a cui basta leggerlo; la ricerca è testuale e non trova le chiamate costruite a runtime, la classificazione per tipo conosce solo gli oggetti di Odoo, e i sorgenti si leggono da GitHub."
+  },
   "pacchetto:anatomy": {
     "come": "`npx skills add wheresryan22/anatomy -g -a claude-code`, poi `/anatomy <idea da spiegare>`; la skill costruisce la figura e la controlla con Chrome.",
     "perche": "Rende visibile un meccanismo come oggetto fatto di parti, che è la forma che una guida d'uso grafica chiede quando deve mostrare come gli strumenti si intrecciano.",
@@ -38,11 +43,6 @@
     "come": "Si aggiunge a `.mcp.json` in radice la configurazione di anki-mcp-server, con Anki desktop aperto e l'add-on AnkiConnect installato, e si chiede all'agente di creare note o condurre sessioni di review.",
     "perche": "Automatizza lo scheduling del ripasso con ripetizione dilazionata invece di tracciarlo solo in `LEARNER_PROFILE.md`, senza telemetria.",
     "quando_no": "Si offre solo a progetti con `learning-agent` attivo e richiede Anki desktop con l'add-on AnkiConnect; se basta solo il loop di ripasso esiste l'alternativa minimale mcp-ankiconnect di samefarrar."
-  },
-  "pacchetto:analisi-codice": {
-    "come": "Si scrive `analisi-codice.json` nella radice dal modello del pacchetto, si scaricano i sorgenti con `sorgenti.py`, poi ogni domanda diventa una ricerca con `ricerca.py nuova`, `mappa` e `genera`, lanciati da `.claude/templates/analisi-codice/tools/`.",
-    "perche": "Risponde a una domanda su un sistema composto da più repository con un'analisi su più livelli: ogni occorrenza degli oggetti coinvolti con link permanente a riga e commit introduttivo, difetti con il commit da `git blame`, pagine con il design system del progetto e sezioni comprimibili.",
-    "quando_no": "Non serve per una domanda su un file solo, a cui basta leggerlo; la ricerca è testuale e non trova le chiamate costruite a runtime, la classificazione per tipo conosce solo gli oggetti di Odoo, e i sorgenti si leggono da GitHub."
   },
   "pacchetto:anonymization": {
     "come": "Si copia `patterns.example.json` nel layer privato come `_notes/.anonymization-patterns.json` con i valori veri e si lancia `python tools/Test-Anonymization.py`, che il progetto può far eseguire a ogni chiusura.",
@@ -104,6 +104,11 @@
     "perche": "Dà una memoria semantica persistente fra sessioni, interamente locale (SQLite e Chroma), con tre livelli di recupero che evitano di far esplodere il contesto al riavvio, per progetti lunghi con storia architetturale e di debug.",
     "quando_no": "Non proporlo dove il progetto vieta che resti memoria fuori dal repository o dove la regola del template impone `.claude/memory/` come unica memoria: l'installatore propone l'accesso a un servizio cloud con periodo di prova a pagamento, la sincronizzazione cloud è opt-in ma le analitiche anonime sono attive di default (`npx claude-mem telemetry disable`), e un secondo agente osservatore consuma token a ogni sessione."
   },
+  "pacchetto:claude-seo": {
+    "come": "Si installa come plugin del client (`/plugin marketplace add AgriciDaniel/claude-seo`, `/plugin install claude-seo@agricidaniel-claude-seo`, `/seo setup`) e si usa con `/seo audit <url>`, `/seo page`, `/seo cluster`, `/seo content-brief`, `/seo schema`, `/seo geo`; i rapporti restano come file nel progetto.",
+    "perche": "Porta in un progetto con un sito l'audit SEO completo e la pianificazione dei contenuti secondo le guide di Google, con un piano di interventi ordinato per impatto e il modo di verificare ciascuno, senza costruire nulla nel template.",
+    "quando_no": "Non serve a un'applicazione senza pagine pubbliche; aggiunge un hook su ogni lettura e scrittura di file finché è attivo; un audit completo lancia fino a 18 agenti e consuma il piano; le estensioni a pagamento e le API di Google vanno configurate a parte; per Codex la portabilità è dichiarata e non provata."
+  },
   "pacchetto:claudecode.nvim": {
     "come": "Si aggiunge il plugin alla configurazione init.lua di Neovim dell'utente, senza file nel progetto, per usare il toggle della finestra flottante.",
     "perche": "Porta in Neovim il protocollo MCP WebSocket delle estensioni ufficiali, con auto-reload dei buffer quando Claude modifica file su disco.",
@@ -145,9 +150,9 @@
     "quando_no": "Si propone solo se gli output dei tool superano regolarmente le decine di migliaia di token, e la licenza è Elastic License 2.0, sorgente disponibile ma non open source."
   },
   "pacchetto:context7": {
-    "come": "Si aggiunge in `.mcp.json` alla radice la configurazione di Context7 e si interroga la documentazione con un singolo trigger.",
+    "come": "Di preferenza dalla riga di comando, identica per Claude Code e Codex e senza costo all'avvio: `npx ctx7 library <nome> <domanda>` e poi `npx ctx7 docs <id> <domanda>`, con una riga in `CLAUDE.md` e in `AGENTS.md` che dice quando usarla. Il server MCP remoto in `.mcp.json`, con la chiave da variabile d'ambiente, si propone solo a chi lo chiede.",
     "perche": "Evita le allucinazioni da documentazione obsoleta fornendo la documentazione aggiornata di librerie e framework con release frequenti.",
-    "quando_no": "Non proporlo per librerie interne o senza documentazione pubblica indicizzata, né dove non si vuole inviare le proprie query a un servizio esterno: il backend, il motore di analisi e quello di scansione sono privati e non stanno nel repository, e senza una chiave API gratuita i limiti di frequenza sono più stretti."
+    "quando_no": "Non proporlo per librerie interne o senza documentazione pubblica indicizzata, né dove non si vuole inviare le proprie query a un servizio esterno: il backend, il motore di analisi e quello di scansione sono privati e non stanno nel repository, e senza una chiave API gratuita i limiti di frequenza sono più stretti. Il piano gratuito vale 1.000 chiamate al mese, poi 20 al giorno, senza repository privati."
   },
   "pacchetto:craft-apps": {
     "come": "Si lancia `craft-apps.py rileva` da `.claude/templates/craft-apps/tools/` per vedere in locale e senza rete quali applicazioni Craft sono installate, poi si usa la loro riga di comando oppure `craft-documento.py` per la ricetta dal Markdown al documento o alle slide con il design del progetto.",
@@ -198,6 +203,11 @@
     "come": "Si istanziano gli strumenti in `tools/` e la skill `studio-didattico`, si adattano percorsi e data di adozione in `tools/didattica.json` e si rigenera l'indice con `python tools/indice-refactor.py`, aggiornando racconto e schede a ogni scelta non ovvia.",
     "perche": "Tiene accanto al registro di che cosa è accaduto un registro del perché una scelta è migliore di un'altra, con quattro presidi contro i modi osservati in cui l'impianto si degrada da solo.",
     "quando_no": "Non si offre a un progetto breve, dove il work-log basta e un secondo registro diventa un obbligo che nessuno onora, né quando il destinatario vuole istruzioni d'uso, che è un manuale operativo e non un racconto del perché."
+  },
+  "pacchetto:documento-stampa": {
+    "come": "Si dichiara il tema in `_notes/.tema.txt` e si lancia `.claude/templates/documento-stampa/tools/documento-stampa.py` su un file Markdown; il PDF nasce accanto o dove dice `--uscita`. Una riga `<!-- modulo -->` ne fa un modulo con caselle e firme, un modulo per pagina.",
+    "perche": "Dà a tutti i progetti un solo modo di fare i documenti da leggere, stampare o firmare, con il design system del progetto e senza valori di marca nello strumento.",
+    "quando_no": "Non serve per le pagine di analisi del codice, che hanno `analisi-codice/tools/documento-genera.py`, né per compilare un documento Word ricevuto da altri."
   },
   "pacchetto:docx-to-docs": {
     "come": "Si esegue `python tools/docx-to-md.py \"sorgente.docx\" --out docs --clean`, comando ri-eseguibile e idempotente che richiede `python-docx` e scrive un file per sezione con `README.md` indice per cartella.",
@@ -364,6 +374,11 @@
     "perche": "Tiene il corpus di fonti fuori dal contesto di Claude e vi fa entrare solo una sintesi citata, evitando il costo e il degrado di qualità di caricare decine di documenti.",
     "quando_no": "Non si propone se il progetto non ha fonti proprie da caricare o se basta la ricerca web della skill `deep-research`; il piano gratuito è solo da browser, con tetto giornaliero di interrogazioni, Claude non pilota NotebookLM e il metodo non è ancora validato su un progetto reale."
   },
+  "pacchetto:obsidian-skills": {
+    "come": "Si dichiara nel `.claude/settings.json` del progetto il marketplace `obsidianmd/obsidian-skills` con il plugin `obsidian@obsidian-skills`, e le stesse tabelle nel `.codex/config.toml` fuori dal blocco generato; `installa-plugin.py` lo installa all'apertura in un processo staccato, e `installa-plugin.py --check` dice su quali account manca.",
+    "perche": "Fa scrivere all'agente nel formato del vault, cioè collegamenti, proprietà, Bases e Canvas, e porta `defuddle` per ridurre una pagina web al solo testo e risparmiare contesto.",
+    "quando_no": "Non a un progetto senza `vault-di-progetto` o `knowledge-wiki`, e non in `plugin-progetto.json`: serve solo dove il proprietario apre il vault in Obsidian."
+  },
   "pacchetto:openalex": {
     "come": "Si aggiunge il connector HTTP `https://mcp.openalex.org/mcp` in `.mcp.json` per Claude Code e in `.codex/config.toml` per Codex, seguendo `templates/academic-researcher/INTEGRAZIONI-TOOL.md`.",
     "perche": "Permette di cercare lavori scientifici, identificatori e citazioni e di risolvere riferimenti bibliografici con query riproducibili.",
@@ -495,7 +510,7 @@
     "quando_no": "Si offre solo a chi usa tmux e tiene tre o più sessioni Claude Code contemporanee, quindi è inutile senza tmux o con una sessione sola."
   },
   "pacchetto:vault-di-progetto": {
-    "come": "Si lancia `python tools/vault-progetto.py crea --ignora` e in Obsidian si apre come vault la cartella `_vault`, poi `verifica` controlla che collegamenti e plugin siano a posto; dopo una passata che sposta i plugin fissati, `aggiorna --rete` li porta alla versione dell'elenco, anche su un vault esistente indicato con `--vault`. Un plugin nuovo si cerca con `cerca`, si misura con `valuta` e entra nell'elenco con `fissa --motivo`.",
+    "come": "Si lancia `python tools/vault-progetto.py crea --ignora` e in Obsidian si apre come vault la cartella `_vault-<nome del progetto>`, poi `verifica` controlla che collegamenti e plugin siano a posto; dopo una passata che sposta i plugin fissati, `aggiorna --rete` li porta alla versione dell'elenco, anche su un vault esistente indicato con `--vault`. Un plugin nuovo si cerca con `cerca`, si misura con `valuta` e entra nell'elenco con `fissa --motivo`.",
     "perche": "La memoria sta sotto `.claude/`, che Obsidian non mostra, e copiarla in una cartella visibile creerebbe due verità: un vault di soli collegamenti fa navigare e modificare i file veri.",
     "quando_no": "Non si propone dove Obsidian non è installato, perché il pacchetto non lo installa, né a un progetto con pochi documenti o su una macchina remota senza interfaccia grafica, e non sostituisce `knowledge-wiki` per costruire un sapere da fonti."
   },
@@ -534,6 +549,11 @@
     "perche": "Porta una macchina noleggiata da un fornitore cloud dallo stato in cui arriva a uno da cui si può rilasciare, smontando il presupposto che l'immagine del fornitore sia già sicura e distinguendo le tre cose che si chiamano backup.",
     "quando_no": "Non copre l'applicazione che girerà sopra, né il salvataggio dei dati, né il presidio, e non sostituisce la via di emergenza fuori banda finché la console del pannello non è stata provata."
   },
+  "pacchetto:web-design-guidelines": {
+    "come": "Si copia la cartella `skills/web-design-guidelines` di `vercel-labs/agent-skills` in `.claude/skills/` e in `.agents/skills/` del progetto, e si chiede la revisione dei file del frontend: i rilievi tornano nella forma file:riga.",
+    "perche": "È la skill di revisione del filone frontend: confronta il codice con le Web Interface Guidelines di Vercel, fra cui accessibilità, fuoco, form, animazione e tipografia, accanto a una sola fonte di riferimento per tipo di progetto.",
+    "quando_no": "Non a un progetto senza interfaccia web, e non insieme a più skill di gusto che si contraddicono: una fonte di riferimento e una skill di revisione bastano."
+  },
   "pacchetto:wshobson-agents": {
     "come": "Si aggiunge il marketplace con /plugin marketplace add wshobson/agents e si installa il plugin voluto con /plugin install <plugin>@claude-code-workflows.",
     "perche": "Fornisce unità curate di agent, skill e comandi slash per dominio (linguaggi, infrastruttura, sicurezza, dati e ML), aggiornate dal marketplace nativo invece di pescare singoli file.",
@@ -549,15 +569,15 @@
     "perche": "Con più alberi di lavoro la memoria versionata descrive la branch e non il progetto, e un albero può leggere per giorni la verità di un'altra branch senza che niente lo segnali.",
     "quando_no": "Non serve in un progetto con un albero solo, e non autorizza a copiare o fondere la memoria fra alberi, che sono proprio le due correzioni che la norma esclude."
   },
-  "skill:cerca-pacchetto": {
-    "come": "L'agente la invoca prima di scrivere a mano uno strumento, un convertitore o un'integrazione, e lancia `python tools/cerca-pacchetto.py <parole>` sul catalogo e sull'indice dei filoni.",
-    "perche": "Evita di ricostruire in un progetto una capacità che il template ha già pronta o ha già deciso, perché fra un gate e l'altro nessuno rilegge il catalogo.",
-    "quando_no": "Non serve per ciò che è specifico del progetto, e non installa niente da sé: propone, e senza una risposta esplicita non istanzia."
-  },
   "skill:analisi-codice": {
     "come": "L'agente la carica quando l'utente chiede a che cosa serve un oggetto del codice, perché un utente vede o non vede qualcosa, o dove è usata una cosa, e conduce la ricerca con gli strumenti del pacchetto `analisi-codice`.",
     "perche": "Una domanda su un oggetto del codice si chiude solo seguendolo in tutti i punti del sistema in cui compare, e la skill fissa un ciclo ripetibile con controlli che rifiutano di pubblicare link rotti o prosa non conforme.",
     "quando_no": "Non si usa per una domanda a cui risponde la lettura di un file solo, né per insegnare una repository a chi la apre, compito di `codebase-learning`."
+  },
+  "skill:cerca-pacchetto": {
+    "come": "L'agente la invoca prima di scrivere a mano uno strumento, un convertitore o un'integrazione, e lancia `python tools/cerca-pacchetto.py <parole>` sul catalogo e sull'indice dei filoni.",
+    "perche": "Evita di ricostruire in un progetto una capacità che il template ha già pronta o ha già deciso, perché fra un gate e l'altro nessuno rilegge il catalogo.",
+    "quando_no": "Non serve per ciò che è specifico del progetto, e non installa niente da sé: propone, e senza una risposta esplicita non istanzia."
   },
   "skill:craft-apps": {
     "come": "L'agente la invoca prima di produrre o convertire un documento, una presentazione, un PDF, un'immagine, un audio o un disegno, e verifica con `python tools/craft-apps.py` quali applicazioni della suite sono installate.",
@@ -604,6 +624,11 @@
     "perche": "Una pipeline copiata intera da un altro progetto porta fasi che qui non servono, mentre una proposta per fasi fa adottare solo quelle che il progetto usa davvero.",
     "quando_no": "Non si attiva per il solo fatto che esista un repository git, né per un progetto che non distribuisce un'applicazione; OpenNext si valuta solo per Next.js su Cloudflare Workers."
   },
+  "skill:progetti-su-vm": {
+    "come": "Si carica quando il progetto gira su una VM o su un server: dice di sviluppare in una cartella dedicata sulla postazione con la macchina che riceve per pull, come spostarvi un progetto sviluppato sulla macchina e come irrobustire la macchina con gli strumenti comuni indicati da ~/.progetti-su-vm.json.",
+    "perche": "Lo sviluppo diretto sulla macchina remota lascia modifiche mai committate, note e credenziali mescolate al codice, e una macchina irrobustita a caso si chiude fuori o si annulla da sola.",
+    "quando_no": "Non serve a un progetto che non gira su una macchina remota, e non sceglie da sé indirizzi o regole: li legge dal file della macchina e dal proprietario."
+  },
   "skill:prove-che-misurano": {
     "come": "Si carica quando si scrive o si valuta una prova, si chiude un difetto, una verifica manuale smentisce una suite verde o si indaga un guasto, e si applica `RIFERIMENTO.md`.",
     "perche": "Una prova può essere verde perché non esercita il difetto che dichiara di coprire, e una suite così toglie a chiunque il motivo di controllare.",
@@ -644,19 +669,9 @@
     "perche": "Un README scritto a mano diverge dal progetto senza che nessuno se ne accorga, mentre le parti generate si verificano a ogni commit.",
     "quando_no": "Non si usa per una semplice modifica a un altro file Markdown, e le parti fra marcatori non si riscrivono a mano."
   },
-  "skill:progetti-su-vm": {
-    "come": "Si carica quando il progetto gira su una VM o su un server: dice di sviluppare in una cartella dedicata sulla postazione con la macchina che riceve per pull, come spostarvi un progetto sviluppato sulla macchina e come irrobustire la macchina con gli strumenti comuni indicati da ~/.progetti-su-vm.json.",
-    "perche": "Lo sviluppo diretto sulla macchina remota lascia modifiche mai committate, note e credenziali mescolate al codice, e una macchina irrobustita a caso si chiude fuori o si annulla da sola.",
-    "quando_no": "Non serve a un progetto che non gira su una macchina remota, e non sceglie da sé indirizzi o regole: li legge dal file della macchina e dal proprietario."
-  },
-  "pacchetto:claude-seo": {
-    "come": "Si installa come plugin del client (`/plugin marketplace add AgriciDaniel/claude-seo`, `/plugin install claude-seo@agricidaniel-claude-seo`, `/seo setup`) e si usa con `/seo audit <url>`, `/seo page`, `/seo cluster`, `/seo content-brief`, `/seo schema`, `/seo geo`; i rapporti restano come file nel progetto.",
-    "perche": "Porta in un progetto con un sito l'audit SEO completo e la pianificazione dei contenuti secondo le guide di Google, con un piano di interventi ordinato per impatto e il modo di verificare ciascuno, senza costruire nulla nel template.",
-    "quando_no": "Non serve a un'applicazione senza pagine pubbliche; aggiunge un hook su ogni lettura e scrittura di file finché è attivo; un audit completo lancia fino a 18 agenti e consuma il piano; le estensioni a pagamento e le API di Google vanno configurate a parte; per Codex la portabilità è dichiarata e non provata."
-  },
-  "pacchetto:documento-stampa": {
-    "come": "Si dichiara il tema in `_notes/.tema.txt` e si lancia `.claude/templates/documento-stampa/tools/documento-stampa.py` su un file Markdown; il PDF nasce accanto o dove dice `--uscita`. Una riga `<!-- modulo -->` ne fa un modulo con caselle e firme, un modulo per pagina.",
-    "perche": "Dà a tutti i progetti un solo modo di fare i documenti da leggere, stampare o firmare, con il design system del progetto e senza valori di marca nello strumento.",
-    "quando_no": "Non serve per le pagine di analisi del codice, che hanno `analisi-codice/tools/documento-genera.py`, né per compilare un documento Word ricevuto da altri."
+  "skill:vault": {
+    "come": "Si carica da sé quando serve sapere perché o quando una cosa è stata decisa, o che cosa dipende da un documento; lancia `vault-progetto.py trova <parole>` e `vicini <file>` dalla copia dei modelli, che leggono le cartelle vere senza Obsidian.",
+    "perche": "La memoria del progetto è già un grafo di documenti che si citano, e senza un comando che lo percorra l'agente rilegge per cartelle e ridecide ciò che era già deciso.",
+    "quando_no": "Non sostituisce la ricerca del token sull'intero repository, che resta il primo passo, e non carica niente all'apertura."
   }
 }

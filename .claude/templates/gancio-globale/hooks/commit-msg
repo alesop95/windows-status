@@ -1,0 +1,8 @@
+#!/bin/sh
+# Gancio commit-msg GLOBALE della macchina, compagno di pre-commit nella stessa cartella
+# ~/.githooks: con core.hooksPath globale git cerca qui anche commit-msg, e senza questo file il
+# controllo delle attribuzioni e della lunghezza dell'oggetto del progetto non girerebbe mai.
+# Delega al commit-msg del progetto quando c'e', con sh; altrimenti non fa niente.
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -f "$root/.githooks/commit-msg" ] || exit 0
+exec sh "$root/.githooks/commit-msg" "$@"

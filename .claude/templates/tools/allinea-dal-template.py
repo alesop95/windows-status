@@ -69,9 +69,10 @@ template fuori da SKILL_SISTEMA, e le guide istanziate sotto docs/<pacchetto>/
 da templates/<pacchetto>/. Per questi tre ultimi vale la stessa regola: si
 aggiorna ciò che il progetto ha già, non si installa ciò che non ha, perché
 quella scelta è del gate dei pacchetti e non dell'allineamento.
-Dove il progetto ha .githooks/pre-commit.d/, vi tiene anche i passi di sistema
-di templates/readme-sync/githooks/pre-commit.d/, come identita-personali, e li
-aggiunge se mancano: una barriera ai dati personali non si lascia a un'installazione a mano.
+Porta in ogni progetto gli hook git di templates/readme-sync/githooks/, cioe'
+.githooks/pre-commit, .githooks/commit-msg e i passi di .githooks/pre-commit.d/, e li
+aggiunge se mancano: una barriera che si installa a mano non si installa. Un progetto
+con .husky/ tiene i propri hook e riceve solo la segnalazione.
 Non tocca mai memory/, context/, settings: quelli descrivono il progetto, e il
 loro allineamento resta un lavoro di lettura. CLAUDE.md lo tocca soltanto con
 --innesco, e soltanto per aggiungere righe.
@@ -96,6 +97,8 @@ import collections
 import difflib
 import hashlib
 import json
+import os
+import re
 import importlib.util
 import subprocess
 import sys
@@ -210,6 +213,10 @@ def file_testa(template: Path) -> dict[str, str]:
         meta, p = riga.split("\t", 1)
         m[p] = meta.split()[2]
     return m
+
+
+# I file che esistono solo nel repository del template e non si importano mai in un progetto.
+SOLO_BUNDLE = (".claude/PROMPT-nuovo-progetto.md", ".claude/PROMPT-allinea-progetto-esistente.md")
 
 
 def gestito(p: str) -> bool:
@@ -399,14 +406,42 @@ FILE_RISOLTI = ".claude/allineamento-risolti.json"
 RISOLTI: dict[str, dict] = {}
 
 
+AG_INIZIO = "<!-- >>> istruzioni del template: generate dalla passata, non modificare -->"
+AG_FINE = "<!-- <<< istruzioni del template -->"
+
+
 def firma_risoluzione(dati):
     """La firma del contenuto fuso è indipendente dalle fini riga del checkout."""
     return hashlib.sha256(lf(dati)).hexdigest()
 
 
+def firma_senza_blocco(dati):
+    """La firma senza il blocco che la passata mantiene in AGENTS.md e senza le righe vuote finali.
+
+    Il passo 8e aggiunge o aggiorna quel blocco anche in un AGENTS.md risolto a mano: con la sola
+    firma del contenuto la risoluzione smetteva di valere alla passata dopo e il conflitto si
+    riapriva ogni volta (/code-review del 2026-12-23). La firma registrata resta quella del contenuto
+    intero, che verifica-milestone ricalcola al commit; questa vale solo al confronto della passata.
+    Per un file che conteneva gia' il blocco quando e' stato risolto, la registrazione conserva anche
+    questa firma in `senza_blocco_sha256`, che verifica-milestone non legge."""
+    testo = lf(dati).decode("utf-8", "replace")
+    # Tutti i blocchi generati, non solo quello del passo 8e: AGENTS.md porta anche l'indice delle
+    # capacita' di codex-parita, e lasciarlo nella firma la cambiava a ogni indice nuovo.
+    testo = re.sub(r"<!-- >>> .*?<!-- <<< [^\n]*?-->", "", testo, flags=re.S)
+    testo = re.sub(r"\n{3,}", "\n\n", testo)
+    return hashlib.sha256((testo.rstrip("\n") + "\n").encode("utf-8")).hexdigest()
+
+
 def risoluzione_valida(percorso, testa_oid, dati):
     voce = RISOLTI.get(percorso, {})
-    return voce.get("testa") == testa_oid and voce.get("locale_sha256_lf") == firma_risoluzione(dati)
+    # Senza la firma del contenuto la voce e' di prima delle firme e si rimisura: la firma senza
+    # blocco da sola non basta a convalidarla.
+    if voce.get("testa") != testa_oid or not voce.get("locale_sha256_lf"):
+        return False
+    # Si confronta anche la firma senza blocco registrata alla risoluzione: il file adottato dalla
+    # proposta porta gia' il blocco, e quando il template lo cambia solo quella combacia ancora.
+    firme = {voce.get("locale_sha256_lf"), voce.get("senza_blocco_sha256")} - {None}
+    return bool(firme & {firma_risoluzione(dati), firma_senza_blocco(dati)})
 
 
 def innesco(template: Path, prj: Path, skill: list[str]) -> tuple[bytes | None, list[str], str]:
@@ -528,11 +563,70 @@ def merge3(locale: bytes, base: bytes, testa: bytes) -> tuple[bytes, int]:
 
 
 def scrivi(dest: Path, dati: bytes):
-    """Scrive conservando la fine riga del file esistente."""
-    if dest.exists() and b"\r\n" in dest.read_bytes():
+    """Scrive conservando la fine riga del file esistente, tranne gli hook di git, sempre in LF.
+
+    Un hook in .githooks gira con sh, che con un CRLF si ferma su `set -eu\\r`; la riga di
+    .gitattributes vale solo dal checkout successivo, quindi la passata non deve conservare il
+    CRLF di un file estratto con autocrlf (revisione 2026-12-22)."""
+    if ".githooks" in dest.parts:
+        dati = lf(dati)
+    elif dest.exists() and b"\r\n" in dest.read_bytes():
         dati = lf(dati).replace(b"\n", b"\r\n")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(dati)
+    # Un hook di primo livello che git deve lanciare da se' ha bisogno del bit di esecuzione sui
+    # sistemi che lo leggono; su Windows os.chmod non lo registra e il gancio globale usa sh.
+    if dest.parent.name == ".githooks" and os.name != "nt":
+        dest.chmod(dest.stat().st_mode | 0o111)
+
+
+def leggi_testo_utente(f: Path):
+    """Il testo di un file del progetto da estendere, o None se non e' UTF-8.
+
+    Un .gitignore scritto da PowerShell 5 con `echo x > .gitignore` e' UTF-16: decodificarlo con
+    sostituzione e riscriverlo in UTF-8 lo rende illeggibile e spegne ogni sua riga. Si legge in
+    modo stretto e, se non e' UTF-8, la riga si aggiunge a mano (/code-review del 2026-12-23).
+    Il BOM, se c'e', si toglie qui e lo rimette chi scrive con `bom_di`."""
+    if not f.is_file():
+        return ""
+    try:
+        return f.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+
+
+def bom_di(f: Path) -> bytes:
+    """Il BOM UTF-8 del file, se lo aveva, da rimettere davanti ai dati riscritti."""
+    return b"\xef\xbb\xbf" if f.is_file() and f.read_bytes()[:3] == b"\xef\xbb\xbf" else b""
+
+
+DECISIONE_PLUGIN = "2026-12-22"
+
+
+def rifiuto_anteriore(voce) -> bool:
+    """Vero solo per un rifiuto con una data ISO anteriore alla decisione sul filone qualita'.
+
+    Un rifiuto senza data, o con una data in un'altra forma, non si sa quando sia stato deciso:
+    si tratta come recente e si rispetta, perche' superarlo per errore spegne una scelta del
+    proprietario e nessuno se ne accorge (/code-review del 2026-12-23)."""
+    data = str(voce.get("data") or "") if isinstance(voce, dict) else ""
+    return (isinstance(voce, dict) and voce.get("stato") == "rifiutato"
+            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", data[:10]) is not None and data[:10] < DECISIONE_PLUGIN)
+
+
+def rifiuti_recenti(prj: Path) -> set:
+    """Pacchetti rifiutati dal gate e da rispettare: dal 2026-12-22 in poi, o senza una data
+    leggibile. Sono decisioni del proprietario che la passata non scavalca."""
+    try:
+        reg = json.loads((prj / ".claude/pacchetti.json").read_bytes().decode("utf-8-sig"))
+        voci = reg.get("pacchetti") or {}
+        return {n for n, v in voci.items() if isinstance(v, dict) and v.get("stato") == "rifiutato"
+                and not rifiuto_anteriore(v)}
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError, AttributeError, UnicodeDecodeError):
+        # Illeggibile non vuol dire senza rifiuti: None, e la passata non forza nessun plugin.
+        return None
 
 
 def segna_consegna(prj: Path, esiti: list, rimuovi: bool, testa: str) -> list[str]:
@@ -567,14 +661,47 @@ def segna_consegna(prj: Path, esiti: list, rimuovi: bool, testa: str) -> list[st
             raise OSError(r.stderr.decode(errors="replace").strip())
         dest = Path(r.stdout.decode("utf-8").strip())
         dest = dest if dest.is_absolute() else prj / dest
+        impronte = {}
+        # Solo cio' che questa corsa ha scritto si rimisura: un file di una corsa precedente che il
+        # progetto ha ritoccato nel frattempo conserva l'impronta di allora, altrimenti la seconda
+        # corsa lo riattribuirebbe alla passata (/code-review del 2026-12-23).
+        questa_corsa = set(scritti)
         if dest.is_file():
             try:
-                scritti |= {v for v in json.loads(dest.read_text(encoding="utf-8-sig")).get("file", []) if isinstance(v, str)}
+                prima = json.loads(dest.read_text(encoding="utf-8-sig"))
+                scritti |= {v for v in prima.get("file", []) if isinstance(v, str)}
+                if isinstance(prima.get("impronte"), dict):
+                    impronte.update(prima["impronte"])
             except (ValueError, AttributeError):
                 pass
+        # Dal 2026-12-23 (L-017, L-064 e L-003 di tre progetti): l'impronta di ogni file com'e' stato
+        # consegnato. verifica-milestone lo considera in sospeso solo finche' il contenuto e' ancora
+        # quello: un file che il progetto ha ritoccato dopo, o nato dopo sotto una cartella generata,
+        # non si attribuisce piu' alla passata. Una cartella si risolve nei file che contiene adesso.
+        import hashlib
+        # Le cartelle generate restano nell'elenco per la sola appartenenza; le impronte vengono dai
+        # file che codex-parita elenca per nome negli esiti.
+        for voce in sorted(questa_corsa):
+            bersagli = [q for q in (prj / voce).rglob("*") if q.is_file()] if voce.endswith("/") else [prj / voce]
+            if voce.endswith("/"):
+                # Una cartella generata non si misura mai per intero: i file che la passata vi scrive o
+                # toglie arrivano per nome dagli esiti di codex-parita, e misurarla tutta dava alla
+                # passata i file che il progetto vi ha aggiunto o cambiato, anche alla prima consegna
+                # dopo una chiusura (/code-review del 2026-12-23).
+                bersagli = []
+            # Una cancellazione della passata in una cartella generata arriva per nome, come RIMOSSO
+            # di codex-parita, e riceve qui sotto l'impronta <assente>. Un file che manca senza un
+            # esito l'ha tolto il progetto e conserva l'impronta di prima (/code-review 2026-12-23).
+            for q in bersagli:
+                rel = q.relative_to(prj).as_posix()
+                if q.is_file():
+                    impronte[rel] = hashlib.sha256(q.read_bytes()).hexdigest()
+                elif not voce.endswith("/"):
+                    impronte[rel] = "<assente>"
         import datetime
         dest.write_text(json.dumps({"scritto": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-                                    "template_head": testa.strip(), "file": sorted(scritti)},
+                                    "template_head": testa.strip(), "file": sorted(scritti),
+                                    "impronte": dict(sorted(impronte.items()))},
                                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     except OSError as err:
         print(f"avviso: elenco della consegna non scritto nella cartella di git del progetto: {err}", file=sys.stderr)
@@ -597,6 +724,10 @@ def main():
     ap.add_argument("--innesco", action="store_true",
                     help="valuta anche le righe di innesco delle skill con RIFERIMENTO.md nel "
                          "CLAUDE.md del progetto; con --applica scrive quelle mancanti")
+    ap.add_argument("--consegna", action="store_true",
+                    help="con --applica, lascia in .git/allineamento-in-sospeso.json l'elenco dei file "
+                         "scritti, che chiude chiudi-allineamento; lo passa allinea-tutti. Senza, i file "
+                         "allineati entrano nel commit della sessione che ha lanciato lo strumento")
     a = ap.parse_args()
     tpl, prj = a.template.resolve(), a.progetto.resolve()
     if a.righe_comuni:
@@ -604,6 +735,14 @@ def main():
     f_risolti = prj / FILE_RISOLTI
     if f_risolti.is_file():
         RISOLTI.update(json.loads(f_risolti.read_text(encoding="utf-8")))
+    # Le risoluzioni registrate prima della firma senza blocco la ricevono qui, se il file su disco e'
+    # ancora quello firmato: senza, la prima passata che vi aggiunge il blocco le riapriva in
+    # conflitto. La registrazione su disco la fa la passata che applica (/code-review del 2026-12-23).
+    for rel_ris, voce_ris in RISOLTI.items():
+        f_ris = prj / rel_ris
+        if (isinstance(voce_ris, dict) and "senza_blocco_sha256" not in voce_ris and voce_ris.get("locale_sha256_lf")
+                and f_ris.is_file() and firma_risoluzione(f_ris.read_bytes()) == voce_ris["locale_sha256_lf"]):
+            voce_ris["senza_blocco_sha256"] = firma_senza_blocco(f_ris.read_bytes())
 
     blob, rinomine = storia(tpl)
     testa = file_testa(tpl)
@@ -676,6 +815,27 @@ def main():
     for p in sorted(testa):
         if gestito(p):
             valuta(p, p, blob.get(p, set()))
+
+    # 1b. file che vivono solo nel bundle del template (L-006 di un progetto istanziato, recepita il
+    # 2026-12-22): chiudi-sessione riconosce il bundle da PACKAGES.md piu' PROMPT-nuovo-progetto.md,
+    # e un progetto installato prima della separazione che li conserva gira ogni chiusura in modo
+    # template, con controlli che falliscono per ragioni del template e non arrivano mai al verde.
+    # Si tolgono come RIMOSSO quando la copia e' intatta; se e' stata cambiata si segnala.
+    if prj != tpl:
+        for p in SOLO_BUNDLE:
+            dest = prj / p
+            if dest.is_file():
+                loc = lf(dest.read_bytes())
+                storici = blob.get(p, set()) | ({testa[p]} if p in testa else set())
+                voce = {"file": p, "template": None}
+                if blob_id(loc) in storici:
+                    voce["esito"] = "RIMOSSO"
+                    voce["nota"] = "file del solo bundle: fa girare chiudi in modo template"
+                else:
+                    voce["esito"] = "LOCALE"
+                    voce["nota"] = ("file del solo bundle con modifiche locali: va tolto a mano, altrimenti "
+                                    "chiudi gira in modo template")
+                esiti.append(voce)
 
     # 2. file locali nel perimetro assenti dalla testa: rinominati, rimossi o locali
     for f in sorted((prj / ".claude").rglob("*")):
@@ -838,10 +998,100 @@ def main():
     # 5b. passi di sistema dell'hook pre-commit, dove il progetto ha .githooks/pre-commit.d/: dal
     # 2026-10-21 il passo identita-personali deve arrivare in ogni progetto che esegue quei passi,
     # perché una barriera ai dati personali che si installa a mano non si installa
-    base_passi = ".claude/templates/readme-sync/githooks/pre-commit.d/"
-    if (prj / ".githooks" / "pre-commit.d").is_dir():
-        for src in sorted(x for x in testa if x.startswith(base_passi)):
-            valuta(".githooks/pre-commit.d/" + src[len(base_passi):], src, blob.get(src, set()))
+    # Dal 2026-12-22 (M2 dell'audit) gli hook arrivano in ogni progetto, non solo dove la cartella
+    # dei passi esisteva gia': revisione, segreti, risoluzioni e attribuzioni nei commit erano
+    # dichiarati dalle regole e non eseguiti in 37 progetti su 45. Li esegue git dove il progetto
+    # imposta core.hooksPath a .githooks, e il gancio globale della macchina dappertutto altrove.
+    # Un progetto con husky tiene i propri hook: lo si segnala e non si scrive niente, perche'
+    # due sistemi di hook nello stesso repository si scavalcano.
+    base_hook = ".claude/templates/readme-sync/githooks/"
+    if (prj / ".husky").is_dir():
+        esiti.append({"file": ".githooks/", "template": None, "esito": "LOCALE",
+                      "nota": "il progetto usa husky: i passi del template si aggiungono al suo gancio a mano"})
+    else:
+        for src in sorted(x for x in testa if x.startswith(base_hook)):
+            dest_hook = ".githooks/" + src[len(base_hook):]
+            # Un hook di primo livello che il progetto ha scritto per conto suo, mai uscito dal
+            # template, non si fonde: darebbe un conflitto a ogni passata e, adottata la versione
+            # del template, toglierebbe i controlli del progetto (revisione 2026-12-22). Si
+            # dichiara, come husky, e i passi del template si aggiungono a mano.
+            locale_hook = prj / dest_hook
+            if "/" not in src[len(base_hook):] and locale_hook.is_file():
+                proprio = lf(locale_hook.read_bytes())
+                if blob_id(proprio) not in {blob_id(lf(leggi_blob(tpl, o))) for o in blob.get(src, set()) | {testa[src]}}:
+                    esiti.append({"file": dest_hook, "template": src, "esito": "LOCALE",
+                                  "nota": "hook proprio del progetto, mai uscito dal template: i passi del template si aggiungono a mano"})
+                    continue
+            valuta(dest_hook, src, blob.get(src, set()))
+            # Un hook uguale al template ma estratto con CRLF non verrebbe mai riscritto, perche'
+            # il confronto ignora il fine riga, e sh resterebbe fermo su `set -eu\r` fino al
+            # checkout successivo: lo si riscrive in LF (/code-review del 2026-12-23).
+            ultima = esiti[-1] if esiti and esiti[-1].get("file") == dest_hook else None
+            if (ultima and ultima.get("esito") == "UGUALE" and locale_hook.is_file()
+                    and b"\r\n" in locale_hook.read_bytes()):
+                ultima.update({"esito": "VECCHIO", "_dati": lf(locale_hook.read_bytes()),
+                               "nota": "hook uguale al template ma con CRLF: riscritto in LF"})
+        # Gli hook non hanno estensione, quindi nessuna regola *.sh li copre: con core.autocrlf
+        # un clone su Windows li scrive con CRLF e `set -eu` seguito da \r ferma sh. Una riga
+        # in .gitattributes li tiene LF; si aggiunge soltanto, senza toccare le altre.
+        riga_attr = ".githooks/** text eol=lf"
+        dest_attr = prj / ".gitattributes"
+        testo_attr = leggi_testo_utente(dest_attr)
+        if testo_attr is None:
+            esiti.append({"file": ".gitattributes", "template": None, "esito": "CONFLITTO",
+                          "nota": "file non UTF-8: la riga «%s» si aggiunge a mano" % riga_attr})
+        elif riga_attr not in testo_attr.splitlines():
+            nl_attr = "\r\n" if "\r\n" in testo_attr else "\n"
+            nuovo_attr = (testo_attr.rstrip("\r\n") + nl_attr * 2 if testo_attr.strip() else "") + \
+                "# Hook git del template: sempre LF, anche su Windows." + nl_attr + riga_attr + nl_attr
+            esiti.append({"file": ".gitattributes", "template": None,
+                          "esito": "VECCHIO" if dest_attr.is_file() else "NUOVO",
+                          "_dati": bom_di(dest_attr) + nuovo_attr.encode("utf-8"), "nota": "riga LF per gli hook git"})
+
+    # 5c. Il livello privato _notes/ deve essere ignorato da git: strumenti come installa-plugin.py vi
+    # scrivono esiti con nomi di account e percorsi, e lo fanno contando su quella riga (revisione di
+    # M3, 2026-12-22). La si aggiunge soltanto se git non ignora gia' un file la' dentro; un file
+    # gia' tracciato resta tracciato, e la riga non lo toglie dall'indice.
+    # Dal 2026-12-23 (L-004 di un progetto istanziato) vale lo stesso per la vista Obsidian, con
+    # qualunque nome scelto per la cartella, e per lo stato personale di Obsidian ovunque: un
+    # progetto che versiona di proposito la configurazione di un proprio vault la tiene, perche'
+    # la riga riguarda solo i file workspace.
+    if prj != tpl and (prj / ".git").exists():
+        private = (("_notes/sonda-allineamento", "_notes/", "Livello privato del sistema di progetto: mai versionato."),
+                   ("_vaultsonda-allineamento/x.md", "_vault*/", "Vista Obsidian del progetto: si ricrea con vault-progetto.py crea."),
+                   ("sonda/.obsidian/workspace.json", "**/.obsidian/workspace*.json", "Stato personale di Obsidian: mai versionato."),
+                   # Le proposte di fusione della passata, con i marcatori di conflitto: un chiudi
+                   # ordinario le avrebbe committate (/code-review del 2026-12-23).
+                   ("sonda.md.conflitto", "*.conflitto", "Proposte di fusione dell'allineamento: si leggono e si cancellano, mai versionate."))
+        def ignorato_dal_progetto(sonda):
+            """Vero solo se a ignorare la sonda e' un .gitignore versionabile: le esclusioni globali della
+            macchina e .git/info/exclude non viaggiano con il clone, e un _notes/ ignorato solo li'
+            resta tracciabile altrove (/code-review del 2026-12-23)."""
+            r = subprocess.run(["git", "-C", str(prj), "-c", "core.excludesFile=", "check-ignore", "-v", "--no-index", sonda],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if r.returncode != 0:
+                return False
+            fonte, _, resto = r.stdout.partition(":")
+            schema = resto.partition(":")[2].split("\t", 1)[0]
+            # Una negazione (!_notes/) e' una corrispondenza per check-ignore -v ma rende il percorso
+            # tracciabile (/code-review del 2026-12-23).
+            return fonte.replace("\\", "/").rsplit("/", 1)[-1] == ".gitignore" and not schema.startswith("!")
+
+        mancanti = [(riga, commento) for sonda, riga, commento in private if not ignorato_dal_progetto(sonda)]
+        if mancanti:
+            dest_ign = prj / ".gitignore"
+            testo_ign = leggi_testo_utente(dest_ign)
+        if mancanti and testo_ign is None:
+            esiti.append({"file": ".gitignore", "template": None, "esito": "CONFLITTO",
+                          "nota": "file non UTF-8: righe da aggiungere a mano: " + ", ".join(r for r, _ in mancanti)})
+        elif mancanti:
+            nl_ign = "\r\n" if "\r\n" in testo_ign else "\n"
+            nuovo_ign = (testo_ign.rstrip("\r\n") + nl_ign * 2 if testo_ign.strip() else "") + \
+                nl_ign.join("# %s%s%s" % (commento, nl_ign, riga) for riga, commento in mancanti) + nl_ign
+            esiti.append({"file": ".gitignore", "template": None,
+                          "esito": "VECCHIO" if dest_ign.is_file() else "NUOVO",
+                          "_dati": bom_di(dest_ign) + nuovo_ign.encode("utf-8"),
+                          "nota": "righe del livello privato: " + ", ".join(r for r, _ in mancanti)})
 
     # Le scelte del gate hanno un contratto di istanza: una copia nel magazzino
     # non sostituisce i file che il progetto ha deciso di usare.
@@ -855,7 +1105,8 @@ def main():
     catalogo_rel = ".claude/templates/PACKAGES.md"
     catalogo = leggi_blob(tpl, testa[catalogo_rel]).decode("utf-8") if catalogo_rel in testa else ""
     assenti = []
-    for nome, origine, destinazione in pacchetti.piano(prj, ricette, testa, assenti):
+    estranei = []
+    for nome, origine, destinazione in pacchetti.piano(prj, ricette, testa, assenti, estranei):
         precedenti = [e for e in esiti if e["file"] == destinazione]
         if any(e.get("template") not in (None, origine) for e in precedenti):
             raise ValueError("destinazione del pacchetto già gestita da un'altra origine: " + destinazione)
@@ -865,6 +1116,10 @@ def main():
 
     # Un pacchetto la cui origine non e' piu' pubblicata non rende il progetto non misurabile:
     # il file resta com'e' e si segnala come conflitto da decidere a mano (L-118, 2026-12-15).
+    for nome, origine, destinazione in estranei:
+        esiti.append({"file": destinazione, "esito": "CONFLITTO", "template": origine,
+                      "nota": "il registro dei pacchetti elenca per " + nome + " un'origine fuori dal pacchetto: "
+                              "voce saltata, il resto della passata prosegue"})
     for nome, origine, destinazione in assenti:
         esiti.append({"file": destinazione, "esito": "CONFLITTO", "template": origine,
                       "nota": "origine del pacchetto " + nome + " assente dalla versione pubblicata: il file resta com'e'"})
@@ -884,7 +1139,10 @@ def main():
     if a.risolto:
         oggi = __import__("datetime").date.today().isoformat()
         for p in a.risolto:
-            p = p.replace("\\", "/").lstrip("./") if not p.startswith(".claude") else p.replace("\\", "/")
+            # Solo il prefisso ./: lstrip toglieva caratteri e rendeva .githooks/x in githooks/x,
+            # che nessun --risolto poteva trovare (/code-review del 2026-12-23).
+            p = p.replace("\\", "/")
+            p = p[2:] if p.startswith("./") else p
             voce = next((e for e in esiti if e["file"] == p and e.get("template") in testa), None)
             f = prj / p
             if voce is None or not f.is_file():
@@ -894,7 +1152,8 @@ def main():
                 print(f"errore: --risolto {p}: il file contiene ancora marcatori di conflitto", file=sys.stderr)
                 sys.exit(2)
             RISOLTI[p] = {"testa": testa[voce["template"]], "il": oggi,
-                          "locale_sha256_lf": firma_risoluzione(f.read_bytes())}
+                          "locale_sha256_lf": firma_risoluzione(f.read_bytes()),
+                          "senza_blocco_sha256": firma_senza_blocco(f.read_bytes())}
             voce["esito"], voce["nota"] = "RISOLTO", f"risolto a mano il {oggi}; contenuto firmato e incluso nel perimetro"
             voce["_dati"] = f.read_bytes()
             voce.pop("_dati_conflitto", None)
@@ -940,7 +1199,14 @@ def main():
     # blocco porta il catalogo e non esegue il gate, riservato al proprietario, e senza una
     # riga letta in sessione un progetto non lo faceva mai (L-002 di un progetto istanziato, 2026-11-20).
     try:
-        stato_gate = pacchetti.gate(prj, catalogo)
+        # I segnali dei settori vengono dalla stessa versione pubblicata del catalogo, non
+        # dall'albero di lavoro accanto allo strumento (revisione di M4, 2026-12-22).
+        # Un settori.json pubblicato e malformato non si tratta come assente: il debito del gate
+        # risulterebbe zero invece che non calcolato. Si valida come fa carica_settori e l'errore
+        # diventa il CONFLITTO «gate non calcolabile» qui sotto (/code-review del 2026-12-23).
+        settori_pub = (pacchetti.valida_settori(json.loads(leggi_blob(tpl, testa[pacchetti.SETTORI]).decode("utf-8-sig")))
+                       if pacchetti.SETTORI in testa else None)
+        stato_gate = pacchetti.gate(prj, catalogo, settori_pub)
     except (OSError, ValueError, TypeError) as errore:
         stato_gate = None
         esiti.append({"file": pacchetti.REGISTRO, "esito": "CONFLITTO", "nota": "gate non calcolabile: " + str(errore)})
@@ -997,11 +1263,14 @@ def main():
 
     # 8c. i plugin del filone qualita' del codice, dichiarati nel progetto e non nell'account, cosi'
     # che Claude Code li proponga a chi apre il progetto su qualunque macchina. Decisione del
-    # proprietario del 2026-12-22. Si aggiungono marketplace e plugin mancanti; un plugin che il
-    # progetto ha messo a false resta spento, perche' e' una scelta sua. Il passo legge il
+    # proprietario del 2026-12-22. Si aggiungono marketplace e plugin mancanti, e un plugin che il
+    # progetto aveva messo a false si riaccende: resta spento solo se rifiutato al gate dopo la
+    # decisione, come spiega il commento piu' sotto. Il passo legge il
     # settings.json gia' fuso dal passo 8b, se c'e', cosi' i due passi non si scavalcano.
-    dichiarati = tpl / ".claude/templates/plugin-progetto.json"
-    if dichiarati.is_file():
+    # Dalla versione pubblicata, come ogni altro file della passata (revisione 2026-12-22).
+    rel_dichiarati = ".claude/templates/plugin-progetto.json"
+    if rel_dichiarati in testa:
+        dichiarati_testo = leggi_blob(tpl, testa[rel_dichiarati]).decode("utf-8-sig")
         rel_set = ".claude/settings.json"
         dest_set = prj / rel_set
         prec = next((e for e in esiti if e.get("file") == rel_set and "_dati" in e), None)
@@ -1009,14 +1278,25 @@ def main():
             base = (prec["_dati"].decode("utf-8") if prec else
                     dest_set.read_bytes().decode("utf-8-sig") if dest_set.is_file() else "")
             dati = json.loads(base) if base.strip() else {}
-            voluti = json.loads(dichiarati.read_text(encoding="utf-8"))
+            voluti = json.loads(dichiarati_testo)
             prima = json.dumps(dati, sort_keys=True)
             mercati = dati.setdefault("extraKnownMarketplaces", {})
             for nome, sorgente in voluti.get("extraKnownMarketplaces", {}).items():
                 mercati.setdefault(nome, sorgente)
+            # Decisione del proprietario del 2026-12-22: il filone qualita' vale in tutti i progetti e
+            # prevale sui rifiuti precedenti del gate. Un plugin spento dal progetto si riaccende; il
+            # rifiuto in .claude/pacchetti.json diventa adottato con la traccia di cio' che era prima.
             attivi = dati.setdefault("enabledPlugins", {})
+            recenti_8c = rifiuti_recenti(prj)
+            if recenti_8c is None:
+                raise ValueError(".claude/pacchetti.json illeggibile, i rifiuti del gate non si leggono")
             for plugin in voluti.get("enabledPlugins", []):
-                attivi.setdefault(plugin, True)
+                if plugin.split("@", 1)[0] in recenti_8c:
+                    # Si spegne anche se una passata precedente l'aveva acceso: il rifiuto e' piu'
+                    # recente, e il blocco di Codex qui sotto lo scrive spento allo stesso modo.
+                    attivi[plugin] = False
+                else:
+                    attivi[plugin] = True
             if json.dumps(dati, sort_keys=True) != prima:
                 nuovo = (json.dumps(dati, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
                 if prec:
@@ -1026,16 +1306,61 @@ def main():
                     esiti.append({"file": rel_set, "template": None,
                                   "esito": "VECCHIO" if dest_set.is_file() else "NUOVO", "_dati": nuovo,
                                   "nota": "plugin del filone qualita' del codice"})
+            plugin_fusi = True
         except (ValueError, UnicodeDecodeError) as e:
+            plugin_fusi = False
             esiti.append({"file": rel_set, "template": None, "esito": "CONFLITTO",
                           "nota": f"settings.json non leggibile ({e}): plugin non fusi"})
-        # Lo stesso elenco per Codex, che legge marketplace e plugin da .codex/config.toml del
-        # progetto fidato (provato il 2026-12-22 con Codex 0.172: dopo `codex plugin marketplace
-        # upgrade` i quattro plugin risultano installati e attivi). Si scrive un blocco delimitato;
+        rel_pac = ".claude/pacchetti.json"
+        dest_pac = prj / rel_pac
+        # Il registro dice adottato solo se il plugin e' stato davvero acceso nel settings.json.
+        # Se un passo precedente ha gia' in coda una versione del registro, la migrazione si applica
+        # sopra quella: saltarla lasciava i rifiuti vecchi mentre settings.json e Codex accendevano
+        # il plugin (/code-review del 2026-12-23).
+        prec_pac = next((e for e in esiti if e.get("file") == rel_pac and "_dati" in e), None)
+        if plugin_fusi and (prec_pac is not None or dest_pac.is_file()):
+            try:
+                grezzo_pac = (prec_pac["_dati"] if prec_pac is not None else dest_pac.read_bytes()).decode("utf-8-sig")
+                reg = json.loads(grezzo_pac)
+                voci_pac = reg.get("pacchetti") if isinstance(reg, dict) else None
+                cambiati = []
+                if isinstance(voci_pac, dict):
+                    for plugin in json.loads(dichiarati_testo).get("enabledPlugins", []):
+                        nome = plugin.split("@", 1)[0]
+                        voce = voci_pac.get(nome)
+                        # Solo i rifiuti anteriori alla decisione: uno registrato dopo e' una decisione
+                        # nuova del proprietario e resta. Della voce di prima si conserva tutto.
+                        if rifiuto_anteriore(voce):
+                            voci_pac[nome] = {"stato": "adottato", "data": "2026-12-22",
+                                              "motivo": "decisione del proprietario: il filone qualita' del codice vale in tutti i progetti",
+                                              "superato": dict(voce)}
+                            cambiati.append(nome)
+                if cambiati:
+                    nl_pac = "\r\n" if "\r\n" in grezzo_pac else "\n"
+                    testo_pac = json.dumps(reg, indent=2, ensure_ascii=False) + "\n"
+                    nota_pac = "rifiuti superati dalla decisione del 2026-12-22: " + ", ".join(cambiati)
+                    if prec_pac is not None:
+                        prec_pac["_dati"] = testo_pac.replace("\n", nl_pac).encode("utf-8")
+                        prec_pac["nota"] = (prec_pac.get("nota") + "; " if prec_pac.get("nota") else "") + nota_pac
+                    else:
+                        esiti.append({"file": rel_pac, "template": None, "esito": "VECCHIO",
+                                      "_dati": testo_pac.replace("\n", nl_pac).encode("utf-8"), "nota": nota_pac})
+            except (OSError, ValueError, UnicodeDecodeError) as e:
+                esiti.append({"file": rel_pac, "template": None, "esito": "CONFLITTO",
+                              "nota": f"pacchetti.json non leggibile ({e}): rifiuti dei plugin non superati"})
+        # Lo stesso elenco per Codex. Misurato il 2026-12-22 con Codex 0.172 su un CODEX_HOME e un
+        # marketplace di prova: [marketplaces] e [plugins] del .codex/config.toml di un progetto
+        # fidato si leggono (`codex plugin marketplace list` li mostra, in un progetto non fidato no),
+        # ma `enabled = true` non installa: lo fa `codex plugin add`, che installa-plugin.py lancia
+        # e verifica con `codex plugin list`. Si scrive un blocco delimitato;
         # il resto del file resta del progetto, e una tabella che il progetto definisce gia' fuori
         # dal blocco non si ripete, perche' TOML non ammette tabelle doppie.
         try:
-            voluti = json.loads(dichiarati.read_text(encoding="utf-8"))
+            if not plugin_fusi:
+                # Senza settings.json letto il registro resta com'e': accendere i plugin solo in Codex
+                # metterebbe in disaccordo i due client e il registro (/code-review del 2026-12-23).
+                raise ValueError("settings.json non leggibile, plugin per Codex non scritti finche' non si legge")
+            voluti = json.loads(dichiarati_testo)
             rel_cx = ".codex/config.toml"
             dest_cx = prj / rel_cx
             grezzo = dest_cx.read_bytes().decode("utf-8-sig") if dest_cx.is_file() else ""
@@ -1052,9 +1377,16 @@ def main():
                 if repo and f"[marketplaces.{nome}]" not in fuori:
                     righe += ["", f"[marketplaces.{nome}]", 'source_type = "git"',
                               f'source = "https://github.com/{repo}.git"']
+            recenti = rifiuti_recenti(prj)
+            if recenti is None:
+                raise ValueError(".claude/pacchetti.json illeggibile, i rifiuti del gate non si leggono")
+            def tabella_vera(testata, dove):
+                """La testata a inizio riga, non dentro un commento (/code-review del 2026-12-23)."""
+                return re.search(r"(?m)^[ \t]*" + re.escape(testata) + r"[ \t]*$", dove) is not None
             for plugin in voluti.get("enabledPlugins", []):
-                if f'[plugins."{plugin}"]' not in fuori:
-                    righe += ["", f'[plugins."{plugin}"]', "enabled = true"]
+                if not tabella_vera(f'[plugins."{plugin}"]', fuori):
+                    acceso = "false" if plugin.split("@", 1)[0] in recenti else "true"
+                    righe += ["", f'[plugins."{plugin}"]', f"enabled = {acceso}"]
             righe.append(FINE)
             blocco = "\n".join(righe) + "\n"
             if INIZIO in testo and FINE in testo:
@@ -1062,6 +1394,23 @@ def main():
                 nuovo_cx = testo[:i] + blocco.rstrip("\n") + testo[j:]
             else:
                 nuovo_cx = (testo.rstrip("\n") + "\n\n" if testo.strip() else "") + blocco
+            # Una tabella del plugin che il progetto definisce fuori dal blocco non si ripete, ma si
+            # riaccende: la decisione del 2026-12-22 prevale anche su un enabled = false del progetto.
+            # Un rifiuto recente la spegne allo stesso modo, perche' i due client non divergano
+            # (/code-review del 2026-12-23).
+            for plugin in voluti.get("enabledPlugins", []):
+                testata = f'[plugins."{plugin}"]'
+                # La testata vera, a inizio riga: un commento che la nomina non conta (/code-review 2026-12-23).
+                m_tab = re.search(r"(?m)^[ \t]*" + re.escape(testata) + r"[ \t]*$", nuovo_cx)
+                if tabella_vera(testata, fuori) and m_tab is not None:
+                    valore = "false" if plugin.split("@", 1)[0] in recenti else "true"
+                    k = m_tab.end()
+                    fine_tab = nuovo_cx.find("\n[", k)
+                    fine_tab = len(nuovo_cx) if fine_tab < 0 else fine_tab
+                    corpo = re.sub(r"(?m)^(\s*enabled\s*=\s*)(?:true|false)\b", r"\g<1>" + valore, nuovo_cx[k:fine_tab])
+                    if not re.search(r"(?m)^\s*enabled\s*=", corpo):
+                        corpo = "\nenabled = " + valore + corpo
+                    nuovo_cx = nuovo_cx[:k] + corpo + nuovo_cx[fine_tab:]
             if nuovo_cx != testo:
                 esiti.append({"file": rel_cx, "template": None,
                               "esito": "VECCHIO" if dest_cx.is_file() else "NUOVO",
@@ -1070,6 +1419,131 @@ def main():
         except (OSError, UnicodeDecodeError, ValueError) as e:
             esiti.append({"file": ".codex/config.toml", "template": None, "esito": "CONFLITTO",
                           "nota": f".codex/config.toml non leggibile ({e}): plugin per Codex non scritti"})
+
+    # 8d. gli hook di sessione dichiarati in hook-progetto.json: cassetta delle sessioni e controllo
+    # delle applicazioni Craft. Dal 2026-12-22 stanno nel progetto e non solo negli account, cosi'
+    # partono con qualunque account e su qualunque macchina. Si fondono sopra il settings.json gia'
+    # scritto dai passi 8b e 8c, e solo quando lo strumento che chiamano esiste nel progetto.
+    rel_dich_hook = ".claude/templates/hook-progetto.json"
+    # Niente condizione sulla cartella .claude: in un progetto nuovo nasce in questa stessa passata,
+    # e con quella condizione gli hook arrivavano solo alla seconda (trovato dalla prova di M2).
+    if rel_dich_hook in testa:
+        rel_set = ".claude/settings.json"
+        try:
+            voci = json.loads(leggi_blob(tpl, testa[rel_dich_hook]).decode("utf-8-sig")).get("hook", [])
+            prec = next((e for e in esiti if e.get("file") == rel_set and "_dati" in e), None)
+            dest_set = prj / rel_set
+            if prec is not None:
+                base = prec["_dati"].decode("utf-8") if isinstance(prec["_dati"], bytes) else prec["_dati"]
+            else:
+                base = dest_set.read_text(encoding="utf-8-sig") if dest_set.is_file() else ""
+            dati = json.loads(base) if base.strip() else {}
+            prima = json.dumps(dati, sort_keys=True)
+            hooks = dati.setdefault("hooks", {})
+            # Conta anche lo strumento che questa stessa passata sta per scrivere, altrimenti in un
+            # progetto nuovo l'hook arriverebbe solo alla passata dopo e la prima non sarebbe idempotente.
+            in_arrivo = {e.get("file") for e in esiti if e.get("esito") not in ("CONFLITTO", "RIMOSSO", "UGUALE")}
+            for v in voci:
+                if not ((prj / v["richiede"]).is_file() or v["richiede"] in in_arrivo):
+                    continue
+                marca = Path(v["richiede"]).name
+                comando = ("if python3 -c '' >/dev/null 2>&1; then PY=python3; else PY=python; fi; "
+                           f"\"$PY\" \"$CLAUDE_PROJECT_DIR/{v['richiede']}\" {v['argomenti']} || true")
+                gruppi = [g for g in hooks.get(v["evento"], [])
+                          if not any(marca in str(h.get("command", "")) and v["argomenti"].split()[0] in str(h.get("command", ""))
+                                     for h in (g.get("hooks") or []))]
+                gruppo = {"hooks": [{"type": "command", "command": comando, "timeout": v["timeout"]}]}
+                if v.get("matcher"):
+                    gruppo = {"matcher": v["matcher"], **gruppo}
+                # Il gruppo della memoria di sessione resta ultimo, come lo mette il passo 8b:
+                # altrimenti la passata dopo lo risposterebbe e non sarebbe idempotente.
+                mem = [g for g in gruppi if "memoria-sessione.py" in json.dumps(g)]
+                hooks[v["evento"]] = [g for g in gruppi if g not in mem] + [gruppo] + mem
+            if json.dumps(dati, sort_keys=True) != prima:
+                nuovo = (json.dumps(dati, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+                if prec is not None:
+                    prec["_dati"] = nuovo
+                else:
+                    esiti.append({"file": rel_set, "template": None,
+                                  "esito": "VECCHIO" if dest_set.is_file() else "NUOVO", "_dati": nuovo,
+                                  "nota": "hook di sessione del progetto (cassetta, Craft)"})
+        except (OSError, ValueError, KeyError, UnicodeDecodeError) as e:
+            esiti.append({"file": rel_set, "template": None, "esito": "CONFLITTO",
+                          "nota": f"hook-progetto non fusi ({e})"})
+
+    # 8e. un blocco delimitato in AGENTS.md, che il template mantiene. Dal 2026-12-22 (M6g
+    # dell'audit): AGENTS.md e' del progetto e la passata non lo riscrive, quindi una istruzione
+    # nuova per Codex arrivava solo ai progetti creati dopo. Il blocco porta le sole istruzioni che
+    # devono valere ovunque; il resto del file resta del progetto. Si scrive solo dove AGENTS.md
+    # esiste gia', perche' se manca lo crea codex-parita dal modello e un file con il solo blocco
+    # gli impedirebbe di farlo: in un progetto nuovo il blocco arriva alla passata successiva.
+    def voce_blocco_agents(solo_disco=False):
+        """L'esito che porta il blocco in AGENTS.md, o None se e' gia' com'e' o il file manca.
+
+        Il testo del blocco viene dalla versione pubblicata del template, come ogni altro file della
+        passata: un blocco modificato e non committato non arriva ai progetti (revisione 2026-12-22).
+        Con solo_disco il punto di partenza e' il file appena scritto, non la voce di un passo
+        precedente: serve dopo codex-parita, la cui voce porta il modello senza blocco."""
+        rel_blocco = ".claude/templates/agents-blocco.md"
+        dest_ag = prj / "AGENTS.md"
+        if rel_blocco not in testa or prj == tpl:
+            return None
+        INIZIO_AG, FINE_AG = AG_INIZIO, AG_FINE
+        corpo = leggi_blob(tpl, testa[rel_blocco]).decode("utf-8").replace("\r\n", "\n").strip("\n")
+        blocco = INIZIO_AG + "\n\n" + corpo + "\n\n" + FINE_AG
+
+        def con_blocco(dati):
+            """I byte di un AGENTS.md con il blocco al suo posto, nel fine riga del file; None se e' gia' com'e'."""
+            grezzo = dati.decode("utf-8-sig")
+            nl = "\r\n" if "\r\n" in grezzo else "\n"
+            testo = grezzo.replace("\r\n", "\n")
+            n_ini, n_fin = testo.count(INIZIO_AG), testo.count(FINE_AG)
+            # Solo una coppia completa e in ordine si sostituisce; senza marcatori il blocco si
+            # aggiunge. Un marcatore orfano, doppio o invertito e' un conflitto: sostituire da un
+            # inizio orfano alla fine di un blocco successivo cancellava il testo del progetto
+            # in mezzo (/code-review del 2026-12-23).
+            if n_ini == 1 and n_fin == 1 and testo.index(INIZIO_AG) < testo.index(FINE_AG):
+                i, j = testo.index(INIZIO_AG), testo.index(FINE_AG) + len(FINE_AG)
+                nuovo_ag = testo[:i] + blocco + testo[j:]
+            elif n_ini == 0 and n_fin == 0:
+                nuovo_ag = testo.rstrip("\n") + "\n\n" + blocco + "\n"
+            else:
+                raise ValueError("marcatori del blocco del template incompleti o fuori ordine, da sistemare a mano")
+            return None if nuovo_ag == testo else nuovo_ag.replace("\n", nl).encode("utf-8")
+
+        try:
+            if not solo_disco:
+                # Un conflitto del passo 6b lascia AGENTS.md com'e': il blocco va nella proposta
+                # .conflitto, cosi' chi la adotta non lo perde, e il file si tocca dopo la scelta.
+                conflitto = next((e for e in esiti if e.get("file") == "AGENTS.md" and e.get("esito") == "CONFLITTO"), None)
+                if conflitto is not None:
+                    if conflitto.get("_dati_conflitto"):
+                        conflitto["_dati_conflitto"] = con_blocco(conflitto["_dati_conflitto"]) or conflitto["_dati_conflitto"]
+                    return None
+                # Il passo 6b fonde gia' AGENTS.md con il modello: se ha prodotto un testo, il blocco
+                # si applica sopra quello e la voce si aggiorna, perche' una seconda voce sullo stesso
+                # file sovrascriverebbe la fusione con la copia vecchia.
+                prec = next((e for e in esiti if e.get("file") == "AGENTS.md" and "_dati" in e), None)
+                if prec is not None:
+                    dati = con_blocco(prec["_dati"])
+                    if dati is not None:
+                        prec["_dati"] = dati
+                        prec["nota"] = (prec.get("nota") + "; " if prec.get("nota") else "") + "con il blocco del template"
+                    return None
+            if not dest_ag.is_file():
+                return None
+            dati = con_blocco(dest_ag.read_bytes())
+            if dati is None:
+                return None
+            return {"file": "AGENTS.md", "template": None, "esito": "VECCHIO", "_dati": dati,
+                    "nota": "istruzioni del template per Codex, blocco delimitato"}
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            return {"file": "AGENTS.md", "template": None, "esito": "CONFLITTO",
+                    "nota": f"AGENTS.md non trattabile ({e}): blocco del template non scritto"}
+
+    v_ag = voce_blocco_agents()
+    if v_ag:
+        esiti.append(v_ag)
 
     # applicazione
     if a.applica:
@@ -1111,8 +1585,62 @@ def main():
             codex_parita.applica(prj, [v for v in voci_cx if v["esito"] in ("NUOVO", "VECCHIO")
                                        or (v["esito"] == "RIMOSSO" and a.rimuovi)])
         esiti.extend(voci_cx)
+        # L'indice delle capacita' in AGENTS.md (M5 dell'audit del 2026-12-22): se un passo
+        # precedente ha gia' una voce per AGENTS.md, quella di codex-parita e' stata scartata qui
+        # sopra e con lei il blocco dell'indice, che arrivava solo alla passata dopo. Lo si applica
+        # sopra la voce che resta, e con --applica anche sul file, che quella voce ha gia' scritto.
+        if "AGENTS.md" in gia and hasattr(codex_parita, "agents_con_indice"):
+            for e in esiti:
+                if e.get("file") == "AGENTS.md" and "_dati" in e and e["esito"] not in ("CONFLITTO", "UGUALE"):
+                    nuovo_ag = codex_parita.agents_con_indice(prj, e["_dati"].decode("utf-8")).encode("utf-8")
+                    if nuovo_ag != e["_dati"]:
+                        e["_dati"] = nuovo_ag
+                        if a.applica:
+                            scrivi(prj / "AGENTS.md", nuovo_ag)
+        # Un AGENTS.md appena nato dal modello riceve il blocco del passo 8e nella stessa passata:
+        # altrimenti lo riceveva alla seconda, e la seconda corsa cambiava un file.
+        if a.applica and any(v["file"] == "AGENTS.md" and v["esito"] == "NUOVO" for v in voci_cx):
+            v_ag = voce_blocco_agents(solo_disco=True)
+            if v_ag and "_dati" in v_ag:
+                scrivi(prj / "AGENTS.md", v_ag["_dati"])
 
-    if a.applica:
+    # La firma di un file risolto a mano si prende sul contenuto che la passata scrive davvero: i
+    # passi 8e e dell'indice aggiungono a AGENTS.md il blocco dopo la firma, e il commit si fermava
+    # su «la risoluzione e il contenuto fuso non sono nello stesso commit» (/code-review 2026-12-23).
+    # Solo con --applica: senza, la passata non scrive niente e la firma resta quella del disco.
+    # Vale anche per una risoluzione registrata in una corsa senza --applica e accettata qui per la
+    # sola firma senza blocco: se questa corsa riscrive il blocco, la firma registrata si aggiorna,
+    # altrimenti il commit che porta registro e file si fermava (/code-review del 2026-12-23).
+    if a.applica and RISOLTI:
+        rifirmati = False
+        for e in esiti:
+            if "_dati" not in e or e.get("file") not in RISOLTI:
+                continue
+            voce_ris = RISOLTI[e["file"]]
+            solo_blocco = (e["file"] == "AGENTS.md" and e.get("esito") in ("VECCHIO", "MERGE")
+                           and voce_ris.get("senza_blocco_sha256") == firma_senza_blocco(e["_dati"]))
+            if (e.get("esito") == "RISOLTO" and a.risolto) or solo_blocco:
+                finale = {"locale_sha256_lf": firma_risoluzione(e["_dati"]),
+                          "senza_blocco_sha256": firma_senza_blocco(e["_dati"])}
+                if any(RISOLTI[e["file"]].get(k) != v for k, v in finale.items()):
+                    RISOLTI[e["file"]].update(finale)
+                    rifirmati = True
+        if rifirmati:
+            f_risolti.parent.mkdir(parents=True, exist_ok=True)
+            f_risolti.write_text(json.dumps(dict(sorted(RISOLTI.items())), ensure_ascii=False, indent=2) + "\n",
+                                 encoding="utf-8", newline="\n")
+            voce_reg = next((e for e in esiti if e.get("file") == FILE_RISOLTI and "_dati" in e), None)
+            if voce_reg is not None:
+                voce_reg["_dati"] = f_risolti.read_bytes()
+            else:
+                esiti.append({"file": FILE_RISOLTI, "esito": "VECCHIO", "_dati": f_risolti.read_bytes(),
+                              "nota": "firma della risoluzione aggiornata sul blocco riscritto"})
+
+    # Dal 2026-12-23 (L-030, L-077, L-006, L-056 e L-097 di quattro progetti): il marcatore lo
+    # lascia solo la passata in blocco, che chiudi-allineamento sa chiudere. Un allineamento
+    # lanciato dal progetto lo armava lo stesso, e chiudi rimandava a uno strumento che quella
+    # corsa non la conosce: i file restavano bloccati fra due strumenti.
+    if a.applica and a.consegna:
         segna_consegna(prj, esiti, a.rimuovi, stato_template.git(tpl, "rev-parse", "HEAD"))
 
     stato_pacchetti = pacchetti.audit(prj, ricette, catalogo)
@@ -1127,9 +1655,10 @@ def main():
     ordine = ["CONFLITTO", "SUPERATO", "MERGE", "RISOLTO", "SPOSTATO", "RIMOSSO", "SCOLLEGATO", "VECCHIO", "NUOVO", "INNESCO", "PACCHETTI", "ADATTATO", "LOCALE", "UGUALE"]
     conta = {k: sum(1 for e in esiti if e["esito"] == k) for k in ordine}
     for k in ordine:
-        if k in ("UGUALE", "ADATTATO", "LOCALE"):
+        if k in ("UGUALE", "ADATTATO"):
             continue
-        for e in (x for x in esiti if x["esito"] == k):
+        # un LOCALE si stampa solo quando porta una nota da leggere (oggi: un file del solo bundle)
+        for e in (x for x in esiti if x["esito"] == k and (k != "LOCALE" or x.get("nota"))):
             extra = f" -> {e['template']}" if k == "SPOSTATO" else ""
             nota = f"  ({e['nota']})" if e.get("nota") else ""
             n = f" [{e['conflitti']} conflitti]" if e.get("conflitti") else ""

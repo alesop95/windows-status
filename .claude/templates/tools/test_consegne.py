@@ -144,6 +144,68 @@ class ConsegneTests(unittest.TestCase):
         self.cli('rilascia', '--id', claim['id'], '--operatore', 'collaboratore-b', '--nota', '.claude/memory/progress.md')
         self.assertEqual(self.cli('elenca')['in_carico'], [])
 
+    def test_keyed_delivery_is_idempotent_while_pending(self):
+        data = json.loads(self.payload.read_text())
+        data['chiave'] = 'verifica-schede:arretrato'
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        first = self.deposit()
+        second = self.deposit()
+        self.assertEqual(second['id'], first['id'])
+        self.assertTrue(second['gia_presente'])
+        self.assertEqual(len(list((self.root / '.claude/memory/consegne').glob('*.json'))), 1)
+        self.assertEqual(self.cli('elenca', ok=1)['pendenti'][0]['chiave'], 'verifica-schede:arretrato')
+
+    def test_keyed_delivery_is_deposited_again_after_reconciliation(self):
+        data = json.loads(self.payload.read_text())
+        data['chiave'] = 'verifica-schede:arretrato'
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        first = self.deposit()
+        self.cli('riconcilia', '--id', first['id'], '--sha256', first['sha256'], '--nota', '.claude/memory/progress.md')
+        second = self.deposit()
+        self.assertNotEqual(second['id'], first['id'])
+        self.assertNotIn('gia_presente', second)
+
+    def test_unkeyed_deliveries_stay_distinct(self):
+        self.assertNotEqual(self.deposit()['id'], self.deposit()['id'])
+
+    def test_keyed_delivery_with_invalid_content_is_an_error_even_if_key_is_pending(self):
+        data = json.loads(self.payload.read_text())
+        data['chiave'] = 'verifica-schede:arretrato'
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        self.deposit()
+        data['prossimi_passi'] = []
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        self.cli('deposita', '--file', str(self.payload), ok=2)
+
+    def test_keyed_delivery_is_not_blocked_by_an_unrelated_bad_record(self):
+        folder = self.root / '.claude/memory/consegne'
+        self.deposit()
+        (folder / ('f' * 32 + '.json')).write_text('{', encoding='utf-8')
+        data = json.loads(self.payload.read_text())
+        data['chiave'] = 'verifica-schede:arretrato'
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        first = self.deposit()
+        self.assertEqual(first['errori_registro'], 1)
+        second = self.deposit()
+        self.assertEqual(second['id'], first['id'])
+        self.assertTrue(second['gia_presente'])
+
+    def test_workstation_path_in_text_is_rejected(self):
+        # L-137 di un progetto istanziato (2026-12-23): il registro e' tracciato.
+        for campo, valore in (('sintesi', 'Vedi C:/Users/qualcuno/note.md'), ('titolo', 'Da /home/qualcuno/x'),
+                              ('prossimi_passi', ['Aprire D:\\cartella\\file'])):
+            data = json.loads(self.payload.read_text())
+            data[campo] = valore
+            self.payload.write_text(json.dumps(data), encoding='utf-8')
+            self.cli('deposita', '--file', str(self.payload), ok=2)
+        self.assertFalse(any((self.root / '.claude/memory/consegne').glob('*.json')))
+
+    def test_invalid_key_is_rejected(self):
+        data = json.loads(self.payload.read_text())
+        data['chiave'] = '../fuori'
+        self.payload.write_text(json.dumps(data), encoding='utf-8')
+        self.cli('deposita', '--file', str(self.payload), ok=2)
+
     @unittest.skipUnless(os.name == 'nt', 'Filesystem Windows senza distinzione di maiuscole')
     def test_windows_case_does_not_bypass_claim_conflict(self):
         self.cli('prendi', '--attivita', 'TASK-A', '--operatore', 'collaboratore-a', '--percorsi', 'src')

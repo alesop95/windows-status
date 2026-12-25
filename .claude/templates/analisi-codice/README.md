@@ -77,4 +77,4 @@ La ricerca è testuale con confini di parola sulle estensioni `.py`, `.xml`, `.c
 
 Senza `--tema` e senza `_notes/.tema.txt` il generatore chiede il tema a `templates/tools/tema_progetto.py`, la stessa regola di `documento-stampa`: stile dichiarato dal progetto, poi il dominio della posta dell'identità git (aziendale o personale), poi il predefinito della macchina.
 
-La [compatibilità durante l’allineamento](Compatibilità.md) descrive come conservare generatori personalizzati, contenuti e report esistenti quando si collegano strumenti locali e fonti audio.
+La [compatibilità durante l’allineamento](COMPATIBILITA.md) descrive come conservare generatori personalizzati, contenuti e report esistenti quando si collegano strumenti locali e fonti audio.

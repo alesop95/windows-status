@@ -11,6 +11,508 @@
           22
         ]
       }
+    },
+    "guardia-pubblicazione": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Repository pubblico con dati reali in _notes/, ignorata da git: la guardia verifica che resti cosi. Agganciata a chiudi in tools/controlli-progetto.txt.",
+      "file": [
+        {
+          "origine": ".claude/templates/guardia-pubblicazione/tools/guardia-pubblicazione.py",
+          "destinazione": "tools/guardia-pubblicazione.py"
+        }
+      ]
+    },
+    "md-unwrap": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: tools/md-unwrap.py"
+    },
+    "fix-typography": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: tools/fix-accents.py, fix-dashes.py, fix-missing-accents.py"
+    },
+    "anti-slop": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: tools/lint-prosa.py"
+    },
+    "subagent-template": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: .claude/agents: code-reviewer e security-auditor"
+    },
+    "grc-skills": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: skill cis-controls e iso27001"
+    },
+    "code-simplifier": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: plugin in .claude/settings.json"
+    },
+    "andrej-karpathy-skills": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: plugin in .claude/settings.json"
+    },
+    "ponytail": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: plugin in .claude/settings.json"
+    },
+    "superpowers": {
+      "stato": "adottato",
+      "data": "2026-12-25",
+      "motivo": "Gia in uso, mai registrato: plugin in .claude/settings.json"
+    },
+    "gancio-globale": {
+      "stato": "di-account",
+      "data": "2026-12-25",
+      "motivo": "Impostazione del PC: la installa scripts/postazione (voce Kg o passo 3 del kit), non un clone."
+    },
+    "micro-passi": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Utile nelle sequenze guidate: le istruzioni a video bastano per ora."
+    },
+    "vault-di-progetto": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Serve Obsidian sulla macchina."
+    },
+    "obsidian-skills": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Dipende da vault-di-progetto."
+    },
+    "alignment": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Scadenze esterne poche; si riesamina se crescono licenze e contratti."
+    },
+    "security-audit": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Da valutare prima di un rilascio; per ora bastano revisione e gitleaks."
+    },
+    "comandi-ragionamento": {
+      "stato": "rimandato",
+      "data": "2026-12-25",
+      "motivo": "Preferenza del proprietario, non decisa dai fatti."
+    },
+    "operations-log": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da progress.md e dal changelog delle modifiche."
+    },
+    "memoria-di-progetto": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da verifica-ripresa e verifica-schede in chiudi."
+    },
+    "timeline-progetto": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da progress.md."
+    },
+    "roadmap": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da index.md e dal file di ripresa."
+    },
+    "readme-sync": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Il README e breve; la guida la genera Aggiorna-Guida.ps1. Gli hook del pacchetto arrivano comunque."
+    },
+    "hooks-starter": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Hook equivalenti gia in .claude/settings.json."
+    },
+    "automation-starter": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun compito ricorrente senza terminale."
+    },
+    "stack-profiles": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuno degli stack coperti: PowerShell non c e."
+    },
+    "claude-code-handoff": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da docs/03."
+    },
+    "veeam-linux": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna macchina Linux da ripristinare."
+    },
+    "vps-baseline": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna macchina noleggiata."
+    },
+    "cyber-lab": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Il laboratorio di docs/20 usa Hyper-V."
+    },
+    "documentazione-didattica": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto dalla skill studio-didattico."
+    },
+    "humanizer": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Duplica anti-slop."
+    },
+    "latex": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun file .tex."
+    },
+    "diagrams": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun file .mmd."
+    },
+    "docx-to-docs": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun corpus .docx."
+    },
+    "knowledge-wiki": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Coperto da docs e memoria."
+    },
+    "dev-skills": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Test e revisione gia coperti."
+    },
+    "pipeline-app": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna applicazione distribuita."
+    },
+    "matt-pocock-skills": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Duplica superpowers."
+    },
+    "linear-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Linear non usato."
+    },
+    "context7": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun framework in evoluzione rapida."
+    },
+    "github-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessun flusso di PR: un solo autore, commit con chiudi."
+    },
+    "taste-skill": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "impeccable": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "claude-seo": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "hallmark": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "web-design-guidelines": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "figma-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "vercel-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "sentry-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
+    },
+    "playwright-mcp": {
+      "stato": "rifiutato",
+      "data": "2026-12-25",
+      "motivo": "Nessuna interfaccia web nel progetto."
     }
-  }
+  },
+  "settori": {
+    "fondamenta": {
+      "stato": "confermato",
+      "data": "2026-12-25",
+      "motivo": "172 commit, repository pubblico, chiudi e hook in uso"
+    },
+    "macchine": {
+      "stato": "confermato",
+      "data": "2026-12-25",
+      "motivo": "il progetto fotografa e prepara macchine Windows, backup Veeam"
+    },
+    "sicurezza": {
+      "stato": "confermato",
+      "data": "2026-12-25",
+      "motivo": "hardening e conformita: skill CIS e ISO 27001 presenti"
+    },
+    "scrittura": {
+      "stato": "confermato",
+      "data": "2026-12-25",
+      "motivo": "28 documenti Markdown fuori da .claude"
+    },
+    "sviluppo": {
+      "stato": "confermato",
+      "data": "2026-12-25",
+      "motivo": "script PowerShell, Python e sh con prove"
+    },
+    "fonti": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "voce": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "artefatti": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "scientifici": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "comprensione": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "apprendimento": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "economia": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "modelli-locali": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "orchestrazione": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    },
+    "strategia": {
+      "stato": "escluso",
+      "data": "2026-12-25",
+      "motivo": "nessun segnale misurato nel progetto il 2026-12-25"
+    }
+  },
+  "tornate": [
+    {
+      "data": "2026-12-25",
+      "catalogo": [
+        "academic-researcher",
+        "academix",
+        "agent-catalog",
+        "agenti-terminale",
+        "alignment",
+        "anatomy",
+        "andrej-karpathy-skills",
+        "anki-mcp",
+        "anonymization",
+        "anti-slop",
+        "arxiv-cli",
+        "automation-starter",
+        "blender-skills",
+        "book-bib-extract",
+        "book-to-skill",
+        "caveman",
+        "ccusage",
+        "claude-code-handoff",
+        "claude-code-router",
+        "claude-mem",
+        "claude-seo",
+        "code-context",
+        "code-simplifier",
+        "codebase-learning",
+        "codebase-memory-mcp",
+        "comandi-ragionamento",
+        "community-sources",
+        "context-mode",
+        "context7",
+        "craft-apps",
+        "cyber-lab",
+        "deepwiki-mcp",
+        "deepwiki-skill",
+        "dev-skills",
+        "diagram-design",
+        "diagrams",
+        "discord-mcp",
+        "doc-ingest",
+        "documentazione-didattica",
+        "docx-to-docs",
+        "drawio-skill",
+        "feynman",
+        "figma-mcp",
+        "fix-typography",
+        "gancio-globale",
+        "github-mcp",
+        "graphify",
+        "grc-skills",
+        "grobid",
+        "guardia-pubblicazione",
+        "hallmark",
+        "headroom",
+        "hermes-agent",
+        "hooks-starter",
+        "humanizer",
+        "impeccable",
+        "instradamento-modelli",
+        "knowledge-mcp",
+        "knowledge-wiki",
+        "latex",
+        "lavoro-a-lotti",
+        "learning-agent",
+        "linear-mcp",
+        "llm-local",
+        "matt-pocock-skills",
+        "md-unwrap",
+        "memoria-di-progetto",
+        "micro-passi",
+        "mods-claude-code",
+        "multiclaude",
+        "nimbalyst",
+        "notebooklm-bridge",
+        "obsidian-skills",
+        "openalex",
+        "operations-log",
+        "paperqa2",
+        "pipeline-app",
+        "playwright-mcp",
+        "ponytail",
+        "psmux",
+        "rea",
+        "readme-sync",
+        "refchecker-mcp",
+        "repomix",
+        "roadmap",
+        "rtk",
+        "scientific-skills",
+        "security-audit",
+        "semantic-scholar-mcp",
+        "sentry-mcp",
+        "serena",
+        "stack-profiles",
+        "stratega-impresa",
+        "subagent-template",
+        "superpowers",
+        "taste-skill",
+        "timeline-progetto",
+        "tmux-claude-hatch",
+        "vault-di-progetto",
+        "veeam-linux",
+        "vercel-mcp",
+        "verifica-link",
+        "voicestudio",
+        "voicestudio-mcp",
+        "voltagent-subagents",
+        "vps-baseline",
+        "web-design-guidelines",
+        "wshobson-agents",
+        "zotero-mcp"
+      ],
+      "viste": [
+        "alignment",
+        "andrej-karpathy-skills",
+        "anonymization",
+        "anti-slop",
+        "automation-starter",
+        "claude-code-handoff",
+        "claude-seo",
+        "code-simplifier",
+        "comandi-ragionamento",
+        "context7",
+        "cyber-lab",
+        "dev-skills",
+        "diagrams",
+        "documentazione-didattica",
+        "docx-to-docs",
+        "figma-mcp",
+        "fix-typography",
+        "gancio-globale",
+        "github-mcp",
+        "grc-skills",
+        "guardia-pubblicazione",
+        "hallmark",
+        "hooks-starter",
+        "humanizer",
+        "impeccable",
+        "knowledge-wiki",
+        "latex",
+        "linear-mcp",
+        "matt-pocock-skills",
+        "md-unwrap",
+        "memoria-di-progetto",
+        "micro-passi",
+        "obsidian-skills",
+        "operations-log",
+        "pipeline-app",
+        "playwright-mcp",
+        "ponytail",
+        "readme-sync",
+        "roadmap",
+        "security-audit",
+        "sentry-mcp",
+        "stack-profiles",
+        "subagent-template",
+        "superpowers",
+        "taste-skill",
+        "timeline-progetto",
+        "vault-di-progetto",
+        "veeam-linux",
+        "vercel-mcp",
+        "vps-baseline",
+        "web-design-guidelines"
+      ]
+    }
+  ]
 }

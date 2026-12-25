@@ -8,6 +8,10 @@ set -eu
 
 root=$(git rev-parse --show-toplevel)
 
+# Dal 2026-12-23 (L-027 di un progetto istanziato): una riga d'avvio. Un pre-commit che lavora in
+# silenzio su un commit grande, come una fusione, sembra bloccato.
+echo "pre-commit: controlli su $(git diff --cached --name-only | wc -l | tr -d ' ') file in stage" >&2
+
 python_cmd=""
 for candidate in python3 python; do
     if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys' >/dev/null 2>&1; then

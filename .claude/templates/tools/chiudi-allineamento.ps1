@@ -90,6 +90,16 @@ $ESITI_SCRITTI = @('NUOVO', 'VECCHIO', 'SUPERATO', 'MERGE', 'RISOLTO', 'INNESCO'
 $MARCATORE = '.claude/allineamento-template.json'
 $RISOLTI = '.claude/allineamento-risolti.json'
 
+# Dal 2026-12-23 (L-072 di un progetto istanziato): su una macchina condivisa il commit della
+# propagazione porta l'identita' git configurata li', che puo' non essere quella del proprietario,
+# e niente lo mostrava. La firma e il ramo si stampano per ogni progetto remoto, gia' a vuoto.
+function Firma-Progetto([string]$prj) {
+  $id = (@(Invoca-Git $prj var GIT_AUTHOR_IDENT 2>$null) -join '') -replace '\s+\d+\s+[+-]\d{4}$', ''
+  $ramo = (@(Invoca-Git $prj rev-parse --abbrev-ref HEAD 2>$null) -join '')
+  if (-not $id.Trim()) { return "identita' git non impostata, ramo $ramo" }
+  return "$id, ramo $ramo"
+}
+
 function Verifica-Risoluzioni([string]$prj) {
   $registrato = @(Invoca-Git $prj diff --cached --name-only -- $RISOLTI)
   if (-not ($registrato -contains $RISOLTI)) { return $true }
@@ -165,8 +175,38 @@ function Percorsi-Corse([string]$prj, [string]$rapporto) {
   return , $tutti
 }
 
+# Dal 2026-12-23 (L-031 di un progetto istanziato): un conflitto risolto riportando a mano il
+# file alla versione del template risulta UGUALE alla corsa dopo, non compare fra i file scritti
+# e restava fuori dal commit dell'allineamento, che committava il marcatore senza la risoluzione.
+# Un file UGUALE e modificato rispetto a HEAD entra nel commit solo se il suo contenuto e'
+# ancora quello del template adesso, confrontando le impronte di git con i filtri del progetto:
+# un file cambiato da un'altra sessione dopo la corsa resta suo.
+function Uguali-Rapporto([string]$rapporto) {
+  $u = @{}
+  foreach ($e in (Get-Content -LiteralPath $rapporto -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+    if ($e.esito -eq 'UGUALE' -and $e.file) { $u[$e.file] = $(if ($e.template) { $e.template } else { $e.file }) }
+  }
+  return $u
+}
+# Il template puo' essere andato avanti dopo la corsa: un file riportato a mano alla versione
+# della corsa vale come quello della testa attuale. $script:CommitCorsa e' il commit del template
+# che la corsa ha usato, dal registro (/code-review del 2026-12-23).
+$script:CommitCorsa = ''
+function Come-Template([string]$prj, [string]$file, [string]$nelTemplate) {
+  $radiceTpl = if ($script:Template) { $script:Template } else { (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+  $attuale = (@(Invoca-Git $prj hash-object -- $file 2>$null) -join '').Trim()
+  if (-not $attuale) { return $false }
+  foreach ($rif in @('HEAD', $script:CommitCorsa)) {
+    if (-not $rif) { continue }
+    $atteso = (@(& git -C $radiceTpl rev-parse "${rif}:$nelTemplate" 2>$null) -join '').Trim()
+    if ($atteso -and $attuale -eq $atteso) { return $true }
+  }
+  return $false
+}
+
 function Smista([string]$prj, [string]$rapporto) {
   $attesi = Percorsi-Corse $prj $rapporto
+  $uguali = Uguali-Rapporto $rapporto
   $miei = @(); $altrui = @()
   # Gli adattatori Codex sono generati dalla passata con sync-codex-skills, non scritti dal
   # rapporto: senza questa regola restavano fuori dal commit e la chiusura del progetto si fermava.
@@ -175,9 +215,21 @@ function Smista([string]$prj, [string]$rapporto) {
   # .agents/, e il commit dell'allineamento l'avrebbe preso per suo.
   $adattatoriTracciati = @(Invoca-Git $prj ls-files -- .agents).Count -gt 0
   foreach ($f in (Sporchi $prj)) {
-    if ($attesi.Contains($f) -or ($adattatoriTracciati -and $f -like '.agents/skills/*')) { $miei += $f } else { $altrui += $f }
+    if ($attesi.Contains($f) -or ($adattatoriTracciati -and $f -like '.agents/skills/*')) { $miei += $f }
+    elseif ($uguali.ContainsKey($f) -and (Come-Template $prj $f $uguali[$f])) { $miei += $f }
+    else { $altrui += $f }
   }
   return [pscustomobject]@{ miei = $miei; altrui = $altrui }
+}
+
+# Uno stage lasciato pieno da un fallimento ferma ogni giro successivo su 'stage preesistente'.
+# La corsa parte solo con lo stage vuoto, quindi togliere dallo stage i propri percorsi rimette
+# l'indice com'era (/code-review del 2026-12-23).
+function Svuota-Stage([string]$prj, [string[]]$percorsi) {
+  for ($i = 0; $i -lt $percorsi.Count; $i += 60) {
+    $blocco = @($percorsi[$i..([Math]::Min($i + 59, $percorsi.Count - 1))])
+    Invoca-Git $prj reset -q -- @blocco 2>$null | Out-Null
+  }
 }
 
 function Ha-Remoto([string]$prj) {
@@ -293,11 +345,21 @@ function Chiudi-ProgettoUpstream([string]$prj, [string]$rapporto, [string]$messa
           # elenca mai un file ignorato non tracciato: -f non aggiunge niente che il
           # progetto escluda.
           Invoca-Git $prj add -f -- @blocco | Out-Null
-          if ($LASTEXITCODE -ne 0) { $r.esito = 'git add fallito'; return $r }
+          if ($LASTEXITCODE -ne 0) { Svuota-Stage $prj $s.miei; $r.esito = 'git add fallito'; return $r }
         }
-        if (-not (Verifica-Risoluzioni $prj)) { $r.esito = 'risoluzione incoerente'; return $r }
+        # Gli hook di primo livello entrano eseguibili: da Windows il file non porta il bit, e su un
+        # clone POSIX con core.hooksPath=.githooks git li ignorerebbe ("not set as executable"),
+        # spegnendo i controlli del commit (/code-review del 2026-12-23).
+        # Solo quelli che esistono ancora: un hook rimosso o spostato e' in miei come cancellazione,
+        # e update-index su un percorso assente fallisce lasciando l'indice pieno (/code-review 2026-12-23).
+        $hookTop = @($s.miei | Where-Object { ($_ -replace '\\', '/') -match '^\.githooks/[^/]+$' -and (Esiste $prj $_ 'file') })
+        if ($hookTop.Count -gt 0) {
+          Invoca-Git $prj update-index --chmod=+x -- @hookTop | Out-Null
+          if ($LASTEXITCODE -ne 0) { Svuota-Stage $prj $s.miei; $r.esito = 'git add fallito'; return $r }
+        }
+        if (-not (Verifica-Risoluzioni $prj)) { Svuota-Stage $prj $s.miei; $r.esito = 'risoluzione incoerente'; return $r }
         Invoca-Git $prj commit -m $messaggio | Out-Null
-        if ($LASTEXITCODE -ne 0) { $r.esito = 'commit rifiutato'; return $r }
+        if ($LASTEXITCODE -ne 0) { Svuota-Stage $prj $s.miei; $r.esito = 'commit rifiutato'; return $r }
         $r.commit = (Invoca-Git $prj rev-parse --short HEAD)
         $r.esito = 'committato'
       }
@@ -369,6 +431,34 @@ function Esegui-Autotest {
     Prova "il file di un'altra sessione resta fuori dal commit" (-not ($dentro -contains 'suo.md'))
     Prova "i file lasciati fuori si contano e si dichiarano" ($rA.lasciati -eq 1 -and $rA.file -eq 2)
 
+    # L-031: un file riportato a mano alla versione del template entra; uno cambiato dopo no.
+    $tplFinto = Nuovo-Repo 'template-finto'
+    Scrivi $tplFinto 'regola.md' "come nel template`n"; Scrivi $tplFinto 'altra.md' "come nel template`n"
+    & git -C $tplFinto add -A | Out-Null; & git -C $tplFinto commit -q -m 'base' | Out-Null
+    $u = Nuovo-Repo 'riportato'
+    Scrivi $u 'regola.md' "versione vecchia`n"; Scrivi $u 'altra.md' "versione vecchia`n"
+    & git -C $u add -A | Out-Null; & git -C $u commit -q -m 'base' | Out-Null
+    Scrivi $u 'regola.md' "come nel template`n"; Scrivi $u 'altra.md' "cambiata da un'altra sessione dopo la corsa`n"
+    $rapU = Rapporto (Join-Path $radice 'u.json') @(
+      @{ file = 'regola.md'; template = 'regola.md'; esito = 'UGUALE' },
+      @{ file = 'altra.md'; template = 'altra.md'; esito = 'UGUALE' })
+    $primaTpl = $script:Template; $script:Template = $tplFinto
+    try { $sU = Smista $u $rapU } finally { $script:Template = $primaTpl }
+    Prova "un file riportato alla versione del template entra nel commit" (@($sU.miei) -contains 'regola.md')
+    Prova "un file uguale alla corsa e cambiato dopo resta fuori" ((@($sU.altrui) -contains 'altra.md') -and -not (@($sU.miei) -contains 'altra.md'))
+
+    # Il template va avanti dopo la corsa: il file riportato alla versione della corsa entra lo stesso.
+    $commitCorsa = (& git -C $tplFinto rev-parse HEAD)
+    Scrivi $tplFinto 'regola.md' "il template e' andato avanti`n"
+    & git -C $tplFinto commit -q -am 'avanti' | Out-Null
+    $primaTpl = $script:Template; $script:Template = $tplFinto; $primaCorsa = $script:CommitCorsa
+    try {
+      $script:CommitCorsa = ''; $sSenza = Smista $u $rapU
+      $script:CommitCorsa = $commitCorsa; $sCon = Smista $u $rapU
+    } finally { $script:Template = $primaTpl; $script:CommitCorsa = $primaCorsa }
+    Prova "senza il commit della corsa il file riportato resta fuori" (-not (@($sSenza.miei) -contains 'regola.md'))
+    Prova "con il commit della corsa il file riportato entra anche se il template e' avanti" (@($sCon.miei) -contains 'regola.md')
+
     # 3a. un progetto che ignora .claude/ e ne traccia alcuni file: il commit si fa
     $ign = Nuovo-Repo 'claude-ignorata'
     Scrivi $ign '.gitignore' ".claude/`n"; Scrivi $ign '.claude/PROJECT-SYSTEM.md' "prima`n"
@@ -413,6 +503,28 @@ function Esegui-Autotest {
     Scrivi $radice 'perso.json' '[{"file":"mio.md","esito":"ADATTATO"}]'
     $risPerso = Chiudi-Progetto $perso $rapPerso $MSG $true 1 $false $true $null
     Prova "il registro senza il file fuso blocca prima del commit" ($risPerso.esito -eq 'risoluzione incoerente' -and (& git -C $perso rev-parse HEAD) -eq $headPerso)
+    Prova "un fallimento dopo lo stage lascia l'indice vuoto" (-not (& git -C $perso diff --cached --name-only))
+
+    # 3c. un hook di primo livello entra nel commit con il bit di esecuzione
+    $hk = Nuovo-Repo 'hook-eseguibile'
+    Scrivi $hk 'mio.md' "prima`n"
+    & git -C $hk add -A | Out-Null; & git -C $hk commit -q -m 'base' | Out-Null
+    Scrivi $hk '.githooks/pre-commit' "#!/bin/sh`nexit 0`n"
+    $rapHk = Join-Path $radice 'hook.json'
+    Scrivi $radice 'hook.json' '[{"file":".githooks/pre-commit","esito":"NUOVO"}]'
+    $null = Chiudi-Progetto $hk $rapHk $MSG $true 1 $false $true $null
+    $modoHk = (& git -C $hk ls-files -s -- .githooks/pre-commit) -replace ' .*', ''
+    Prova "un hook di primo livello entra eseguibile" ($modoHk -eq '100755')
+
+    # 3d. un hook di primo livello rimosso dalla passata non fa fallire lo stage
+    $hr = Nuovo-Repo 'hook-rimosso'
+    Scrivi $hr '.githooks/vecchio' "#!/bin/sh`nexit 0`n"
+    & git -C $hr add -A | Out-Null; & git -C $hr commit -q -m 'base' | Out-Null
+    Remove-Item -LiteralPath (Join-Path $hr '.githooks/vecchio')
+    $rapHr = Join-Path $radice 'hook-rimosso.json'
+    Scrivi $radice 'hook-rimosso.json' '[{"file":".githooks/vecchio","esito":"RIMOSSO"}]'
+    $risHr = Chiudi-Progetto $hr $rapHr $MSG $true 1 $false $true $null
+    Prova "un hook rimosso entra nel commit come cancellazione" ($risHr.esito -eq 'committato' -and -not (& git -C $hr ls-files -- .githooks/vecchio))
 
     $staged = Nuovo-Repo 'stage-altrui'
     Scrivi $staged 'mio.md' "prima`n"
@@ -587,6 +699,7 @@ function Esegui-Autotest {
     $diAltro = & git -C $altro rev-parse main
     Scrivi $f 'mio.md' "ancora`n"
     $rG = Chiudi-Progetto $f $rapA $MSG $true 1 $false $false $null @('altro')
+    Prova "la firma mostra identita' e ramo del progetto" ((Firma-Progetto $g) -eq "prova <prova@esempio.invalid>, ramo main")
     Prova "un secondo remoto divergente non si sovrascrive e il push risulta fallito" ((& git -C $altro rev-parse main) -eq $diAltro -and $rG.push -match 'altro push fallito')
 
     # La chiamata diretta delle prove precedenti vedeva Invoca-Git nello scope
@@ -705,7 +818,7 @@ catch { Esci-Guardia 'registro illeggibile' }
 $esclusioni = Leggi-Elenco (Join-Path $Template '_notes/allineamento/esclusi.txt')
 
 # I vecchi allineato del registro possono riferirsi a copie non piu presenti.
-$ultimaCorsa = @($registro.Values | Where-Object { $_.stato -in @('applicato', 'allineato') -and $_.rapporto } | ForEach-Object { Split-Path $_.rapporto -Parent } | Sort-Object | Select-Object -Last 1)
+$ultimaCorsa = @($registro.Values | Where-Object { $_.stato -in @('applicato', 'allineato', 'parziale') -and $_.rapporto } | ForEach-Object { Split-Path $_.rapporto -Parent } | Sort-Object | Select-Object -Last 1)
 $voci = @()
 # Un progetto locale la cui cartella non esiste piu', perche' ritirato o inglobato in un altro,
 # non e' lavoro da riprendere: si dichiara e, con -Applica, esce dal registro (caso del
@@ -713,10 +826,13 @@ $voci = @()
 $spariti = @()
 foreach ($k in ($registro.Keys | Sort-Object)) {
   $v = $registro[$k]
-  if ($v.stato -notin @('applicato', 'allineato')) { continue }
+  if ($v.stato -notin @('applicato', 'allineato', 'parziale')) { continue }
   if (In-Elenco $esclusioni $k) { continue }
-  if ($v.stato -eq 'allineato' -and (Split-Path $v.rapporto -Parent) -ne $ultimaCorsa[0]) {
+  # Anche un 'parziale' di una corsa vecchia: risolti i conflitti a mano, o tolta la cartella della
+  # corsa, non deve ricomparire a ogni giro come 'rapporto mancante' (/code-review 2026-12-23).
+  if ($v.stato -in @('allineato', 'parziale') -and (Split-Path $v.rapporto -Parent) -ne $ultimaCorsa[0]) {
     if (-not (Esiste $k '' 'cartella') -or -not (Test-Path -LiteralPath $v.rapporto)) { continue }
+    $script:CommitCorsa = [string]$v.template_commit
     $daChiudere = Smista $k $v.rapporto
     if ($daChiudere.miei.Count -eq 0) { continue }
   }
@@ -770,12 +886,14 @@ Write-Host ''
 $esiti = @()
 foreach ($v in $voci) {
   $altri = @(); $kp = $v.percorso.TrimEnd('\', '/').ToLowerInvariant(); if ($pushRemoti.ContainsKey($kp)) { $altri = $pushRemoti[$kp] }
+  $script:CommitCorsa = [string]$v.commit
   $r = Chiudi-Progetto $v.percorso $v.rapporto $msg ([bool]$Applica) $Tentativi ([bool]$SoloPush) ([bool]$SaltaPush) $null $altri
   $esiti += $r
   $coda = ''
   if ($r.commit) { $coda = $r.commit }
   if ($r.tentativi -gt 1) { $coda = "$coda ($($r.tentativi) tentativi)" }
   Write-Host ('{0,-42} {1,-22} {2,-10} {3,-22} file {4}, lasciati {5}' -f $v.nome, $r.esito, $coda, $r.push, $r.file, $r.lasciati)
+  if ((Test-Remoto $v.percorso) -and $r.file -gt 0) { Write-Host ('{0,-42} firma: {1}' -f '', (Firma-Progetto $v.percorso)) }
 }
 
 Write-Host ''

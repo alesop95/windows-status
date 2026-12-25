@@ -10,6 +10,7 @@ che sono cio che decide quale base la somiglianza sceglie.
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -60,7 +61,8 @@ class BaseDelMerge(unittest.TestCase):
     def allinea(self) -> dict:
         rapporto = self.base / "rapporto.json"
         r = subprocess.run([sys.executable, str(STRUMENTO), "--template", str(self.tpl),
-                            "--progetto", str(self.prj), "--json", str(rapporto), "--applica"],
+                            "--progetto", str(self.prj), "--json", str(rapporto), "--applica",
+                            *getattr(self, "EXTRA", ())],
                            capture_output=True, text=True)
         self.assertIn(r.returncode, (0, 1), r.stderr)
         self.uscita = r.stdout + r.stderr
@@ -610,6 +612,20 @@ class ConsegnaSegnalataAlProgetto(BaseDelMerge):
     nella cartella di git del progetto l'elenco di ciò che ha scritto, e lo strumento del
     perimetro di `chiudi` si ferma se il commit ne comprende uno."""
 
+    EXTRA = ("--consegna",)
+
+    def test_un_allineamento_lanciato_dal_progetto_non_lascia_l_elenco(self):
+        # Dal 2026-12-23: senza --consegna, cioe' non dalla passata in blocco, i file allineati sono
+        # lavoro della sessione che ha lanciato lo strumento e chiudi li committa con il resto.
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git()
+        r = subprocess.run([sys.executable, str(STRUMENTO), "--template", str(self.tpl),
+                            "--progetto", str(self.prj), "--applica"], capture_output=True, text=True)
+        self.assertIn(r.returncode, (0, 1), r.stderr)
+        self.assertTrue((self.prj / REGOLA).is_file())
+        self.assertFalse((self.prj / ".git" / "allineamento-in-sospeso.json").exists())
+        self.assertEqual(self.perimetro().returncode, 0)
+
     def progetto_git(self):
         for args in (("init", "-q", "-b", "main"), ("config", "user.name", "prova"),
                      ("config", "user.email", "prova@example.invalid")):
@@ -633,6 +649,20 @@ class ConsegnaSegnalataAlProgetto(BaseDelMerge):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("chiudi-allineamento", r.stderr)
 
+    def test_la_consegna_ritoccata_dal_progetto_non_ferma_chiudi(self):
+        # Dal 2026-12-23: il marcatore porta l'impronta di ogni file consegnato, e un file che il
+        # progetto ha cambiato dopo la passata non si attribuisce piu' alla passata.
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git()
+        self.allinea()
+        dati = json.loads((self.prj / ".git" / "allineamento-in-sospeso.json").read_text(encoding="utf-8"))
+        self.assertIn(REGOLA, dati["impronte"])
+        with open(self.prj / REGOLA, "a", encoding="utf-8", newline="\n") as f:
+            f.write("riga aggiunta dal progetto\n")
+        r = self.perimetro()
+        # gli altri file della consegna restano in sospeso, quello ritoccato no
+        self.assertNotIn(REGOLA, r.stderr)
+
     def test_negativo_senza_consegna_chiudi_non_si_ferma(self):
         self.progetto_git()
         (self.prj / "proprio.txt").write_text("lavoro della sessione\n", encoding="utf-8")
@@ -646,6 +676,74 @@ class ConsegnaSegnalataAlProgetto(BaseDelMerge):
         subprocess.run([sys.executable, str(STRUMENTO), "--template", str(self.tpl), "--progetto", str(self.prj)],
                        capture_output=True, text=True)
         self.assertFalse((self.prj / ".git" / "allineamento-in-sospeso.json").exists())
+
+
+
+
+class LivelloPrivatoIgnorato(BaseDelMerge):
+    """Dal 2026-12-23 (L-004 di un progetto istanziato): la passata porta nel .gitignore anche la
+    vista Obsidian, con qualunque nome, e lo stato personale di Obsidian; non tocca la configurazione
+    di un vault che il progetto versiona di proposito, e non ripete una riga che c'e' gia'."""
+
+    def progetto_git(self, gitignore=""):
+        subprocess.run(["git", "-C", str(self.prj), "init", "-q", "-b", "main"], check=True, capture_output=True)
+        if gitignore:
+            (self.prj / ".gitignore").write_text(gitignore, encoding="utf-8", newline="\n")
+
+    def ignorato(self, percorso):
+        # senza le esclusioni globali di chi lancia le prove (/code-review del 2026-12-23)
+        return subprocess.run(["git", "-C", str(self.prj), "-c", "core.excludesFile=", "check-ignore", "-q", "--no-index", percorso],
+                              capture_output=True).returncode == 0
+
+    def test_righe_aggiunte_e_configurazione_versionata_intatta(self):
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git()
+        self.allinea()
+        for percorso in ("_notes/x.md", "_vault/x.md", "_vaultprogetto/.obsidian/app.json",
+                         "ricerca/.obsidian/workspace.json", "AGENTS.md.conflitto"):
+            self.assertTrue(self.ignorato(percorso), percorso)
+        self.assertFalse(self.ignorato("ricerca/.obsidian/app.json"))
+
+    def test_esclusioni_globali_della_macchina_non_bastano(self):
+        # /code-review del 2026-12-23: check-ignore leggeva anche core.excludesFile della macchina.
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git()
+        globale = self.base / "gitignore-globale"
+        globale.write_text("_notes/\n", encoding="utf-8")
+        cfg = self.base / "gitconfig-globale"
+        cfg.write_text("[core]\n\texcludesFile = %s\n" % globale.as_posix(), encoding="utf-8")
+        vecchio = os.environ.get("GIT_CONFIG_GLOBAL")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(cfg)
+        try:
+            self.allinea()
+        finally:
+            if vecchio is None:
+                os.environ.pop("GIT_CONFIG_GLOBAL", None)
+            else:
+                os.environ["GIT_CONFIG_GLOBAL"] = vecchio
+        self.assertIn("_notes/", (self.prj / ".gitignore").read_text(encoding="utf-8"))
+
+    def test_info_exclude_non_basta(self):
+        # /code-review del 2026-12-23: .git/info/exclude non viaggia con il clone.
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git()
+        (self.prj / ".git/info").mkdir(parents=True, exist_ok=True)
+        (self.prj / ".git/info/exclude").write_text("_notes/\n", encoding="utf-8")
+        self.allinea()
+        self.assertIn("_notes/", (self.prj / ".gitignore").read_text(encoding="utf-8"))
+
+    def test_negazione_nel_gitignore_non_conta(self):
+        # /code-review del 2026-12-23: con -v una negazione risulta una corrispondenza.
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git("_*/\n!_notes/\n")
+        self.allinea()
+        self.assertTrue(self.ignorato("_notes/x.md"))
+
+    def test_nessuna_riga_ripetuta(self):
+        self.commit(righe("riga", 6), "Regola")
+        self.progetto_git("_notes/\n_vault*/\n**/.obsidian/workspace*.json\n")
+        self.allinea()
+        self.assertEqual((self.prj / ".gitignore").read_text(encoding="utf-8").count("_vault*/"), 1)
 
 
 if __name__ == "__main__":

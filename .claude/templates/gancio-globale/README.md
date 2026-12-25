@@ -18,8 +18,8 @@ Il caso che ha prodotto questo pacchetto, in un progetto istanziato: un controll
 
 ```sh
 mkdir -p ~/.githooks
-cp templates/gancio-globale/hooks/pre-commit ~/.githooks/pre-commit
-chmod +x ~/.githooks/pre-commit
+cp templates/gancio-globale/hooks/pre-commit templates/gancio-globale/hooks/commit-msg ~/.githooks/
+chmod +x ~/.githooks/pre-commit ~/.githooks/commit-msg
 git config --global core.hooksPath ~/.githooks
 ```
 
@@ -35,9 +35,15 @@ Si annulla con `git config --global --unset core.hooksPath`, e nessun repository
 
 Vale identica per un progetto che usa husky, dove il file è `.husky/pre-commit`.
 
+La posizione della riga conta più della riga: va in testa al `pre-commit` locale, prima di ogni uscita, protetta da un controllo che il gancio globale esista, e non in fondo. Un `pre-commit` che finisce con un `exit 0` incondizionato, o che esce in anticipo per i commit senza righe aggiunte, non arriva mai a una riga scritta in coda, e lo fa senza errori e senza avvisi. Lo strumento che installa o verifica il collegamento controlla quindi che nel `pre-commit` locale la riga di delega preceda il primo `exit`. Nel caso osservato la delega in fondo non è mai stata eseguita per sei settimane e il controllo delle identità non ha guardato un solo commit di quel repository; lo ha trovato una rilettura delle schede, non uno strumento (L-087 di un progetto istanziato, 2026-12-07).
+
 **Gira su ogni commit di ogni repository della macchina**, compresi quelli usa e getta e quelli di altri. Deve quindi essere veloce, non avere stato, non scrivere nulla e non aprire connessioni; e deve essere *difensivo*, cioè lasciar passare quando non può lavorare invece di bloccare. Il modello qui accanto esce con 0 se non trova git o l'interprete: la scelta opposta renderebbe impossibile committare su una macchina mal configurata, che è un modo sicuro di far disattivare il presidio a chi lo subisce.
 
 **Il controllo che il gancio invoca va cercato in un posto solo.** Se ogni progetto ne ha una copia, il gancio ne eseguirà una diversa a ogni repository, e la più vecchia guarderà meno cose di quante creda chi la lancia. Il modello cerca prima la copia del template, il cui percorso legge da `~/.config/template-claude-path.txt` - un file della macchina, creato da chi installa, contenente una riga sola - e solo come ripiego quella del progetto.
+
+## I passi del progetto, dal 2026-12-22
+
+Dal 2026-12-22 l'allineamento porta in ogni progetto `.githooks/pre-commit`, `.githooks/commit-msg` e i passi di `.githooks/pre-commit.d/`, cioè revisione, segreti, risoluzioni e identità. Git li esegue da sé solo nei progetti che impostano `core.hooksPath` a `.githooks`; negli altri li esegue questo gancio: dopo il controllo delle identità il `pre-commit` lancia con `sh` i passi di `pre-commit.d/` del repository, saltando quello delle identità già fatto, e il `commit-msg` delega al `commit-msg` del progetto, che rifiuta le attribuzioni a un agente e gli oggetti oltre i 72 caratteri. Senza il file `commit-msg` in `~/.githooks` quel controllo non girerebbe mai, perché con `core.hooksPath` globale git cerca ogni hook in quella cartella. I passi si lanciano con `sh` e non per bit di esecuzione, che su Windows non viaggia con il clone. La copia installata in `~/.githooks` si riallinea con l'installatore della macchina, non con la passata.
 
 ## Che cosa ci si attacca
 

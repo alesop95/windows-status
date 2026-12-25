@@ -20,6 +20,9 @@ import uuid
 STORE = '.claude/memory/consegne'
 LIMIT = 131072
 ID = re.compile(r'^[a-f0-9]{32}$')
+# La chiave rende idempotente il deposito ripetuto da uno strumento, per esempio dalla passata
+# di allineamento: finché una consegna con la stessa chiave è pendente, non se ne crea un'altra.
+CHIAVE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9:._-]{0,199}$')
 
 
 class Invalid(ValueError):
@@ -60,6 +63,19 @@ def read(path):
 def text(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 16000:
         raise Invalid('testo_richiesto_o_troppo_lungo')
+    return value
+
+
+# Il registro e' tracciato: un percorso assoluto della postazione scritto nella sintesi ci finiva
+# e fermava il commit al controllo delle identita' (L-137 di un progetto istanziato, 2026-12-23).
+# Si rifiuta alla scrittura e non alla lettura, cosi' un registro vecchio resta leggibile.
+POSTAZIONE = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]:[\\/]\S|\\\\[^\s\\]+\\|(?<![\w.~/-])/(?:home|Users)/[^/\s]+')
+
+
+def pubblicabile(value):
+    value = text(value)
+    if POSTAZIONE.search(value):
+        raise Invalid('percorso_della_postazione_nel_testo')
     return value
 
 
@@ -188,7 +204,7 @@ def report(root):
                     if rp.relative_to(root).as_posix() not in errors:
                         errors.append(rp.relative_to(root).as_posix())
             if not matched:
-                pending.append({'id': data['id'], 'titolo': data['titolo'], 'percorso': path.relative_to(root).as_posix(), 'sha256': digest, 'file_cambiati': drift, 'origine': data.get('origine')})
+                pending.append({'id': data['id'], 'titolo': data['titolo'], 'percorso': path.relative_to(root).as_posix(), 'sha256': digest, 'file_cambiati': drift, 'origine': data.get('origine'), 'chiave': data.get('chiave')})
         except (KeyError, TypeError, ValueError, OSError):
             errors.append(path.relative_to(root).as_posix())
     for path, data in records(root, 'incarichi', 'incarico', errors):
@@ -273,14 +289,33 @@ def run(args):
     with locked(root):
         if args.command == 'deposita':
             data = read(Path(args.file))
+            key = data.get('chiave')
+            if key is not None and (not isinstance(key, str) or not CHIAVE.fullmatch(key)):
+                raise Invalid('chiave_non_valida')
+            # Il contenuto si valida per intero prima di cercare un doppione: un contenuto non
+            # valido resta un errore anche quando porta una chiave già pendente.
             record = base_record('consegna')
-            record.update({'titolo': text(data.get('titolo')), 'sintesi': text(data.get('sintesi')), 'origine': origin(root)})
+            record.update({'titolo': pubblicabile(data.get('titolo')), 'sintesi': pubblicabile(data.get('sintesi')), 'origine': origin(root)})
             refs = data.get('file')
             steps = data.get('prossimi_passi')
             if not isinstance(refs, list) or not refs or not isinstance(steps, list) or not steps:
                 raise Invalid('file_e_prossimi_passi_richiesti')
             record['file'] = [{'percorso': rel, 'sha256': sha(within(root, rel))} for rel in refs]
-            record['prossimi_passi'] = [text(s) for s in steps]
+            record['prossimi_passi'] = [pubblicabile(s) for s in steps]
+            if key is not None:
+                # Un errore del registro in un altro file non ferma il deposito, come senza
+                # chiave: il doppione si cerca fra le consegne pendenti leggibili, e il numero
+                # di file illeggibili torna nella risposta perché qualcuno lo guardi.
+                current = report(root)
+                same = next((item for item in current['pendenti'] if item.get('chiave') == key), None)
+                if same is not None:
+                    return {'id': same['id'], 'percorso': same['percorso'], 'sha256': same['sha256'], 'gia_presente': True,
+                            'errori_registro': len(current['errori'])}, 0
+                record['chiave'] = key
+                result = publish(root, '', record)
+                if current['errori']:
+                    result = dict(result, errori_registro=len(current['errori']))
+                return result, 0
             return publish(root, '', record), 0
         if args.command == 'riconcilia':
             item = within(root, STORE + '/' + check_id(args.id) + '.json')
@@ -299,7 +334,7 @@ def run(args):
             if any(overlap(a, b) for c in current['in_carico'] for a in c['percorsi'] for b in args.percorsi):
                 raise Invalid('percorsi_gia_in_carico')
             record = base_record('incarico')
-            record.update({'attivita': text(args.attivita), 'operatore': text(args.operatore), 'percorsi': args.percorsi, 'origine': origin(root)})
+            record.update({'attivita': pubblicabile(args.attivita), 'operatore': text(args.operatore), 'percorsi': args.percorsi, 'origine': origin(root)})
             return publish(root, 'incarichi', record), 0
         if args.command in ('rilascia', 'subentra'):
             check_id(args.id)

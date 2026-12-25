@@ -70,6 +70,8 @@ La regola `rules/affermazioni-verificabili.md` va in `.claude/rules/` e va dichi
 
 Infine si registra l'esecuzione in un hook `SessionStart` di `settings.json`, accanto agli altri controlli di avvio del progetto.
 
+Prima di registrarlo si cronometra, perché l'invariante sul campo di firma risale la storia di ogni scheda e il suo costo cresce con il numero delle schede. In un progetto con più di cento schede sotto `.claude/context` il controllo completo ha impiegato 68 secondi, misurati con `time` su Windows, e senza quell'invariante 0,3 secondi: un hook di avvio da un minuto è un hook che si toglie. Dove il drift delle schede lo misura già `sync-context`, si mette `schede` a `null` nel blocco `percorsi` del registro e l'invariante si annuncia non applicabile (L-060 di un progetto istanziato, 2026-11-23).
+
 ```
 python tools/Test-Allineamento.py                report completo
 python tools/Test-Allineamento.py --silenzioso   solo il verdetto

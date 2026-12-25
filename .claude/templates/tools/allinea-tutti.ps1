@@ -53,12 +53,14 @@ Esiti per progetto:
                        git diff dei file allineati, non l'igiene del progetto
   errore-strumento     lo strumento non ha potuto misurare (codice 2)
   conflitti            modifiche locali che non si fondono da sole: a mano
+  parziale             con -Applica: scritto tutto tranne i file in conflitto, che
+                       restano da risolvere a mano; il marcatore non si scrive
   da-allineare         pronto; con -Applica diventa applicato
   allineato            niente da fare rispetto al commit corrente del template
   incompleto           scritto, ma la seconda misura trova ancora file da trattare
-  fuori-perimetro      scritto, ma e cambiato un file fuori da .claude/, tools/,
-                       docs/, .githooks/pre-commit.d/, CLAUDE.md e AGENTS.md: niente si annulla da
-                       solo, decide la persona
+  fuori-perimetro      scritto, ma e cambiato un file fuori da .claude/, .agents/, .codex/,
+                       tools/, docs/, .githooks/, CLAUDE.md, AGENTS.md, .gitattributes e
+                       .gitignore: niente si annulla da solo, decide la persona
 
 Solo a verifica passata si scrive nel progetto .claude/allineamento-template.json,
 che dichiara a quale commit e a quale albero .claude del template la struttura
@@ -231,7 +233,7 @@ function Misura([string]$prj, [string]$json, [switch]$Scrivi) {
     $rjson = '.cache/allinea-rapporti/' + [System.IO.Path]::GetFileName($json)
     $a = @("$rt/.claude/templates/tools/allinea-dal-template.py", '--template', $rt, '--progetto', $r.percorso, '--json', "`$HOME/$rjson", '--innesco')
     if (Test-Path -LiteralPath $fileComuni) { $a += '--righe-comuni', "`$HOME/.cache/allinea-rapporti/righe-comuni.json" }
-    if ($Scrivi) { $a += '--applica', '--rimuovi' }
+    if ($Scrivi) { $a += '--applica', '--rimuovi', '--consegna' }
     # $HOME resta fuori dagli apici perche' la shell remota lo espanda.
     $riga = 'mkdir -p "$HOME/.cache/allinea-rapporti" && python3 ' + (($a | ForEach-Object { if ($_ -like '$HOME/*') { '"' + $_ + '"' } else { Q $_ } }) -join ' ') + ' 2>&1; echo "USCITA=$?"'
     $out = @(Esegui-Ssh $r.alias $riga)
@@ -243,7 +245,7 @@ function Misura([string]$prj, [string]$json, [switch]$Scrivi) {
   else {
     $a = @($strumento, '--template', $tpl, '--progetto', $prj, '--json', $json, '--innesco')
     if (Test-Path -LiteralPath $fileComuni) { $a += '--righe-comuni', $fileComuni }
-    if ($Scrivi) { $a += '--applica', '--rimuovi' }
+    if ($Scrivi) { $a += '--applica', '--rimuovi', '--consegna' }
     $out = & python @a 2>&1
     $codice = $LASTEXITCODE
   }
@@ -263,7 +265,10 @@ function Misura([string]$prj, [string]$json, [switch]$Scrivi) {
 # uno. Sei progetti su sette rimandavano l'allineamento per un conflitto che non esisteva.
 function Sporchi([string]$prj) {
   $out = @()
-  foreach ($r in @(Invoca-Git $prj status --porcelain)) {
+  # -uall: una cartella non tracciata si elenca file per file. Con la forma breve "cartella/" un
+  # file che la passata sta per creare li' dentro collideva con la cartella lasciata dalla passata
+  # precedente: il 2026-12-22 due progetti fermati per un test nuovo in una cartella di test nuova.
+  foreach ($r in @(Invoca-Git $prj status --porcelain -uall)) {
     if ($r.Length -lt 4) { continue }
     $p = $r.Substring(3).Trim()
     # Una rinomina si scrive "vecchio -> nuovo": conta la destinazione, che e' il file su disco.
@@ -416,6 +421,11 @@ if ($Autotest) {
   Caso 'un file che resta uguale non viene scritto, quindi non collide' @() (Collisione $esitiFinti @('.claude/rules/tre.md'))
   Caso 'un file da rimuovere collide se e sporco' @('tools/vecchio.py') (Collisione $esitiFinti @('tools/vecchio.py'))
   Caso 'una cartella non tracciata copre cio che sta sotto' @('.claude/skills/attrezzo/SKILL.md') (Collisione $esitiFinti @('.claude/skills/attrezzo/'))
+  $gitFinto = Join-Path ([IO.Path]::GetTempPath()) ('sporchi-' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path (Join-Path $gitFinto 'tests') -Force | Out-Null
+  & git -C $gitFinto init -q 2>$null; Set-Content -LiteralPath (Join-Path $gitFinto 'tests/vecchio.py') -Value 'x'
+  Caso 'un file nuovo in una cartella non tracciata lasciata dalla passata non collide' @() (Collisione @([pscustomobject]@{ file = 'tests/nuovo.py'; esito = 'NUOVO' }) (Sporchi $gitFinto))
+  Remove-Item -LiteralPath $gitFinto -Recurse -Force -ErrorAction SilentlyContinue
 
   # Il trasporto verso le macchine raggiungibili via SSH, nelle parti che non chiedono una rete.
   $configFinta = "Host github-corp`n  HostName github.com`nHost vm-a vm-b`n  HostName 192.0.2.1`nHost *.interno`n  User x`nHost github.com`n  HostName github.com`nHost gh-lavoro`n  HostName ssh.github.com`nHost studio`n  HostName studio.lan"
@@ -659,7 +669,13 @@ try {
           else { $o.avvisi += "albero sporco in $($o.sporchi.Count) file, nessuno fra quelli che questa passata scrive" }
         }
 
-        if ($Applica -and $o.stato -eq 'da-allineare') {
+        # Dal 2026-12-22 (audit del template, M1): un progetto con conflitti riceve comunque cio' che
+        # non e' in conflitto. Prima la passata lo saltava per intero, e 12 progetti su 45 restavano
+        # senza plugin, hook e regole nuove per un AGENTS.md o una scheda in conflitto. I file in
+        # conflitto non si scrivono (allinea-dal-template.py lascia accanto il .conflitto) e il
+        # marcatore di allineamento non si scrive: lo stato finale e' 'parziale'.
+        $eraInConflitto = $o.stato -eq 'conflitti'
+        if ($Applica -and $o.stato -in 'da-allineare', 'conflitti') {
           $codice = Misura $prj $json -Scrivi
           # Gli adattatori Codex delle skill, AGENTS.md e .codex li genera allinea-dal-template.py
           # nella stessa corsa, in ogni progetto e nel rapporto (dal 2026-11-30, parita' con Codex:
@@ -671,14 +687,20 @@ try {
           # senza questa sottrazione un progetto con lavoro in corso fuori dal perimetro
           # verrebbe marcato fuori-perimetro per modifiche che non ha fatto l'allineamento.
           $fuori = @((Sporchi $prj) | Where-Object { $o.sporchi -notcontains $_ } |
-            Where-Object { $_ -notmatch '^(\.claude|\.agents|\.codex|tools|docs|\.githooks/pre-commit\.d)/' -and $_ -notin @('CLAUDE.md', 'AGENTS.md') })
+            Where-Object { $_ -notmatch '^(\.claude|\.agents|\.codex|tools|docs|\.githooks)/' -and $_ -notin @('CLAUDE.md', 'AGENTS.md', '.gitattributes', '.gitignore') -and $_ -notmatch '\.conflitto$' })
+          # Dal 2026-12-22 la passata scrive in ogni progetto anche gli hook di primo livello, la riga
+          # LF in .gitattributes e le righe private in .gitignore: fuori da questo elenco ogni progetto
+          # sarebbe finito fuori-perimetro e la consegna non si sarebbe mai committata (/code-review
+          # del 2026-12-23). Cio' che era gia' sporco prima resta escluso dalla sottrazione qui sopra.
           if ($codice -ge 2 -or $codice2 -ge 2 -or -not (Test-Path -LiteralPath $json2)) { $o.stato = 'errore-strumento' }
           else {
             $c2 = Conta (Leggi-Json $json2)
-            if ($c2.azionabili -gt 0) { $o.stato = 'incompleto' }
+            $restanti = $c2.azionabili - $c2.CONFLITTO
+            if ($restanti -gt 0) { $o.stato = 'incompleto' }
             elseif ($fuori) { $o.stato = 'fuori-perimetro'; $o.avvisi += 'cambiati fuori perimetro: ' + ($fuori -join ', ') }
             else {
-              $o.stato = 'applicato'
+              $o.stato = if ($eraInConflitto -or $c2.CONFLITTO -gt 0) { 'parziale' } else { 'applicato' }
+              if ($o.stato -eq 'parziale') { $o.avvisi += "applicato tranne $($c2.CONFLITTO) file in conflitto, da risolvere nel progetto (accanto a ciascuno il .conflitto)" }
               $pr = Prove-Strumenti $prj $esitiPrima
               if ($pr.falliti) {
                 # Lo stato non e' fra quelli finali, quindi il progetto finisce fra quelli da
@@ -691,12 +713,17 @@ try {
             }
           }
         }
-        if ($Applica -and $o.stato -in 'applicato', 'allineato') {
+        # Anche un 'parziale' scrive il marcatore, con i conflitti aperti: chiudi-allineamento sceglie
+        # le corse da committare dalla data dell'ultimo commit del marcatore, e senza aggiornarlo
+        # rimetterebbe in stage i file delle corse gia' committate (revisione del 2026-12-22).
+        if ($Applica -and $o.stato -in 'applicato', 'allineato', 'parziale') {
           $marcatore = '.claude/allineamento-template.json'
           $vecchio = $null
           if (Esiste $prj $marcatore 'file') { try { $vecchio = (Leggi-Testo $prj $marcatore) | ConvertFrom-Json } catch {} }
-          if (-not $vecchio -or $vecchio.template_albero_claude -ne $tplAlbero) {
+          $conflittiAperti = if ($o.stato -eq 'parziale' -and $c2) { [int]$c2.CONFLITTO } else { 0 }
+          if (-not $vecchio -or $vecchio.template_albero_claude -ne $tplAlbero -or [int]$vecchio.conflitti_aperti -ne $conflittiAperti) {
             $m = [ordered]@{ template_commit = $tplHead; template_albero_claude = $tplAlbero; data_commit_template = $tplData; allineato_il = (Get-Date -Format 'yyyy-MM-dd'); strumento = 'allinea-tutti.ps1' }
+            if ($conflittiAperti -gt 0) { $m.conflitti_aperti = $conflittiAperti }
             # ConvertTo-Json su Windows PowerShell 5.1 separa le righe con CRLF: con un LF
             # accodato il marcatore nasceva misto, e check-eol dentro chiudi fermava il primo
             # commit dopo l'allineamento (L-006 di un progetto istanziato, 2026-10-26). Si

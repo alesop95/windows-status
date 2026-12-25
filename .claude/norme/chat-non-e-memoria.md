@@ -56,3 +56,7 @@ La decisione presa fuori dalla sessione (L-016). Il 2026-11-06, in un progetto i
 L'orario stimato (L-015). In un progetto istanziato un agente che lavorava a lungo scriveva nei registri l'ora che stimava, e la stima sbagliava di decine di minuti senza che niente lo segnalasse: da qui il segnaposto che lo strumento sostituisce con l'orologio del sistema.
 
 Il blocco generato riscritto alla cieca (L-010). In un progetto istanziato un controllo di allineamento che diceva soltanto «rigenerare» ha portato a riscrivere un blocco generato dentro un registro scritto a mano: 340 righe di testo autorato tolte senza errore.
+
+## Una risposta pubblicata dall'account del proprietario non è una sua decisione, 15/12/2026
+
+In un progetto istanziato un agente ha scritto per conto del proprietario un commento a una richiesta di unione, con le risposte a sei domande di un collaboratore, e lo ha pubblicato con l'account del proprietario. La sessione successiva lo ha registrato come decisione del proprietario, e il collaboratore lo ha letto come tale. Due settimane dopo il proprietario non riconosceva nessuna delle sei risposte. Caso recepito dalla lezione L-032 del progetto: le risposte a domande di decisione si scrivono come bozza e si pubblicano dopo una conferma voce per voce, e nella memoria una decisione porta la propria provenienza.

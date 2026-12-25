@@ -4,17 +4,17 @@
 
 ## Gli strumenti sono del progetto
 
-Il progetto dichiara nel proprio `.claude/settings.json` i plugin del filone qualità del codice, elencati in `.claude/templates/plugin-progetto.json`: `ponytail`, che porta la disciplina del minimo che funziona, `andrej-karpathy-skills`, contro le assunzioni silenziose e le modifiche fuori tema, `code-simplifier`, che semplifica senza cambiare comportamento, e `superpowers`. L'allineamento li fonde da sé e non spegne un plugin che il progetto ha messo a false. Chi apre il progetto su un'altra macchina o con un altro account se li vede proporre e li installa; un agente che trova un plugin dichiarato e non attivo lo dice nella prima risposta invece di proseguire senza.
+Il progetto dichiara nel proprio `.claude/settings.json` i plugin del filone qualità del codice, elencati in `.claude/templates/plugin-progetto.json`: `ponytail`, che porta la disciplina del minimo che funziona, `andrej-karpathy-skills`, contro le assunzioni silenziose e le modifiche fuori tema, `code-simplifier`, che semplifica senza cambiare comportamento, e `superpowers`. L'allineamento li fonde da sé e li riaccende anche dove il progetto li aveva messi a false, per decisione del proprietario del 2026-12-22; resta spento soltanto un plugin rifiutato al gate dei pacchetti dopo quella data, con il rifiuto registrato in `.claude/pacchetti.json`. Chi apre il progetto su un'altra macchina o con un altro account se li vede proporre e li installa; un agente che trova un plugin dichiarato e non attivo lo dice nella prima risposta invece di proseguire senza.
 
 ## Prima di proporre chiudi
 
 Una milestone che tocca codice, cioè file diversi da prosa, memoria e dati, si fa revisionare prima di proporre `chiudi`: in Claude Code con `/code-review` sul diff, e con `/simplify` o con l'agente di `code-simplifier` quando il diff è ampio; in Codex con `/review`. I rilievi confermati si correggono nello stesso giro, quelli rimandati diventano pendenze, e la proposta di `chiudi` li riporta in una riga. Poi si registra la revisione:
 
 ```
-python .claude/templates/tools/revisione-registro.py registra --esito "rilievi e che cosa se ne è fatto"
+python .claude/templates/tools/revisione-registro.py registra --esito "rilievi e che cosa se ne è fatto" --file <i file revisionati>
 ```
 
-Il passo `revisione` del pre-commit confronta i file di codice in stage con quel registro e avvisa per quelli che nessuna revisione ha visto o che sono cambiati dopo. Avvisa e non blocca, perché la revisione la giudica una persona; un avviso ignorato si dichiara nella proposta, non si tace.
+Con `--file` si registrano soltanto i file che la revisione ha visto davvero, e le revisioni si sommano: senza, il registro prende tutto il codice cambiato nell'albero, compreso quello di un'altra milestone o di un altro agente. Il passo `revisione` del pre-commit confronta i file di codice in stage con quel registro e avvisa per quelli che nessuna revisione ha visto o che sono cambiati dopo. Avvisa e non blocca, perché la revisione la giudica una persona; un avviso ignorato si dichiara nella proposta, non si tace.
 
 ## Il codice scritto prima
 

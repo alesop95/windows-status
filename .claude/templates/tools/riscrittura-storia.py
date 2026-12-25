@@ -297,7 +297,25 @@ def stato_pulito(repo):
         raise Fermo("più di un albero di lavoro")
 
 
-def prepara_uno(repo, regole, file_sost, backup, consenti_punta=False):
+def prova_sulla_punta(lavoro, ramo, comando, dove):
+    """Il comando di build e prove sulla punta riscritta, in un clone a parte che poi si toglie.
+
+    Dal 2026-12-23 (L-094 di un progetto istanziato): una sostituzione nel codice ha prodotto un
+    sorgente che non compilava e due prove che cercavano una sottostringa sparita, e la storia è
+    stata pubblicata così; la CI è caduta dopo."""
+    albero_prova = dove / "prova-punta"
+    rimuovi_albero(albero_prova)
+    git(dove, "clone", "-q", "-b", ramo, str(lavoro), str(albero_prova))
+    try:
+        p = subprocess.run(comando, cwd=str(albero_prova), shell=True, capture_output=True)
+        if p.returncode != 0:
+            coda = (p.stdout + p.stderr).decode("utf-8", "replace").strip().splitlines()[-8:]
+            raise Fermo("la prova sulla punta riscritta esce con %d: %s" % (p.returncode, " | ".join(coda)))
+    finally:
+        rimuovi_albero(albero_prova)
+
+
+def prepara_uno(repo, regole, file_sost, backup, consenti_punta=False, prova=None):
     repo = Path(repo).resolve()
     if not (repo / ".git").exists():
         raise Fermo("non è un repository git")
@@ -338,6 +356,7 @@ def prepara_uno(repo, regole, file_sost, backup, consenti_punta=False):
     if n_prima != n_dopo:
         raise Fermo("commit %s prima e %s dopo" % (n_prima, n_dopo))
     rif_prima, rif_dopo = riferimenti(mirror), riferimenti(lavoro)
+    punta_cambiata = False
     if set(rif_prima) != set(rif_dopo):
         raise Fermo("l'insieme dei riferimenti è cambiato")
     for rif in (r for r in rif_prima if r.startswith("refs/heads/")):
@@ -351,6 +370,12 @@ def prepara_uno(repo, regole, file_sost, backup, consenti_punta=False):
                             "ancorarla meglio, o dichiararlo con --consenti-punta" % (rif, nome))
             if applica(regole, blob(mirror, a[nome]), nome) != blob(lavoro, b[nomi[nome]]):
                 raise Fermo("%s: %s cambia oltre le sostituzioni" % (rif, nome))
+            punta_cambiata = True
+    if punta_cambiata and not prova:
+        raise Fermo("la punta cambia di proposito: serve --prova con il comando di build e prove "
+                    "del repository, da eseguire sulla punta riscritta prima di pubblicare")
+    if prova:
+        prova_sulla_punta(lavoro, git(repo, "symbolic-ref", "--short", "HEAD"), prova, dove)
 
     mappa = lavoro / "filter-repo" / "commit-map"
     shutil.copyfile(mappa, dove / "commit-map")
@@ -374,7 +399,7 @@ def cmd_prepara(a):
     pronti, esito = [], 0
     for repo in a.repo:
         try:
-            msg = prepara_uno(repo, regole, Path(a.sostituzioni).resolve(), backup, a.consenti_punta)
+            msg = prepara_uno(repo, regole, Path(a.sostituzioni).resolve(), backup, a.consenti_punta, getattr(a, "prova", None))
             if msg.startswith("pronto"):
                 pronti.append(Path(repo).resolve())
         except Fermo as e:
@@ -481,8 +506,64 @@ def rimappa_ancore(repo, mappa_file):
     return cambiati, irrisolti
 
 
+CITAZIONE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+TESTI = {".md", ".txt", ".json", ".yml", ".yaml", ".html", ".csv", ".tex"}
+
+
+def rimappa_citazioni(repo, mappa_file):
+    """Gli hash citati nei file di testo tracciati, oltre alle ancore.
+
+    Dal 2026-12-23 (L-163 di un progetto istanziato): una riscrittura che conserva l'albero cambia
+    comunque l'hash di ogni commit, e le citazioni fra apici inversi, i link fissati a un commit e
+    gli hash nei registri restano quelli di prima. Un gettone esadecimale prefisso di un solo commit
+    della mappa, diventa il prefisso nuovo della stessa
+    lunghezza, allungato se nella storia nuova è ambiguo; un prefisso ambiguo nella vecchia resta.
+    Un hash abbreviato può essere fatto di sole cifre, circa una volta su ventisette a sette
+    caratteri, quindi non si scartano i numeri: decide la corrispondenza con la mappa.
+    Restituisce i file cambiati, le citazioni sostituite e quelle lasciate perché ambigue."""
+    mappa = {}
+    for riga in Path(mappa_file).read_text(encoding="utf-8").splitlines()[1:]:
+        parti = riga.split()
+        if len(parti) == 2 and set(parti[1]) != {"0"}:
+            mappa[parti[0]] = parti[1]
+    nuovi = sorted(mappa.values())
+    repo = Path(repo)
+    cambiati, sostituite, ambigue = [], 0, 0
+
+    def sostituisci(m):
+        nonlocal sostituite, ambigue
+        g = m.group(0)
+        trovati = [k for k in mappa if k.startswith(g)]
+        if len(trovati) > 1:
+            ambigue += 1
+        if len(trovati) != 1 or mappa[trovati[0]].startswith(g):
+            return g
+        pieno, n = mappa[trovati[0]], len(g)
+        while n < len(pieno) and sum(1 for h in nuovi if h.startswith(pieno[:n])) > 1:
+            n += 1
+        sostituite += 1
+        return pieno[:n]
+
+    for rel in git(repo, "ls-files", "-z").split("\0"):
+        f = repo / rel
+        if not rel or f.suffix.lower() not in TESTI or not f.is_file():
+            continue
+        try:
+            testo = f.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        nuovo_testo = CITAZIONE.sub(sostituisci, testo)
+        if nuovo_testo != testo:
+            f.write_bytes(nuovo_testo.encode("utf-8"))
+            cambiati.append(f)
+    return cambiati, sostituite, ambigue
+
+
 def cmd_ancore(a):
     cambiati, irrisolti = rimappa_ancore(a.repo, a.mappa)
+    citati, n, ambigue = rimappa_citazioni(a.repo, a.mappa)
+    print("citazioni rimappate: %d in %d file, lasciate perché ambigue: %d" % (n, len(citati), ambigue))
+    cambiati = sorted(set(cambiati) | set(citati))
     for f in cambiati:
         print("rimappata: %s" % f)
     for x in irrisolti:
@@ -565,6 +646,10 @@ def cmd_pubblica(a):
     scrivi_json(dove / "stato.json", s)
     rimuovi_albero(lavoro)
     cambiati, irrisolti = rimappa_ancore(repo, dove / "commit-map")
+    citati, n_citazioni, ambigue = rimappa_citazioni(repo, dove / "commit-map")
+    cambiati = sorted(set(cambiati) | set(citati))
+    if n_citazioni or ambigue:
+        print("%s: citazioni di commit rimappate: %d, lasciate perché ambigue: %d" % (repo.name, n_citazioni, ambigue))
     impronta = rimappa_impronta(repo, carica_mappa(dove / "commit-map"))
     print("%s: pubblicato e verificato sul remoto, %d ancore rimappate%s" % (
         repo.name, len(cambiati), ", impronta di ripresa rimappata" if impronta else ""))
@@ -650,7 +735,9 @@ def autotest():
         git(repo, "commit", "-q", "-m", "secondo")
         (repo / "_notes").mkdir()
         (repo / ".gitignore").write_text("_notes/\n", encoding="utf-8")
-        git(repo, "add", ".gitignore")
+        (repo / "storia.md").write_text("vedi `%s` e https://github.com/o/r/commit/%s; 2026121 resta\n" % (primo[:7], primo),
+                                        encoding="utf-8")
+        git(repo, "add", ".gitignore", "storia.md")
         git(repo, "commit", "-q", "-m", "ignora note")
         testa = git(repo, "rev-parse", "HEAD")
         (repo / "_notes" / "RESUME-PROMPT.md").write_text("x\n<!-- impronta-ripresa\ncommit: %s\n-->\n" % testa, encoding="utf-8")
@@ -674,6 +761,9 @@ def autotest():
         sotto = (ctx / "diagrams" / "D.md").read_bytes()
         assert ("last-verified-commit: %s\n" % nuovo_primo[:7]).encode() in sotto, sotto
         assert git(repo, "log", "-1", "--format=%s") == MESSAGGIO_ANCORE
+        storia = (repo / "storia.md").read_text(encoding="utf-8")
+        assert "`%s`" % nuovo_primo[:7] in storia and "/commit/%s;" % nuovo_primo in storia, storia
+        assert "2026121 resta" in storia and primo[:7] not in storia, storia
         ripresa = (repo / "_notes" / "RESUME-PROMPT.md").read_text(encoding="utf-8")
         assert ("commit: %s" % git(repo, "rev-parse", "HEAD~1")) in ripresa, ripresa
         assert git(remoto, "rev-parse", "main") == git(repo, "rev-parse", "HEAD")
@@ -764,6 +854,33 @@ def autotest():
         return 1
     finally:
         rimuovi_albero(base)
+    # --prova (L-094): con la punta che cambia serve, se fallisce ferma, se passa la preparazione va avanti.
+    base3 = Path(tempfile.mkdtemp(prefix="sanatura-prova-"))
+    try:
+        remoto3, repo3, backup3 = base3 / "r.git", base3 / "repo3", base3 / "backup"
+        git(base3, "init", "-q", "--bare", str(remoto3))
+        git(base3, "init", "-q", "-b", "main", str(repo3))
+        git(repo3, "config", "user.name", "Prova")
+        git(repo3, "config", "user.email", "prova@example.invalid")
+        (repo3 / "a.py").write_text("NOME = 'Segretissimo'\n", encoding="utf-8")
+        git(repo3, "add", "a.py")
+        git(repo3, "commit", "-q", "-m", "primo")
+        git(repo3, "remote", "add", "origin", str(remoto3))
+        sost3 = base3 / "sost.txt"
+        sost3.write_text("Segretissimo==>OrgA\n", encoding="utf-8")
+        regole3 = leggi_sostituzioni(sost3)
+        esito_ok = '"%s" -c "import sys; sys.exit(0 if \'OrgA\' in open(\'a.py\').read() else 3)"' % sys.executable
+        esito_ko = '"%s" -c "import sys; sys.exit(4)"' % sys.executable
+        for comando, atteso in ((None, "serve --prova"), (esito_ko, "esce con 4")):
+            try:
+                prepara_uno(repo3, regole3, sost3, backup3, consenti_punta=True, prova=comando)
+                raise AssertionError("la preparazione doveva fermarsi: %s" % atteso)
+            except Fermo as e:
+                assert atteso in str(e), e
+        assert prepara_uno(repo3, regole3, sost3, backup3, consenti_punta=True, prova=esito_ok).startswith("pronto")
+        assert not (backup3 / "repo3" / "prova-punta").exists()
+    finally:
+        rimuovi_albero(base3)
     print("autotest: riscrittura, regole per percorso, verifica, pubblicazione, ripresa, ancore, ripetizione e rimozione corrette")
     return 0
 
@@ -779,6 +896,8 @@ def main():
     p.add_argument("--backup", required=True)
     p.add_argument("--giorni", type=int, default=30)
     p.add_argument("--consenti-punta", action="store_true")
+    p.add_argument("--prova", metavar="COMANDO",
+                   help="build e prove da eseguire sulla punta riscritta; obbligatorio con --consenti-punta quando la punta cambia")
     p = sub.add_parser("pubblica")
     p.add_argument("--repo", required=True)
     p.add_argument("--backup", required=True)

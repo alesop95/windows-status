@@ -294,7 +294,10 @@ def commit_dichiarato(percorso):
         return None
     with io.open(percorso, encoding="utf-8", errors="replace") as f:
         testa = "".join(next(f, "") for _ in range(RIGHE_INTESTAZIONE))
-    m = re.search(r"(?:Commit di riferimento|last-verified(?:-commit)?|generated-from-commit)\s*:?\s*"
+    # Fra etichetta e hash si ammettono anche apici inversi e asterischi: un'ancora scritta in
+    # Markdown, «Commit di riferimento: `a159fef`», tornava None e il controllo diceva assente
+    # un'ancora dichiarata (/code-review del 2026-12-23).
+    m = re.search(r"(?:Commit di riferimento|last-verified(?:-commit)?|generated-from-commit)[\s:*`]*"
                   r"([0-9a-f]{7,40}|PENDING-FIRST-COMMIT)", testa)
     return m.group(1) if m else None
 
@@ -462,6 +465,37 @@ def confronta(radice=None):
         if vecchia.get("scritto"):
             note.append("ultima registrazione: " + str(vecchia["scritto"]))
 
+    # Il file di ripresa piu' vecchio dell'ultima voce del work-log (L-026 di un progetto istanziato,
+    # 2026-12-23): l'impronta confronta commit e albero, non il contenuto, e un file fermo da giorni
+    # mentre il work-log cresceva si leggeva come presente. La data e' la piu' recente scritta nella
+    # testa del file, sopra la prima linea: la data di modifica non serve, perche' --registra e la
+    # memoria di sessione riscrivono l'impronta in coda e la rinnovano senza che nessuno abbia
+    # toccato il racconto (/code-review del 2026-12-23). Una testa senza date non si giudica.
+    p_log = os.path.join(radice or ".", PROGRESSO)
+    if os.path.isfile(p_log):
+        date_voci = re.findall(r"^## (\d{4}-\d{2}-\d{2})", io.open(p_log, encoding="utf-8", errors="replace").read(), re.MULTILINE)
+        # utf-8-sig: con il BOM, che PowerShell 5 scrive, il front matter non si riconosceva e la
+        # testa restava vuota (/code-review del 2026-12-23).
+        racconto = io.open(percorso, encoding="utf-8-sig", errors="replace").read()
+        # Fuori l'impronta, che --registra riscrive con la data di oggi, e il front matter, che
+        # altrimenti farebbe vuota la testa (/code-review del 2026-12-23).
+        racconto = re.sub(re.escape(APERTURA) + r".*?" + re.escape(CHIUSURA), "", racconto, flags=re.S)
+        racconto = re.sub(r"\A---\s*\n.*?\n---\s*\n", "", racconto, flags=re.S)
+        testa_ripresa = re.split(r"(?m)^---\s*$", racconto, maxsplit=1)[0]
+        # Anche una data seguita da un orario (2026-12-23T10:00); fuori le date future, che in testa
+        # sono scadenze e piani e non la data di scrittura (/code-review del 2026-12-23).
+        oggi = time.strftime("%Y-%m-%d")
+        date_testa = [d for d in re.findall(r"(?<!\d)(20\d{2}-\d{2}-\d{2})(?!\d)", testa_ripresa) if d <= oggi]
+        scritto_il = max(date_testa) if date_testa else None
+        # Lo stesso filtro sul work-log: una voce datata nel futuro, un piano o un orario UTC dopo
+        # mezzanotte, faceva una divergenza che nessuna riscrittura chiudeva (/code-review 2026-12-23).
+        date_voci = [d for d in date_voci if d <= oggi]
+        if scritto_il and date_voci and max(date_voci) > scritto_il:
+            divergenze.append(
+                "il file di ripresa e' stato scritto il %s e il work-log ha voci fino al %s: "
+                "lo stato che racconta e' piu' vecchio del lavoro registrato. Riscriverlo prima "
+                "di riprendere da li'." % (scritto_il, max(date_voci)))
+
     # I documenti di memoria che una sessione chiusa bene avrebbe toccato.
     for documento, ruolo in SORVEGLIATI:
         p = os.path.join(radice or ".", documento)
@@ -469,6 +503,24 @@ def confronta(radice=None):
             note.append("manca " + documento + ", che è " + ruolo)
             continue
         dichiarato = commit_dichiarato(p)
+        # Dal 2026-12-22 (M6f dell'audit) un'ancora assente nello snapshot e un'ancora che non
+        # esiste nella storia non tacciono piu': 9 progetti su 11 non dichiaravano niente, e il
+        # controllo che doveva dire se lo stato letto per primo era vecchio non diceva nulla.
+        if dichiarato is None and documento == INDICE:
+            divergenze.append(
+                documento + " non dichiara nessun commit di riferimento («Commit di riferimento: <hash>» "
+                "nelle prime righe): " + ruolo + ", e senza ancora non si può sapere se è più vecchio "
+                "del codice. Va scritta l'ancora al prossimo aggiornamento dello snapshot.")
+            continue
+        if dichiarato and dichiarato != "PENDING-FIRST-COMMIT":
+            try:
+                git("cat-file", "-e", dichiarato + "^{commit}", radice=radice)
+            except Errore:
+                divergenze.append(
+                    documento + " dichiara il commit " + dichiarato + ", che nella storia di questo "
+                    "repository non esiste: " + ruolo + ", ancorato a un riferimento che nessuno può "
+                    "confrontare.")
+                continue
         if dichiarato and dichiarato != "PENDING-FIRST-COMMIT" \
                 and not adesso["commit"].startswith(dichiarato):
             if ancora_solo_indietro_di_memoria(dichiarato, radice=radice):
@@ -562,14 +614,32 @@ def consegna_in_sospeso(radice=None):
         if not os.path.isfile(percorso):
             return 0
         with io.open(percorso, encoding="utf-8-sig") as f:
-            voci = [v for v in json.load(f).get("file", []) if isinstance(v, str) and v]
+            marcatore = json.load(f)
+        voci = [v for v in marcatore.get("file", []) if isinstance(v, str) and v]
         s = subprocess.run(["git", "-C", base, "status", "--porcelain=v1", "-z", "--untracked-files=all"],
                            capture_output=True)
         sporchi = [x[3:].decode("utf-8", "replace") for x in s.stdout.split(b"\0") if len(x) > 3]
     except (OSError, ValueError, AttributeError):
         return 0
     cartelle = tuple(v for v in voci if v.endswith("/"))
-    return sum(1 for p in sporchi if p in voci or (cartelle and p.startswith(cartelle)))
+    attivi = [p for p in sporchi if p in voci or (cartelle and p.startswith(cartelle))]
+    impronte = marcatore.get("impronte")
+    if isinstance(impronte, dict):
+        # Lo stesso filtro di verifica-milestone: un file che il progetto ha cambiato dopo la passata
+        # e' lavoro suo, e chiudi lo committa; dirlo del template lo lasciava fuori da ogni commit
+        # (/code-review del 2026-12-23).
+        def com_era(p):
+            f = os.path.join(base, p)
+            try:
+                with open(f, "rb") as h:
+                    attuale = hashlib.sha256(h.read()).hexdigest()
+            except OSError:
+                attuale = "<assente>"
+            if p not in impronte:
+                return p in voci
+            return impronte.get(p) == attuale
+        attivi = [p for p in attivi if com_era(p)]
+    return len(attivi)
 
 
 TETTO_TESTA_RIPRESA = 6000
@@ -863,6 +933,27 @@ def self_test():
               and not any("assenti qui" in d for d in div), str(div))
         git("worktree", "remove", "--force", albero, radice=tmp)
         shutil.rmtree(altro, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+        # Il file di ripresa piu' vecchio dell'ultima voce del work-log (L-026).
+        tmp = repo()
+        # La data si legge nella testa del racconto (/code-review del 2026-12-23): il file ne porta una.
+        io.open(os.path.join(tmp, RIPRESA), "w", encoding="utf-8").write("# Stato 2026-01-01\n")
+        registra(radice=tmp)
+        log = os.path.join(tmp, PROGRESSO)
+        io.open(log, "w", encoding="utf-8").write("# Work-log\n\n## 2000-01-01 - Vecchia\n")
+        div, note = confronta(radice=tmp)
+        prova("negativo: una voce piu' vecchia del file di ripresa non diverge",
+              not any("work-log ha voci fino al" in d for d in div), str(div))
+        io.open(log, "a", encoding="utf-8").write("\n## 2026-06-01 - Successiva\n")
+        div, note = confronta(radice=tmp)
+        prova("un work-log piu' nuovo del file di ripresa e' una divergenza",
+              any("work-log ha voci fino al 2026-06-01" in d for d in div), str(div))
+        io.open(os.path.join(tmp, RIPRESA), "w", encoding="utf-8").write("# Stato\n\nSenza date.\n")
+        registra(radice=tmp)
+        div, note = confronta(radice=tmp)
+        prova("negativo: una testa senza date non si giudica, neanche con la data dell'impronta",
+              not any("work-log ha voci fino al" in d for d in div), str(div))
         shutil.rmtree(tmp, ignore_errors=True)
 
         # Un repository senza file di ripresa: lo dice invece di fallire.

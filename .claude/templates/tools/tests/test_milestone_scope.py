@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -179,3 +180,284 @@ def test_stage_refuses_when_result_differs_from_scope(repo):
     (repo / "uno.txt").write_text("prima\n", encoding="utf-8")  # niente da mettere in stage
     with pytest.raises(ValueError, match="stage diverso dal perimetro"):
         milestone.stage_da_elenco(repo, ["uno.txt"])
+
+
+# Dal 2026-12-23 (L-119 e L-013 di due progetti): un'unione di rami in corso si chiude con chiudi.
+# Il commit prende l'indice dell'unione, che non si tocca; il resto dell'albero resta fuori.
+def _unione(repo, conflitto=False):
+    git(repo, "add", "uno.txt")
+    git(repo, "commit", "-q", "-m", "Uno aggiornato")
+    git(repo, "checkout", "-q", "-b", "altro")
+    (repo / "tre.txt").write_text("dal ramo\n", encoding="utf-8")
+    if conflitto:
+        (repo / "uno.txt").write_text("dal ramo\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Lavoro del ramo")
+    git(repo, "checkout", "-q", "main")
+    (repo / "quattro.txt").write_text("da main\n", encoding="utf-8")
+    if conflitto:
+        (repo / "uno.txt").write_text("da main\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Lavoro di main")
+    subprocess.run(["git", "-C", str(repo), "merge", "--no-ff", "--no-commit", "altro"], capture_output=True)
+    (repo / "quattro.txt").write_text("da main, poi ritoccato da un'altra sessione\n", encoding="utf-8")
+    (repo / "due.txt").write_text("lavoro di un'altra sessione\n", encoding="utf-8")
+
+
+def test_merge_in_progress_scope_is_the_merge_stage_and_leaves_the_rest(repo):
+    _unione(repo)
+    prima = git(repo, "diff", "--cached")
+    data = milestone.controlla(repo, milestone.inventario(repo))
+    assert data["merge"] is True
+    assert data["paths"] == ["tre.txt"]
+    assert set(data["fuori_perimetro"]) == {"due.txt", "quattro.txt"}
+    assert any("Unione di rami in corso" in w for w in data["warnings"])
+    milestone.stage_da_elenco(repo, data["paths"])
+    assert git(repo, "diff", "--cached") == prima
+    assert git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").strip()
+
+
+def test_merge_keeps_the_delivery_marker_of_files_outside_the_merge_stage(repo):
+    # /code-review del 2026-12-23: durante l'unione la consegna si leggeva sul solo stage, e il
+    # marcatore di un file in sospeso fuori dallo stage si cancellava da se'.
+    _unione(repo)
+    marcatore = _marcatore(repo, ["due.txt"])
+    milestone.controlla(repo, milestone.inventario(repo))
+    assert marcatore.is_file()
+
+
+def test_merge_with_empty_stage_stops_before_the_closure(repo):
+    # /code-review del 2026-12-23: con l'unione aperta e niente in stage la prova a secco diceva
+    # verde e lo stage vero si fermava su «stage diverso».
+    git(repo, "add", "uno.txt")
+    git(repo, "commit", "-q", "-m", "Uno aggiornato")
+    git(repo, "checkout", "-q", "-b", "altro")
+    (repo / "tre.txt").write_text("dal ramo\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Lavoro del ramo")
+    git(repo, "checkout", "-q", "main")
+    subprocess.run(["git", "-C", str(repo), "merge", "-s", "ours", "--no-commit", "altro"], capture_output=True)
+    assert git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").strip()
+    (repo / "due.txt").write_text("sporco\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="senza niente in stage"):
+        milestone.controlla(repo, milestone.inventario(repo))
+
+
+def test_merge_with_unresolved_conflicts_stops(repo):
+    _unione(repo, conflitto=True)
+    with pytest.raises(ValueError, match="conflitti non risolti: uno.txt"):
+        milestone.controlla(repo, milestone.inventario(repo))
+
+
+def test_merge_scope_file_must_match_the_merge_stage(repo):
+    _unione(repo)
+    scope = repo / "_notes/COMMIT-SCOPE.json"
+    scope.parent.mkdir()
+    scope.write_text(json.dumps({"head": "x", "paths": ["due.txt"]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="stage dell'unione"):
+        milestone.controlla(repo, milestone.inventario(repo))
+
+
+def _chiudi_unione(repo, comando):
+    _unione(repo)
+    head = git(repo, "rev-parse", "HEAD").strip()
+    result = subprocess.run(comando, capture_output=True, timeout=90)
+    assert result.returncode == 0, (result.stdout + result.stderr).decode("utf-8", "replace")
+    genitori = git(repo, "rev-list", "--parents", "-n", "1", "HEAD").split()
+    assert len(genitori) == 3 and genitori[1] == head
+    assert git(repo, "diff", "--name-only", "HEAD^1", "HEAD").strip() == b"tre.txt"
+    assert (repo / "due.txt").read_text(encoding="utf-8") == "lavoro di un'altra sessione\n"
+    assert "ritoccato" in (repo / "quattro.txt").read_text(encoding="utf-8")
+    assert subprocess.run(["git", "-C", str(repo), "rev-parse", "-q", "--verify", "MERGE_HEAD"],
+                          capture_output=True).returncode != 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_closure_commits_a_merge_and_keeps_other_work(repo):
+    _chiudi_unione(repo, ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          str(TOOLS / "chiudi-sessione.ps1"), "-Radice", str(repo),
+                          "-Messaggio", "Unito il ramo altro", "-Si", "-NoPush", "-NoWipe"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="esercita la variante Bash su Linux e macOS")
+def test_bash_closure_commits_a_merge_and_keeps_other_work(repo):
+    _chiudi_unione(repo, ["bash", str(TOOLS / "chiudi-sessione.sh"), "--radice", str(repo),
+                          "--messaggio", "Unito il ramo altro", "--si", "--no-push", "--no-wipe"])
+
+
+def _controllo_che_ferma(repo, comando):
+    """Un controllo sullo stage che ferma il commit durante un'unione: lo stato dell'unione resta."""
+    (repo / "tools").mkdir()
+    (repo / "tools" / "test-identita-personali.py").write_text("import sys\nprint('fermo')\nsys.exit(1)\n", encoding="utf-8")
+    git(repo, "add", "tools")
+    git(repo, "commit", "-q", "-m", "Controllo finto")
+    _unione(repo)
+    prima = git(repo, "diff", "--cached")
+    head = git(repo, "rev-parse", "HEAD")
+    result = subprocess.run(comando, capture_output=True, timeout=90)
+    assert result.returncode == 1, (result.stdout + result.stderr).decode("utf-8", "replace")
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "diff", "--cached") == prima
+    assert git(repo, "rev-parse", "-q", "--verify", "MERGE_HEAD").strip()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_closure_keeps_the_merge_when_a_check_stops_it(repo):
+    _controllo_che_ferma(repo, ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                str(TOOLS / "chiudi-sessione.ps1"), "-Radice", str(repo),
+                                "-Messaggio", "Unito il ramo altro", "-Si", "-NoPush", "-NoWipe"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="esercita la variante Bash su Linux e macOS")
+def test_bash_closure_keeps_the_merge_when_a_check_stops_it(repo):
+    _controllo_che_ferma(repo, ["bash", str(TOOLS / "chiudi-sessione.sh"), "--radice", str(repo),
+                                "--messaggio", "Unito il ramo altro", "--si", "--no-push", "--no-wipe"])
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_closure_asks_again_on_an_unexpected_answer(repo):
+    # Dal 2026-12-23 (L-109): una risposta che non e' s ne' n si richiede, invece di annullare.
+    head = git(repo, "rev-parse", "HEAD")
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "chiudi-sessione.ps1"),
+         "-Radice", str(repo), "-Messaggio", "Aggiornato il file di prova", "-NoPush", "-NoWipe"],
+        input=b"forse\ns\n", capture_output=True, timeout=60,
+    )
+    assert result.returncode == 0, (result.stdout + result.stderr).decode("utf-8", "replace")
+    assert b"Rispondere s per confermare" in result.stdout
+    assert git(repo, "rev-parse", "HEAD") != head
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_closure_shows_the_author_from_the_environment(repo):
+    # Dal 2026-12-23 (L-071): su un albero condiviso la firma viene da GIT_AUTHOR_*, non dalla config.
+    env = dict(os.environ, GIT_AUTHOR_NAME="Altra Persona", GIT_AUTHOR_EMAIL="autore@example.com")
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "chiudi-sessione.ps1"),
+         "-Radice", str(repo), "-Messaggio", "Aggiornato il file di prova", "-NoPush", "-NoWipe"],
+        input=b"n\n", capture_output=True, timeout=60, env=env,
+    )
+    assert b"autore: Altra Persona <autore@example.com>" in result.stdout, result.stdout.decode("utf-8", "replace")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_checks_only_declares_skipped_tools(repo):
+    # Dal 2026-12-23 (L-026 di un progetto istanziato): un progetto senza i propri strumenti in
+    # tools/ vede in una riga i controlli che chiudi non ha potuto lanciare.
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "chiudi-sessione.ps1"),
+         "-Radice", str(repo), "-SoloControlli", "-NoWipe"],
+        capture_output=True, timeout=180,
+    )
+    out = result.stdout.decode("utf-8", "replace")
+    assert "controlli saltati, strumento assente nel progetto:" in out and "check-eol.py" in out, out
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None, reason="variante bash, fuori da Windows")
+def test_bash_checks_only_declares_skipped_tools(repo):
+    result = subprocess.run(["bash", str(TOOLS / "chiudi-sessione.sh"), "--radice", str(repo), "--solo-controlli", "--no-wipe"],
+                            capture_output=True, timeout=180)
+    out = result.stdout.decode("utf-8", "replace")
+    assert "controlli saltati, strumento assente nel progetto:" in out and "check-eol.py" in out, out
+
+
+def _ci_fixture(repo):
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text(
+        "jobs:\n  a:\n    steps:\n      - run: python3 tools/solo-ci.py --check\n      - run: python tools/dichiarato.py\n",
+        encoding="utf-8")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "dichiarato.py").write_text("print('ok')\n", encoding="utf-8")
+    (repo / "tools" / "controlli-progetto.txt").write_text("dichiarato.py\n", encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_checks_only_declares_ci_only_steps(repo):
+    # Dal 2026-12-23 (L-055 di un progetto istanziato).
+    _ci_fixture(repo)
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "chiudi-sessione.ps1"),
+         "-Radice", str(repo), "-SoloControlli", "-NoWipe"],
+        capture_output=True, timeout=180,
+    )
+    out = result.stdout.decode("utf-8", "replace")
+    riga = [r for r in out.splitlines() if "passi della CI che chiudi non esegue" in r]
+    assert riga and "solo-ci.py" in riga[0] and "dichiarato.py" not in riga[0], out
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None, reason="variante bash, fuori da Windows")
+def test_bash_checks_only_declares_ci_only_steps(repo):
+    _ci_fixture(repo)
+    result = subprocess.run(["bash", str(TOOLS / "chiudi-sessione.sh"), "--radice", str(repo), "--solo-controlli", "--no-wipe"],
+                            capture_output=True, timeout=180)
+    out = result.stdout.decode("utf-8", "replace")
+    riga = [r for r in out.splitlines() if "passi della CI che chiudi non esegue" in r]
+    assert riga and "solo-ci.py" in riga[0] and "dichiarato.py" not in riga[0], out
+
+
+def _prove_fixture(repo):
+    # Dal 2026-12-23 (L-098 di un progetto istanziato): file di prova del progetto fuori dai controlli.
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_invariante.py").write_text("print('ok')\n", encoding="utf-8")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "test-dichiarato.py").write_text("print('ok')\n", encoding="utf-8")
+    (repo / "tools" / "controlli-progetto.txt").write_text("test-dichiarato.py\n", encoding="utf-8")
+    git(repo, "add", "tests", "tools")
+
+
+def _riga_prove(out):
+    return [r for r in out.splitlines() if "file di prova che chiudi non lancia" in r]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="esercita la variante PowerShell su Windows")
+def test_windows_checks_only_declares_undeclared_test_files(repo):
+    _prove_fixture(repo)
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TOOLS / "chiudi-sessione.ps1"),
+         "-Radice", str(repo), "-SoloControlli", "-NoWipe"],
+        capture_output=True, timeout=180,
+    )
+    out = result.stdout.decode("utf-8", "replace")
+    riga = _riga_prove(out)
+    assert riga and "test_invariante.py" in riga[0] and "test-dichiarato.py" not in riga[0], out
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None, reason="variante bash, fuori da Windows")
+def test_bash_checks_only_declares_undeclared_test_files(repo):
+    _prove_fixture(repo)
+    result = subprocess.run(["bash", str(TOOLS / "chiudi-sessione.sh"), "--radice", str(repo), "--solo-controlli", "--no-wipe"],
+                            capture_output=True, timeout=180)
+    out = result.stdout.decode("utf-8", "replace")
+    riga = _riga_prove(out)
+    assert riga and "test_invariante.py" in riga[0] and "test-dichiarato.py" not in riga[0], out
+
+
+def test_stage_marks_top_level_hooks_executable(repo):
+    # /code-review del 2026-12-23: un hook committato da chiudi entrava 100644 e su un clone POSIX
+    # git lo ignorava.
+    hook = repo / ".githooks" / "pre-commit"
+    hook.parent.mkdir()
+    hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    milestone.stage_da_elenco(repo, [".githooks/pre-commit", "uno.txt"])
+    assert git(repo, "ls-files", "-s", ".githooks/pre-commit").split()[0] == b"100755"
+
+
+def test_stage_fallito_dopo_git_add_lascia_l_indice_vuoto(tmp_path):
+    """/code-review del 2026-12-23: un fallimento dopo `git add` lasciava l'indice pieno."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("vm_stage", Path(__file__).resolve().parents[1] / "verifica-milestone.py")
+    vm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vm)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=prova@example.invalid", "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+    (tmp_path / "nuovo.txt").write_text("x\n", encoding="utf-8")
+    (tmp_path / "fermo.txt").write_text("y\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "fermo.txt"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=prova@example.invalid", "commit", "-q", "-m", "f"], check=True)
+    try:
+        vm.stage_da_elenco(tmp_path, ["nuovo.txt", "fermo.txt"])
+        sollevato = False
+    except ValueError:
+        sollevato = True
+    indice = subprocess.run(["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"], capture_output=True, text=True).stdout
+    assert sollevato and indice == ""

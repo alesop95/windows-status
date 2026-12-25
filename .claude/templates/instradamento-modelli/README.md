@@ -95,6 +95,8 @@ Quei due numeri esistono per una ragione precisa. Il modello riscritto si vede s
 
 Gli argomenti del comando sono quattro. `instrada`, `osserva` e `spento` cambiano il modo per la sola sessione corrente e non toccano il file, che resta la verità durevole. `ricarica` rilegge i file di configurazione senza riavviare la sessione, ed è il modo con cui si prova una tabella nuova. `azzera` azzera i conteggi cumulati.
 
+La mod legge la propria configurazione all'apertura della sessione e la rilegge solo con `ricarica`, che lancia una persona: un valore cambiato nel file a sessione aperta, una soglia o una riga della tabella, non vale finché la ricarica non avviene. Chi cambia la configurazione in sessione dà quindi subito al proprietario il comando di ricarica e non rilancia il lavoro delegato che la mod ha negato finché non è stato eseguito. Nel caso osservato la soglia di riserva dei subagent è stata alzata nel file e la mod ha continuato a negare con quella vecchia, anche alla ripresa del flusso (L-164 di un progetto istanziato, 2026-12-22).
+
 I conteggi cumulati vivono nello store del plugin, che è condiviso fra tutte le sessioni della macchina. Vale saperlo per due motivi: il totale che si legge comprende il lavoro di altre sessioni aperte nello stesso periodo, e due sessioni che riversano insieme possono perdere una parte dell'incremento, perché lo store non offre una lettura e scrittura atomica. È un libro mastro, non una contabilità: per il consumo fatturato resta `ccusage`, che legge i verbali.
 
 ## Che cosa non fa, e perché

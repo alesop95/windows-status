@@ -9,13 +9,21 @@ aprire la radice del progetto come vault lascerebbe fuori proprio la memoria. Co
 cartella visibile creerebbe due verita', che e' il difetto che la regola sulla persistenza
 esiste per evitare.
 
-Che cosa fa. Crea una cartella di vault, per difetto `_vault/` nella radice del progetto, che
+Che cosa fa. Crea una cartella di vault, per difetto `_vault-<nome del progetto>/` nella radice
+del progetto (la vecchia `_vault/` si riconosce e crea e aggiorna la rinominano), che
 contiene soltanto collegamenti alle cartelle vere e la configurazione di Obsidian:
 
-    _vault/memoria    ->  .claude/memory
-    _vault/contesto   ->  .claude/context
-    _vault/docs       ->  docs
-    _vault/.obsidian/     plugin e impostazioni
+    (V e' la cartella del vault)
+    V/memoria    ->  .claude/memory
+    V/contesto   ->  .claude/context
+    V/docs       ->  docs
+    V/pacchetti  ->  .claude/templates
+    V/skill      ->  .claude/skills
+    V/regole     ->  .claude/rules
+    V/.obsidian/     plugin e impostazioni
+
+Le ultime tre cartelle ci sono dal 2026-12-22: senza, un collegamento da un documento a un
+pacchetto, a una skill o a una regola non aveva nel vault una nota a cui arrivare.
 
 Su Windows i collegamenti sono giunzioni di cartella, che non chiedono privilegi; altrove sono
 collegamenti simbolici. Cio' che si scrive in Obsidian finisce nel file vero, che resta
@@ -26,26 +34,37 @@ I plugin. Dal 2026-11-17 i plugin non sono piu' scritti nel codice ma in un elen
 `plugin-vault.json` accanto alla cartella `tools` del pacchetto, che per ogni plugin fissa il
 repository, la versione e l'impronta SHA-256 di ogni file del rilascio. L'elenco arriva ai
 progetti con la passata di allineamento; `aggiorna` porta poi un vault, nuovo o esistente, alla
-versione fissata. Un progetto aggiunge o toglie plugin per se' in `.claude/vault-plugin.json`,
+versione fissata, e crea i collegamenti che mancano. Un progetto aggiunge o toglie plugin per se' in `.claude/vault-plugin.json`,
 che la passata non tocca. I file di un plugin si prendono da un vault gia' presente sulla
 macchina quando l'impronta coincide, altrimenti, solo con --rete, dal rilascio su GitHub da cui
 li scarica anche Obsidian; in entrambi i casi un file la cui impronta non coincide con quella
-fissata non si scrive. `cerca` e `valuta` interrogano il catalogo ufficiale dei plugin, e
-`fissa` scrive o sposta una voce dell'elenco: e' il passo con cui un plugin entra nella base
+fissata non si scrive. `cerca-plugin` e `valuta` interrogano il catalogo ufficiale dei plugin,
+e `fissa` scrive o sposta una voce dell'elenco: e' il passo con cui un plugin entra nella base
 dopo una decisione del proprietario.
 
+Per gli agenti. `trova` e `vicini` leggono i contenuti delle cartelle del vault, in sola lettura
+e senza Obsidian aperto: il primo cerca parole nelle note, il secondo dice con quali note una
+nota e' collegata, in uscita e in entrata, contando i collegamenti Markdown e quelli nella forma
+di Obsidian. Lavorano sulle cartelle vere, quindi funzionano anche dove il vault non c'e'.
+`presente` esce con zero se Obsidian e' installato sulla macchina, ed e' la domanda con cui il
+gate decide se proporre il pacchetto. Il comando `cerca` di prima si chiama ora `cerca-plugin`.
+
 Uso:
-    python tools/vault-progetto.py crea [--radice .] [--cartella _vault] [--da-vault <vault>] [--rete] [--ignora]
-    python tools/vault-progetto.py aggiorna [--radice .] [--cartella _vault | --vault <cartella>] [--da-vault <vault>] [--rete]
-    python tools/vault-progetto.py verifica [--radice .] [--cartella _vault | --vault <cartella>]
-    python tools/vault-progetto.py togli [--radice .] [--cartella _vault]
-    python tools/vault-progetto.py cerca <parole> [--limite 15]
+    python tools/vault-progetto.py crea [--radice .] [--cartella <cartella>] [--da-vault <vault>] [--rete] [--ignora]
+    python tools/vault-progetto.py aggiorna [--radice .] [--cartella <cartella> | --vault <cartella>] [--da-vault <vault>] [--rete]
+    python tools/vault-progetto.py verifica [--radice .] [--cartella <cartella> | --vault <cartella>] [--avviso]
+    python tools/vault-progetto.py togli [--radice .] [--cartella <cartella>]
+    python tools/vault-progetto.py trova <parole> [--radice .] [--limite 15]
+    python tools/vault-progetto.py vicini <nota> [--radice .]
+    python tools/vault-progetto.py presente
+    python tools/vault-progetto.py cerca-plugin <parole> [--limite 15]
     python tools/vault-progetto.py valuta <id> [--obsidian 1.15.1]
     python tools/vault-progetto.py fissa <id> --motivo "..." [--versione X] [--stato base|facoltativo|tolto] [--progetto]
     python tools/vault-progetto.py --autotest
 
 `verifica` esce con 0 se il vault c'e', e' integro e ha i plugin alla versione fissata, 1 se
-manca qualcosa, e lo elenca. `togli` rimuove i collegamenti e la configurazione, mai il
+manca qualcosa, e lo elenca; con --avviso elenca ed esce con 0, ed e' la forma con cui
+la lancia `chiudi` dove la cartella del vault esiste. `togli` rimuove i collegamenti e la configurazione, mai il
 contenuto delle cartelle vere. `aggiorna` non tocca mai `data.json`, cioe' le impostazioni che
 chi usa il vault ha dato a un plugin, ne' i plugin che l'elenco non nomina.
 """
@@ -57,14 +76,17 @@ import datetime as dt
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
-COLLEGAMENTI = [("memoria", ".claude/memory"), ("contesto", ".claude/context"), ("docs", "docs")]
+COLLEGAMENTI = [("memoria", ".claude/memory"), ("contesto", ".claude/context"), ("docs", "docs"),
+               ("pacchetti", ".claude/templates"), ("skill", ".claude/skills"), ("regole", ".claude/rules")]
 CORE = ["file-explorer", "global-search", "switcher", "graph", "backlink", "canvas", "outgoing-link", "tag-pane",
         "properties", "page-preview", "note-composer", "command-palette", "editor-status", "bookmarks", "outline",
         "word-count", "file-recovery"]
@@ -115,6 +137,17 @@ def e_collegamento(p: Path) -> bool:
         return bool(getattr(os.lstat(p), "st_file_attributes", 0) & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
     except OSError:
         return False
+
+
+def wsl_su_disco_windows(p: Path) -> bool:
+    """Vero se si gira in WSL e il percorso sta su un disco di Windows montato sotto /mnt."""
+    if os.name == "nt":
+        return False
+    try:
+        wsl = "microsoft" in Path("/proc/version").read_text(encoding="utf-8", errors="replace").lower()
+    except OSError:
+        return False
+    return wsl and re.match(r"^/mnt/[a-z](/|$)", str(Path(p).resolve())) is not None
 
 
 def collega(nome: Path, bersaglio: Path) -> None:
@@ -267,22 +300,77 @@ def allinea_plugin(conf: Path, voluti: dict, via: set, origine: Path | None, ret
 
 # ---------------------------------------------------------------- azioni sul vault
 
-def crea(radice: Path, cartella: str, da_vault: str | None, ignora: bool, rete: bool = False, scarica=scarica_dalla_rete) -> list:
+def collega_cartelle(radice: Path, vault: Path, silenzioso_se_presente: bool = False, segnala_occupate: bool = False,
+                     riscrivi_altrove: bool = False) -> list:
+    """Crea i collegamenti che mancano. Una cartella che il progetto non ha si salta: non e' un
+    difetto, e `verifica` la chiede solo dal giorno in cui il progetto la crea (cosi' il template,
+    che non ha `.claude/context`, ha un vault integro senza la cartella contesto)."""
     righe = []
-    vault = radice / cartella
-    vault.mkdir(exist_ok=True)
+    if wsl_su_disco_windows(vault):
+        # Un collegamento creato da WSL su un disco di Windows e' un collegamento simbolico che
+        # Windows e Obsidian per Windows non seguono (/code-review del 2026-12-23).
+        return ["DA FARE: il vault sta su un disco di Windows aperto da WSL; i collegamenti si creano e si rifanno da Windows"]
     for nome, vero in COLLEGAMENTI:
         bersaglio, link = radice / vero, vault / nome
         if not bersaglio.is_dir():
+            if riscrivi_altrove and e_collegamento(link):
+                # Qui la cartella non c'e', quindi il collegamento punta a un altro progetto: si toglie,
+                # perche' in Obsidian si scriverebbe nei suoi file (/code-review del 2026-12-23).
+                try:
+                    scollega(link)
+                    righe.append("tolto %s: puntava altrove e %s non esiste in questo progetto" % (nome, vero))
+                except OSError as err:
+                    righe.append("DA FARE: %s punta altrove e non si e' potuto togliere (%s)" % (nome, err))
+                continue
             righe.append("saltato %s: %s non esiste in questo progetto" % (nome, vero))
             continue
+        if e_collegamento(link) and riscrivi_altrove:
+            try:
+                prima = os.path.realpath(link)
+                altrove = prima != os.path.realpath(bersaglio)
+            except OSError:
+                prima, altrove = "", True
+            if altrove:
+                # Il vault di un progetto copiato o rinominato punta ancora alle cartelle di prima, e
+                # in Obsidian si scriverebbe nella memoria dell'altro progetto (/code-review 2026-12-23).
+                # Se il collegamento nuovo non si crea, si rimette il vecchio e si segnala.
+                try:
+                    scollega(link)
+                except OSError as err:
+                    righe.append("DA FARE: %s punta altrove e non si e' potuto togliere (%s)" % (nome, err))
+                    continue
+                try:
+                    collega(link, bersaglio.resolve())
+                except OSError as err:
+                    righe.append("DA FARE: %s punta altrove e non si e' potuto rifare (%s)" % (nome, err))
+                    if prima and Path(prima).is_dir() and os.path.normcase(prima) != os.path.normcase(os.path.abspath(link)):
+                        try:
+                            collega(link, Path(prima))
+                            continue
+                        except OSError:
+                            pass
+                    righe.append("DA FARE: il collegamento %s e' stato tolto e non rimesso: si ricrea con aggiorna" % nome)
+                    continue
+                righe.append("collegato %s -> %s (puntava altrove)" % (nome, vero))
+                continue
         if link.exists() or e_collegamento(link):
             if not e_collegamento(link):
+                if segnala_occupate:
+                    righe.append("DA FARE: %s esiste e non e' un collegamento: non lo sostituisco" % link)
+                    continue
                 raise OSError("%s esiste e non e' un collegamento: non lo sostituisco" % link)
-            righe.append("gia' presente %s" % nome)
+            if not silenzioso_se_presente:
+                righe.append("gia' presente %s" % nome)
             continue
         collega(link, bersaglio.resolve())
         righe.append("collegato %s -> %s" % (nome, vero))
+    return righe
+
+
+def crea(radice: Path, cartella: str, da_vault: str | None, ignora: bool, rete: bool = False, scarica=scarica_dalla_rete) -> list:
+    vault = radice / cartella
+    vault.mkdir(exist_ok=True)
+    righe = collega_cartelle(radice, vault, riscrivi_altrove=True)
     conf = vault / ".obsidian"
     conf.mkdir(exist_ok=True)
     for nome, dato in (("core-plugins.json", {n: True for n in CORE}),
@@ -295,7 +383,7 @@ def crea(radice: Path, cartella: str, da_vault: str | None, ignora: bool, rete: 
     righe += r
     if mancati:
         righe.append("DA FARE: %d plugin non installati; `aggiorna --rete` li prende dal rilascio fissato" % len(mancati))
-    riga = cartella.strip("/") + "/"
+    riga = escapa_gitignore(cartella.strip("/")) + "/"
     gi = radice / ".gitignore"
     presenti = gi.read_text(encoding="utf-8-sig").splitlines() if gi.is_file() else []
     gia = subprocess.run(["git", "-C", str(radice), "check-ignore", "-q", riga + "x"], capture_output=True).returncode == 0
@@ -305,18 +393,29 @@ def crea(radice: Path, cartella: str, da_vault: str | None, ignora: bool, rete: 
         with gi.open("a", encoding="utf-8", newline="\n") as out:
             out.write(("" if not presenti or presenti[-1] == "" else "\n") + "# vista Obsidian del progetto: si ricrea con vault-progetto.py crea\n" + riga + "\n")
         righe.append("aggiunta al .gitignore la riga %s" % riga)
+        if subprocess.run(["git", "-C", str(radice), "check-ignore", "-q", cartella.strip("/") + "/x"],
+                          capture_output=True).returncode == 1:
+            righe.append("DA FARE: git non ignora ancora %s/ nonostante la riga: controllare il .gitignore" % cartella.strip("/"))
     else:
         righe.append("DA FARE: %s non e' ignorata da git; aggiungere la riga al .gitignore o rilanciare con --ignora" % riga)
     return righe
 
 
-def aggiorna(radice: Path, vault: Path, da_vault: str | None, rete: bool, scarica=scarica_dalla_rete) -> tuple[list, int]:
+def aggiorna(radice: Path, vault: Path, da_vault: str | None, rete: bool, scarica=scarica_dalla_rete,
+             cartella: str = "_vault") -> tuple[list, int]:
     conf = vault / ".obsidian"
     if not conf.is_dir():
         raise OSError("%s non e' un vault: manca .obsidian (per crearlo: crea)" % vault)
+    # Il vault del progetto riceve anche i collegamenti che una versione nuova dello strumento ha
+    # aggiunto; un vault qualunque passato con --vault no, perche' non e' detto che sia una vista.
+    collegati = []
+    if vault.resolve() == (radice / cartella).resolve():
+        # Una cartella vera dove andrebbe un collegamento si segnala e non ferma l'allineamento dei
+        # plugin, che prima della cartella nuova funzionava (/code-review del 2026-12-23).
+        collegati = [r for r in collega_cartelle(radice, vault, True, segnala_occupate=True, riscrivi_altrove=True) if r.startswith(("collegato", "DA FARE"))]
     voluti, via, avvisi = plugin_voluti(radice)
     righe, mancati = allinea_plugin(conf, voluti, via, vault_di_riferimento(da_vault), rete, scarica)
-    return avvisi + righe, len(mancati)
+    return collegati + avvisi + righe, len(mancati)
 
 
 def verifica(radice: Path, cartella: str, vault: Path | None = None) -> list:
@@ -329,6 +428,8 @@ def verifica(radice: Path, cartella: str, vault: Path | None = None) -> list:
         for nome, vero in COLLEGAMENTI:
             link, bersaglio = vault / nome, radice / vero
             if not bersaglio.is_dir():
+                if e_collegamento(link):
+                    guai.append("%s punta a un altro progetto, qui %s non esiste: lanciare aggiorna" % (nome, vero))
                 continue
             if not e_collegamento(link):
                 guai.append("%s non e' un collegamento a %s" % (nome, vero))
@@ -373,6 +474,216 @@ def togli(radice: Path, cartella: str) -> list:
     except OSError:
         righe.append("la cartella %s contiene altro e resta" % cartella)
     return righe
+
+
+# ---------------------------------------------------------------- contenuti, per gli agenti
+
+RE_LINK = re.compile(r"\]\(\s*<?([^)#\s>]+\.md)>?(?:#[^)]*)?\s*\)")
+RE_WIKI = re.compile(r"\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]")
+RE_RECINTO = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$")
+
+
+
+# Il nome di difetto del vault e' _vault-<nome del progetto>, decisione del proprietario del
+# 2026-12-23: in Obsidian il nome della cartella e' il nome del vault, e con piu' progetti aperti
+# dieci vault chiamati tutti «_vault» non si distinguono. La vecchia cartella _vault si riconosce
+# finche' esiste da sola, e crea e aggiorna la portano al nome nuovo.
+VECCHIO_NOME = "_vault"
+
+
+def nome_vault(radice: Path) -> str:
+    """_vault-<nome della cartella del progetto>."""
+    return "_vault-" + (Path(radice).resolve().name or "progetto")
+
+
+def nomi_vecchi(radice: Path) -> list:
+    """Le due forme che il template ha creato prima del 2026-12-23, _vault<nome> senza trattino e
+    _vault, quando sono viste create da questo strumento. Si usano come sono e non si rinominano mai
+    da sole: cinque giri di revisione hanno mostrato che una rinomina automatica puo' lasciare un vault
+    non ignorato da git, e il passaggio al nome nuovo si fa con togli e crea, che sono gia' provati.
+    Un'altra cartella _vault*, come un vault di appunti, non si sceglie mai da sola."""
+    r = Path(radice)
+    forme = [VECCHIO_NOME + r.resolve().name] if r.resolve().name else []
+    return [n for n in forme + [VECCHIO_NOME] if e_vista_del_progetto(r / n)]
+
+
+def e_vista_del_progetto(d: Path) -> bool:
+    return (d / ".obsidian").is_dir() and any(e_collegamento(d / nome) for nome, _ in COLLEGAMENTI)
+
+
+def cartella_vault(radice: Path) -> str:
+    """La cartella del vault: _vault-<nome> se e' un vault, altrimenti la sola forma di prima che lo e'."""
+    r = Path(radice)
+    nuovo = nome_vault(r)
+    if (r / nuovo / ".obsidian").is_dir():
+        return nuovo
+    vecchi = nomi_vecchi(r)
+    return vecchi[0] if len(vecchi) == 1 else nuovo
+
+
+def avviso_nome_di_prima(radice: Path, cartella: str) -> str | None:
+    """La riga che spiega come passare al nome nuovo, se il vault ha ancora quello di prima."""
+    nuovo = nome_vault(radice)
+    if cartella == nuovo or cartella not in nomi_vecchi(radice):
+        return None
+    return ("AVVISO: il vault usa il nome di prima, %s. Per passare a %s senza perdere la configurazione di "
+            "Obsidian: aggiungere %s/ al .gitignore, chiudere Obsidian, rinominare la cartella a mano, poi "
+            "vault-progetto.py aggiorna e riaprire in Obsidian la cartella nuova" % (cartella, nuovo, escapa_gitignore(nuovo)))
+
+
+def altre_viste(radice: Path, scelta: str) -> list:
+    """Le cartelle _vault* con la forma di una vista del progetto diverse da quella scelta, per
+    esempio il vault di un progetto rinominato o copiato: non si scelgono mai da sole."""
+    r = Path(radice)
+    return sorted(d.name for d in r.iterdir() if d.is_dir() and d.name.startswith(VECCHIO_NOME)
+                  and d.name != scelta and e_vista_del_progetto(d))
+
+
+def escapa_gitignore(nome: str) -> str:
+    """Un nome di cartella come riga letterale di .gitignore."""
+    fuori = "".join("\\" + c if c in "\\[]*?" else c for c in nome)
+    if fuori[:1] in ("#", "!"):
+        fuori = "\\" + fuori
+    if fuori.endswith(" "):
+        fuori = fuori[:-1] + "\\ "
+    return fuori
+
+
+def note_del_progetto(radice: Path) -> dict:
+    """{percorso relativo al progetto: percorso nel vault} delle note Markdown che il vault mostra.
+
+    Si leggono le cartelle vere e non il vault, cosi' la risposta non dipende da giunzioni,
+    collegamenti simbolici o dall'esistenza del vault; le note generate di `_vault/_legami` si
+    aggiungono quando ci sono."""
+    note = {}
+    for nome, vero in COLLEGAMENTI:
+        base = radice / vero
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*.md")):
+            note.setdefault(p.relative_to(radice).as_posix(), nome + "/" + p.relative_to(base).as_posix())
+    legami = radice / cartella_vault(radice) / "_legami"
+    if legami.is_dir():
+        for p in sorted(legami.glob("*.md")):
+            note[p.relative_to(radice).as_posix()] = "_legami/" + p.name
+    return note
+
+
+def testo_nota(radice: Path, rel: str) -> str | None:
+    try:
+        return (radice / rel).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def trova(radice: Path, parole: list, limite: int) -> list:
+    """Le note che contengono tutte le parole, per numero di occorrenze, con la prima riga che ne ha una."""
+    chiavi = [p.lower() for p in parole]
+    trovate = []
+    for rel in note_del_progetto(radice):
+        testo = testo_nota(radice, rel)
+        if testo is None:
+            continue
+        basso = testo.lower()
+        if not all(k in basso for k in chiavi):
+            continue
+        n = sum(basso.count(k) for k in chiavi)
+        riga = next((r.strip() for r in testo.splitlines() if chiavi[0] in r.lower()), "")
+        trovate.append((-n, rel, riga))
+    trovate.sort()
+    righe = ["%s  (%d)\n    %s" % (rel, -n, riga[:160]) for n, rel, riga in trovate[:limite]]
+    righe.append("%d note trovate; mostrate %d" % (len(trovate), min(limite, len(trovate))))
+    return righe
+
+
+def uscite(radice: Path, rel: str, per_nome: dict, nel_vault: str | None = None, per_vault: dict | None = None) -> set:
+    """I percorsi a cui una nota punta, con collegamenti Markdown e con quelli nella forma di Obsidian."""
+    testo = testo_nota(radice, rel)
+    if testo is None:
+        return set()
+    testo = RE_RECINTO.sub("", testo)
+    esito = set()
+    for d in RE_LINK.findall(testo):
+        if "://" in d:
+            continue
+        d = urllib.parse.unquote(d)
+        nel_repo = posixpath.normpath(d[1:] if d.startswith("/") else posixpath.join(posixpath.dirname(rel), d))
+        if nel_vault and per_vault and not d.startswith("/") and not (radice / nel_repo).is_file():
+            # Obsidian scrive i collegamenti relativi alla posizione nel vault, dove le cartelle si
+            # chiamano memoria, docs, skill...: se la lettura nel repository non arriva a un file, si
+            # prova quella nel vault, con le sole chiavi del vault e mai per nome (/code-review 2026-12-23).
+            trovati = per_vault.get(posixpath.normpath(posixpath.join(posixpath.dirname(nel_vault), d)))
+            if trovati:
+                esito.update(trovati)
+                continue
+        esito.add(nel_repo)
+    for w in RE_WIKI.findall(testo):
+        chiave = w.strip() if w.strip().endswith(".md") else w.strip() + ".md"
+        esito.update(per_nome.get(chiave) or per_nome.get(chiave.rsplit("/", 1)[-1]) or set())
+    esito.discard(rel)
+    return esito
+
+
+def vicini(radice: Path, nota: str) -> list:
+    """I collegamenti in uscita e in entrata di una nota, indicata per percorso o per nome."""
+    note = note_del_progetto(radice)
+    per_nome = {}
+    for rel, nel_vault in note.items():
+        per_nome.setdefault(nel_vault, set()).add(rel)
+        per_nome.setdefault(rel.rsplit("/", 1)[-1], set()).add(rel)
+    chiesta = nota.replace("\\", "/")
+    candidati = sorted(rel for rel, v in note.items() if chiesta in (rel, v, v[:-3]) or rel.endswith("/" + chiesta)
+                       or rel.rsplit("/", 1)[-1] in (chiesta, chiesta + ".md"))
+    if not candidati:
+        raise ValueError("nessuna nota del vault corrisponde a %s" % nota)
+    if len(candidati) > 1:
+        raise ValueError("%s e' ambiguo: %s" % (nota, ", ".join(candidati)))
+    rel = candidati[0]
+    per_vault = {v: {r} for r, v in note.items()}
+    tutte = uscite(radice, rel, per_nome, note.get(rel), per_vault)
+    fuori = sorted(b for b in tutte if b in note)
+    altrove = sorted(b for b in tutte if b not in note and (radice / b).is_file())
+    rotti = sorted(b for b in tutte if b not in note and not (radice / b).is_file())
+    dentro = sorted(a for a in note if a != rel and rel in uscite(radice, a, per_nome, note.get(a), per_vault))
+    righe = ["nota: %s" % rel, "in uscita (%d):" % len(fuori)] + ["  " + b for b in fuori]
+    righe += ["in entrata (%d):" % len(dentro)] + ["  " + a for a in dentro]
+    if altrove:
+        righe += ["verso file che il vault non mostra (%d):" % len(altrove)] + ["  " + b for b in altrove]
+    if rotti:
+        righe += ["collegamenti che non arrivano a niente (%d):" % len(rotti)] + ["  " + b for b in rotti]
+    return righe
+
+
+def obsidian_presente(casa: Path | None = None, ambiente: dict | None = None, nt: bool | None = None) -> tuple[bool, str]:
+    """Se Obsidian e' installato, e dove lo si e' visto. Sola lettura.
+
+    Su Windows l'installatore per utente mette il programma sotto `Programs\\Obsidian` dei dati
+    locali dell'utente, e i dati sotto `obsidian` dei dati roaming, con `obsidian.json` che elenca
+    i vault aperti; su Linux il comando `obsidian` e i dati in ~/.config/obsidian o in quelli di
+    Flatpak e Snap; su macOS l'applicazione in /Applications."""
+    casa = casa or Path.home()
+    ambiente = os.environ if ambiente is None else ambiente
+    nt = os.name == "nt" if nt is None else nt
+    candidati = []
+    if nt:
+        if ambiente.get("LOCALAPPDATA"):
+            locale = Path(ambiente["LOCALAPPDATA"])
+            candidati += [locale / "Programs" / "Obsidian" / "Obsidian.exe", locale / "Obsidian" / "Obsidian.exe"]
+        if ambiente.get("ProgramFiles"):
+            candidati.append(Path(ambiente["ProgramFiles"]) / "Obsidian" / "Obsidian.exe")
+        if ambiente.get("APPDATA"):
+            candidati.append(Path(ambiente["APPDATA"]) / "obsidian" / "obsidian.json")
+    else:
+        comando = shutil.which("obsidian", path=ambiente.get("PATH"))
+        if comando:
+            return True, comando
+        candidati += [casa / ".config/obsidian/obsidian.json", casa / ".var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json",
+                      casa / "snap/obsidian/current/.config/obsidian/obsidian.json", Path("/Applications/Obsidian.app"),
+                      casa / "Library/Application Support/obsidian/obsidian.json"]
+    for c in candidati:
+        if c.exists():
+            return True, str(c)
+    return False, "nessuna traccia di Obsidian nei percorsi noti"
 
 
 # ---------------------------------------------------------------- catalogo ufficiale
@@ -519,6 +830,11 @@ def autotest() -> int:
         (prj / ".claude/memory").mkdir(parents=True)
         (prj / "docs").mkdir()
         (prj / ".claude/memory/index.md").write_text("stato\n", encoding="utf-8")
+        for rel, testo in ((".claude/skills/s/SKILL.md", "skill\n"), (".claude/rules/regola.md", "regola\n"),
+                           ("docs/a.md", "indice del vault: [m](../.claude/memory/index.md), [[b]]\n```\n[c](c.md)\n```\n"),
+                           ("docs/b.md", "b\n"), ("docs/c.md", "c\n")):
+            (prj / rel).parent.mkdir(parents=True, exist_ok=True)
+            (prj / rel).write_text(testo, encoding="utf-8")
         subprocess.run(["git", "-C", str(prj), "init", "-q"], capture_output=True)
         elenco = prj / ELENCO_NEL_PROGETTO
         scrivi_json(elenco, {"schema": "vault-plugin-1", "plugin": [voce("alfa", "2.0"), voce("beta", "1.0"), voce("gamma", "3.0", "facoltativo")]})
@@ -575,6 +891,43 @@ def autotest() -> int:
         crea(prj, "_vault", None, ignora=True, rete=False, scarica=finta_rete)
         caso("rilanciare crea non duplica e non sovrascrive", sorted(p.name for p in conf.iterdir()) == prima
              and (prj / ".gitignore").read_text(encoding="utf-8").count("_vault/") == 1)
+        caso("pacchetti, skill e regole si collegano quando il progetto ha le cartelle",
+             e_collegamento(v / "pacchetti") and e_collegamento(v / "skill") and e_collegamento(v / "regole")
+             and (v / "regole/regola.md").is_file(), sorted(p.name for p in v.iterdir()))
+        scollega(v / "skill")
+        r, _ = aggiorna(prj, v, None, rete=False, scarica=finta_rete)
+        caso("aggiorna ricrea in un vault vecchio il collegamento che manca, e lo dice",
+             e_collegamento(v / "skill") and "collegato skill -> .claude/skills" in r
+             and not any("skill" in g for g in verifica(prj, "_vault")), r)
+        altro_vault = base / "altro-vault"
+        (altro_vault / ".obsidian").mkdir(parents=True)
+        aggiorna(prj, altro_vault, None, rete=False, scarica=finta_rete)
+        caso("negativo: un vault qualunque passato con --vault non riceve collegamenti", not (altro_vault / "docs").exists())
+        trovate = trova(prj, ["indice", "vault"], 5)
+        caso("trova cerca tutte le parole nelle note delle cartelle vere, e dice quante",
+             trovate[0].startswith("docs/a.md") and trovate[-1].startswith("1 note trovate"), trovate)
+        caso("negativo: trova non inventa note per una parola che non c'e'", trova(prj, ["inesistentissima"], 5) == ["0 note trovate; mostrate 0"])
+        r = vicini(prj, "a")
+        caso("vicini vede in uscita il collegamento Markdown e quello nella forma di Obsidian, non quello nel codice",
+             r[1] == "in uscita (2):" and "  .claude/memory/index.md" in r and "  docs/b.md" in r and "  docs/c.md" not in r, r)
+        r = vicini(prj, "memoria/index.md")
+        caso("vicini vede in entrata chi punta alla nota, anche attraverso cartelle diverse", "  docs/a.md" in r[r.index("in entrata (1):"):], r)
+        ambiguo = False
+        (prj / "docs/regola.md").write_text("altra\n", encoding="utf-8")
+        try:
+            vicini(prj, "regola")
+        except ValueError as err:
+            ambiguo = "ambiguo" in str(err)
+        caso("negativo: un nome che corrisponde a due note si rifiuta invece di sceglierne una", ambiguo)
+        finta = base / "casa"
+        (finta / "locale/Programs/Obsidian").mkdir(parents=True)
+        (finta / "locale/Programs/Obsidian/Obsidian.exe").write_bytes(b"")
+        caso("presente riconosce l'installazione per utente di Windows",
+             obsidian_presente(finta, {"LOCALAPPDATA": str(finta / "locale")}, nt=True)[0])
+        caso("negativo: senza tracce presente risponde di no", not obsidian_presente(finta, {"LOCALAPPDATA": str(finta / "vuoto")}, nt=True)[0])
+        (finta / ".config/obsidian").mkdir(parents=True)
+        (finta / ".config/obsidian/obsidian.json").write_text("{}", encoding="utf-8")
+        caso("presente riconosce i dati di Obsidian su Linux", obsidian_presente(finta, {"PATH": ""}, nt=False)[0])
         togli(prj, "_vault")
         caso("togliere il vault non tocca la memoria vera", not v.exists() and (prj / ".claude/memory/index.md").is_file() and (prj / ".claude/memory/nuova.md").is_file())
         caso("negativo: senza vault la verifica lo dice", verifica(prj, "_vault")[0].startswith("il vault non esiste"))
@@ -643,16 +996,167 @@ def autotest() -> int:
             caso("negativo: fissa rifiuta di mettere nella base un plugin che non passa i criteri", respinto)
         finally:
             globals()["versione_obsidian"] = originale
+    def vista(d: Path, prj: Path):
+        """Una vista come quelle che crea lo strumento: .obsidian e un collegamento a docs."""
+        (d / ".obsidian").mkdir(parents=True, exist_ok=True)
+        (prj / "docs").mkdir(exist_ok=True)
+        collega(d / "docs", (prj / "docs").resolve())
+
+    with tempfile.TemporaryDirectory(prefix="vault-nome-") as tmp:
+        prj = Path(tmp) / "progetto-prova"
+        prj.mkdir()
+        caso("il nome di difetto e' _vault-<nome del progetto>", nome_vault(prj) == "_vault-progetto-prova"
+             and cartella_vault(prj) == "_vault-progetto-prova", cartella_vault(prj))
+        vista(prj / VECCHIO_NOME, prj)
+        (prj / VECCHIO_NOME / ".obsidian" / "app.json").write_text("{}", encoding="utf-8")
+        caso("la vecchia _vault, se c'e' solo lei, e' ancora il vault", cartella_vault(prj) == VECCHIO_NOME)
+        caso("e si dice come passare al nome nuovo", (avviso_nome_di_prima(prj, VECCHIO_NOME) or "").startswith("AVVISO")
+             and "rinominare la cartella a mano" in avviso_nome_di_prima(prj, VECCHIO_NOME)
+             and "togli" not in avviso_nome_di_prima(prj, VECCHIO_NOME))
+        out = subprocess.run([sys.executable, str(Path(__file__).resolve()), "verifica", "--avviso", "--radice", str(prj)],
+                             capture_output=True, text=True).stdout
+        caso("verifica lavora sulla vecchia e stampa l'avviso, senza rinominare", "nome di prima" in out
+             and (prj / VECCHIO_NOME / ".obsidian" / "app.json").is_file() and not (prj / "_vault-progetto-prova").exists(), out)
+        (prj / "_vault-progetto-prova").mkdir()
+        caso("negativo: una cartella col nome nuovo ma senza .obsidian non prende il posto del vault", cartella_vault(prj) == VECCHIO_NOME)
+        vista(prj / "_vault-progetto-prova", prj)
+        caso("con entrambe vale la nuova e la vecchia non si tocca", cartella_vault(prj) == "_vault-progetto-prova"
+             and (prj / VECCHIO_NOME).is_dir() and avviso_nome_di_prima(prj, "_vault-progetto-prova") is None)
+        segreti = Path(tmp) / "segreti"
+        (segreti / "_vault").mkdir(parents=True)
+        (segreti / "_vault" / "chiave.txt").write_text("x", encoding="utf-8")
+        (segreti / "_vault-appunti" / ".obsidian").mkdir(parents=True)
+        caso("negativo: una cartella _vault di segreti e un vault di appunti non sono il vault del progetto",
+             cartella_vault(segreti) == "_vault-segreti" and nomi_vecchi(segreti) == [])
+        due = Path(tmp) / "due"
+        due.mkdir()
+        vista(due / "_vault", due)
+        vista(due / "_vaultdue", due)
+        r_due = subprocess.run([sys.executable, str(Path(__file__).resolve()), "togli", "--radice", str(due)], capture_output=True, text=True)
+        caso("negativo: con due vault di prima nessuno dei due e' il vault scelto da solo", cartella_vault(due) == "_vault-due")
+        r_av = subprocess.run([sys.executable, str(Path(__file__).resolve()), "verifica", "--avviso", "--radice", str(due)],
+                              capture_output=True, text=True)
+        caso("con due vault di prima verifica --avviso avvisa ed esce con zero", r_av.returncode == 0 and "--cartella" in r_av.stdout,
+             r_av.stdout + r_av.stderr)
+        caso("negativo: con due vault di prima togli non sceglie da solo", r_due.returncode == 2
+             and (due / "_vault" / ".obsidian").is_dir() and (due / "_vaultdue" / ".obsidian").is_dir(), r_due.stderr)
+        caso("una riga di .gitignore tratta il nome come letterale", escapa_gitignore("_vault-cv[2026]") == "_vault-cv\\[2026\\]"
+             and escapa_gitignore("#x") == "\\#x", escapa_gitignore("_vault-cv[2026]"))
+        rinominato = Path(tmp) / "progB"
+        rinominato.mkdir()
+        vista(rinominato / "_vault-progA", rinominato)
+        r_ren = subprocess.run([sys.executable, str(Path(__file__).resolve()), "crea", "--radice", str(rinominato)],
+                               capture_output=True, text=True)
+        caso("negativo: in un progetto rinominato crea non fa un secondo vault e indica quello che c'e'",
+             r_ren.returncode == 2 and "_vault-progA" in r_ren.stderr and not (rinominato / "_vault-progB").exists(), r_ren.stderr)
+        vecchio_nome = Path(tmp) / "nuovo-nome"
+        vecchio_nome.mkdir()
+        altro_prj = Path(tmp) / "nome-di-prima"
+        (altro_prj / "docs").mkdir(parents=True)
+        (vecchio_nome / "docs").mkdir()
+        (vecchio_nome / "_vault-nuovo-nome" / ".obsidian").mkdir(parents=True)
+        collega(vecchio_nome / "_vault-nuovo-nome" / "docs", (altro_prj / "docs").resolve())
+        rifatti = collega_cartelle(vecchio_nome, vecchio_nome / "_vault-nuovo-nome", True, segnala_occupate=True, riscrivi_altrove=True)
+        (altro_prj / ".claude" / "context").mkdir(parents=True)
+        collega(vecchio_nome / "_vault-nuovo-nome" / "contesto", (altro_prj / ".claude" / "context").resolve())
+        tolti = collega_cartelle(vecchio_nome, vecchio_nome / "_vault-nuovo-nome", True, segnala_occupate=True, riscrivi_altrove=True)
+        caso("negativo: in un progetto rinominato il messaggio porta anche la riga del .gitignore", "_vault-progB/ al .gitignore" in r_ren.stderr, r_ren.stderr)
+        (altro_prj / ".claude" / "skills").mkdir(parents=True)
+        collega(vecchio_nome / "_vault-nuovo-nome" / "skill", (altro_prj / ".claude" / "skills").resolve())
+        caso("alla radice di un disco il nome del vault resta valido", nome_vault(Path(Path.cwd().anchor)) == "_vault-progetto")
+        caso("verifica segnala un collegamento a un altro progetto dove qui la cartella non c'e'",
+             any(g.startswith("skill punta a un altro progetto") for g in verifica(vecchio_nome, "_vault-nuovo-nome")))
+        scollega(vecchio_nome / "_vault-nuovo-nome" / "skill")
+        caso("un collegamento a un'altra cartella che qui non c'e' si toglie",
+             not e_collegamento(vecchio_nome / "_vault-nuovo-nome" / "contesto") and any(r.startswith("tolto contesto") for r in tolti), tolti)
+        caso("aggiorna rifa' i collegamenti che puntano ancora al progetto di prima",
+             any(r.startswith("collegato docs") and "puntava altrove" in r for r in rifatti)
+             and os.path.realpath(vecchio_nome / "_vault-nuovo-nome" / "docs") == os.path.realpath(vecchio_nome / "docs"), rifatti)
+        fallito = Path(tmp) / "fallito"
+        (fallito / "docs").mkdir(parents=True)
+        lontano = Path(tmp) / "lontano"
+        (lontano / "docs").mkdir(parents=True)
+        (fallito / "v" / ".obsidian").mkdir(parents=True)
+        collega(fallito / "v" / "docs", (lontano / "docs").resolve())
+        vero_collega = globals()["collega"]
+
+        def collega_che_fallisce(nome, bersaglio):
+            if os.path.realpath(bersaglio) == os.path.realpath(fallito / "docs"):
+                raise OSError("negato")
+            vero_collega(nome, bersaglio)
+        globals()["collega"] = collega_che_fallisce
+        try:
+            righe_f = collega_cartelle(fallito, fallito / "v", True, segnala_occupate=True, riscrivi_altrove=True)
+        finally:
+            globals()["collega"] = vero_collega
+        caso("se il collegamento nuovo non si crea si rimette il vecchio e si segnala",
+             any("non si e' potuto rifare" in r for r in righe_f) and not any("non rimesso" in r for r in righe_f)
+             and os.path.realpath(fallito / "v" / "docs") == os.path.realpath(lontano / "docs"), righe_f)
+        globals()["collega"] = lambda nome, bersaglio: (_ for _ in ()).throw(OSError("negato"))
+        try:
+            righe_f2 = collega_cartelle(fallito, fallito / "v", True, segnala_occupate=True, riscrivi_altrove=True)
+        finally:
+            globals()["collega"] = vero_collega
+        caso("se non si rimette neanche il vecchio lo dice", any("non rimesso" in r for r in righe_f2), righe_f2)
+        if not e_collegamento(fallito / "v" / "docs"):
+            collega(fallito / "v" / "docs", (lontano / "docs").resolve())
+        vero_scollega = globals()["scollega"]
+        globals()["scollega"] = lambda link: (_ for _ in ()).throw(OSError("in uso"))
+        try:
+            righe_f3 = collega_cartelle(fallito, fallito / "v", True, segnala_occupate=True, riscrivi_altrove=True)
+            fermato = False
+        except OSError:
+            righe_f3, fermato = [], True
+        finally:
+            globals()["scollega"] = vero_scollega
+        caso("un collegamento che non si toglie non ferma aggiorna e lo dice",
+             not fermato and any("non si e' potuto togliere" in r for r in righe_f3), righe_f3)
+        scelto = Path(tmp) / "scelto"
+        scelto.mkdir()
+        vista(scelto / "_vault-docs", scelto)
+        for argomenti in (["--cartella", "_vault-docs"], []):
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), "aggiorna", "--radice", str(scelto)] + argomenti,
+                           capture_output=True)
+        caso("negativo: un vault chiamato cosi' di proposito non si rinomina, ne' con --cartella ne' senza",
+             (scelto / "_vault-docs" / ".obsidian").is_dir() and not (scelto / "_vault-scelto").exists())
+        if os.name != "nt" and Path("/proc/version").is_file() and "microsoft" in Path("/proc/version").read_text().lower() \
+                and Path("/mnt/c").is_dir():
+            caso("in WSL un vault su un disco di Windows non riceve collegamenti", wsl_su_disco_windows(Path("/mnt/c")))
+        occ = Path(tmp) / "occupato"
+        (occ / "docs").mkdir(parents=True)
+        (occ / "v" / "docs").mkdir(parents=True)
+        righe_o = collega_cartelle(occ, occ / "v", True, segnala_occupate=True)
+        caso("una cartella vera al posto di un collegamento si segnala senza fermare", any("DA FARE" in r for r in righe_o), righe_o)
+        rel = Path(tmp) / "relativi"
+        (rel / "docs").mkdir(parents=True)
+        (rel / ".claude" / "memory").mkdir(parents=True)
+        (rel / ".claude" / "memory" / "index.md").write_text("# Indice\n", encoding="utf-8")
+        (rel / "docs" / "a.md").write_text("Vedi [indice](../memoria/index.md).\n", encoding="utf-8")
+        uscita = vicini(rel, "docs/a.md")
+        caso("vicini segue un collegamento scritto da Obsidian con i nomi delle cartelle del vault, una volta sola",
+             any(".claude/memory/index.md" in r for r in uscita) and not any(r.strip() == "memoria/index.md" for r in uscita), uscita)
+        (rel / "README.md").write_text("# Radice\n", encoding="utf-8")
+        (rel / "docs" / "README.md").write_text("# Docs\n", encoding="utf-8")
+        (rel / "docs" / "b.md").write_text("La [radice](../README.md).\n", encoding="utf-8")
+        uscita_b = vicini(rel, "docs/b.md")
+        caso("negativo: un collegamento a un file del repository non si allarga a tutte le note con lo stesso nome",
+             not any("docs/README.md" in r for r in uscita_b), uscita_b)
+        (rel / "docs" / "INDICE.md").write_text("# Indice dei documenti\n", encoding="utf-8")
+        (rel / "docs" / "c.md").write_text("Un [indice](../INDICE.md) che non c'e'.\n", encoding="utf-8")
+        uscita_c = vicini(rel, "docs/c.md")
+        caso("negativo: un collegamento rotto non arriva a una nota con lo stesso nome in un'altra cartella",
+             not any("docs/INDICE.md" in r for r in uscita_c), uscita_c)
     print("%d prove, %d fallite" % (len(esiti), esiti.count(False)))
     return 1 if False in esiti else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("azione", nargs="?", choices=["crea", "aggiorna", "verifica", "togli", "cerca", "valuta", "fissa"])
-    ap.add_argument("argomenti", nargs="*", help="per cerca le parole, per valuta e fissa l'id del plugin")
+    ap.add_argument("azione", nargs="?", choices=["crea", "aggiorna", "verifica", "togli", "trova", "vicini", "presente",
+                                                  "cerca-plugin", "cerca", "valuta", "fissa"])
+    ap.add_argument("argomenti", nargs="*", help="per trova e cerca-plugin le parole, per vicini la nota, per valuta e fissa l'id del plugin")
     ap.add_argument("--radice", default=".")
-    ap.add_argument("--cartella", default="_vault")
+    ap.add_argument("--cartella", default=None, help="per difetto _vault-<nome del progetto>, o la vecchia _vault se c'e' solo lei")
     ap.add_argument("--vault", help="un vault qualunque da aggiornare o verificare, anche non creato da questo strumento")
     ap.add_argument("--da-vault")
     ap.add_argument("--rete", action="store_true", help="consente di scaricare dal rilascio fissato i plugin che il vault di riferimento non ha")
@@ -663,21 +1167,45 @@ def main() -> int:
     ap.add_argument("--stato", default="base", choices=STATI)
     ap.add_argument("--versione")
     ap.add_argument("--progetto", action="store_true", help="fissa nelle scelte del progetto invece che nell'elenco del template")
+    ap.add_argument("--avviso", action="store_true", help="con verifica: elenca i problemi ed esce con 0")
     ap.add_argument("--autotest", action="store_true")
     a = ap.parse_args()
     if a.autotest:
         return autotest()
     if not a.azione:
-        ap.error("serve un'azione: crea, aggiorna, verifica, togli, cerca, valuta o fissa")
+        ap.error("serve un'azione: crea, aggiorna, verifica, togli, trova, vicini, presente, cerca-plugin, valuta o fissa")
+    if a.azione == "cerca":
+        print("errore: `cerca` si chiama ora `cerca-plugin` e cerca nel catalogo dei plugin; per cercare nei contenuti del vault: `trova`",
+              file=sys.stderr)
+        return 2
     radice = Path(a.radice).resolve()
     try:
+        # --cartella vuol dire sempre «usa questa cartella». Senza, il vault e' _vault-<nome>, oppure
+        # la sola forma di prima presente, che si usa com'e' e non si rinomina (2026-12-23).
+        if a.cartella is None:
+            a.cartella = cartella_vault(radice)
+            if not a.vault and a.azione in ("crea", "togli", "aggiorna", "verifica"):
+                problema = None
+                if not (radice / a.cartella / ".obsidian").is_dir() and altre_viste(radice, a.cartella):
+                    problema = ("nel progetto ci sono vault con un altro nome (%s): si sceglie con --cartella <nome>, "
+                                "oppure si aggiunge %s/ al .gitignore, si chiude Obsidian e si rinomina a mano in %s"
+                                % (", ".join(altre_viste(radice, a.cartella)), escapa_gitignore(a.cartella), a.cartella))
+                if problema and a.azione == "verifica" and getattr(a, "avviso", False):
+                    print("vault: " + problema)
+                    return 0
+                if problema:
+                    raise ValueError(problema)
+                avviso = avviso_nome_di_prima(radice, a.cartella)
+                if avviso and a.azione in ("crea", "aggiorna", "verifica"):
+                    print("  " + avviso)
         if a.azione == "crea":
             for r in crea(radice, a.cartella, a.da_vault, a.ignora, a.rete):
                 print("  " + r)
             print("vault pronto: in Obsidian, «Apri cartella come vault» su %s" % (radice / a.cartella))
             return 0
         if a.azione == "aggiorna":
-            righe, mancati = aggiorna(radice, Path(a.vault).resolve() if a.vault else radice / a.cartella, a.da_vault, a.rete)
+            righe, mancati = aggiorna(radice, Path(a.vault).resolve() if a.vault else radice / a.cartella, a.da_vault, a.rete,
+                                      cartella=a.cartella)
             for r in righe:
                 print("  " + r)
             print("aggiornamento: %d plugin non installati" % mancati + ("; se Obsidian e' aperto su questo vault, ricaricalo" if not mancati else ""))
@@ -686,12 +1214,26 @@ def main() -> int:
             for r in togli(radice, a.cartella):
                 print("  " + r)
             return 0
-        if a.azione == "cerca":
+        if a.azione == "cerca-plugin":
             if not a.argomenti:
-                ap.error("cerca vuole almeno una parola")
+                ap.error("cerca-plugin vuole almeno una parola")
             for r in cerca(a.argomenti, a.limite):
                 print(r)
             return 0
+        if a.azione == "trova":
+            if not a.argomenti:
+                ap.error("trova vuole almeno una parola")
+            print("\n".join(trova(radice, a.argomenti, a.limite)))
+            return 0
+        if a.azione == "vicini":
+            if len(a.argomenti) != 1:
+                ap.error("vicini vuole una nota, per percorso o per nome")
+            print("\n".join(vicini(radice, a.argomenti[0])))
+            return 0
+        if a.azione == "presente":
+            c, dove = obsidian_presente()
+            print(("Obsidian installato: " if c else "Obsidian non trovato: ") + dove)
+            return 0 if c else 1
         if a.azione in ("valuta", "fissa"):
             if len(a.argomenti) != 1:
                 ap.error("%s vuole l'id di un plugin" % a.azione)
@@ -706,8 +1248,8 @@ def main() -> int:
         guai = verifica(radice, a.cartella, Path(a.vault).resolve() if a.vault else None)
         for g in guai:
             print("  " + g)
-        print("vault: %d problemi" % len(guai))
-        return 1 if guai else 0
+        print("vault: %d problemi%s" % (len(guai), " (solo avviso)" if a.avviso and guai else ""))
+        return 1 if guai and not a.avviso else 0
     except (OSError, ValueError) as err:
         print("errore: %s" % err, file=sys.stderr)
         return 2

@@ -59,15 +59,14 @@ templates/hooks-starter/hooks/protect-sensitive-files.ps1    ->  <radice>/.claud
 templates/hooks-starter/hooks/protect-sensitive-files.sh     ->  <radice>/.claude/hooks/protect-sensitive-files.sh     (tracciato; Linux/macOS, chmod +x)
 templates/hooks-starter/hooks/secret-scan.ps1                ->  <radice>/.claude/hooks/secret-scan.ps1                (tracciato; Windows)
 templates/hooks-starter/hooks/secret-scan.sh                 ->  <radice>/.claude/hooks/secret-scan.sh                 (tracciato; Linux/macOS, chmod +x)
-templates/hooks-starter/settings.hooks.windows.json          ->  blocchi da copiare a mano in .claude/settings.json    (non si istanzia)
 templates/hooks-starter/settings.hooks.posix.json            ->  blocchi da copiare a mano in .claude/settings.json    (non si istanzia)
 ```
 
-Il gate del sistema operativo istanzia la variante giusta degli script; i due frammenti `settings.hooks.*.json` non si istanziano mai come file, sono il materiale da cui copiare i soli blocchi degli hook che si vogliono attivare.
+Si istanzia la variante `.sh` degli script, che gira su Linux, su macOS e su Windows con Git Bash, così che il `settings.json` tracciato sia lo stesso su ogni macchina; le varianti `.ps1` restano per chi le lancia a mano. Il frammento `settings.hooks.posix.json` non si istanzia mai come file: è il materiale da cui copiare i soli blocchi degli hook che si vogliono attivare.
 
 ## Attivazione, sempre esplicita
 
-L'attivazione è una modifica al `settings.json` del progetto e segue la stessa regola di ogni scelta del sistema: si propone, non si assume. Per attivare un hook si apre il frammento della propria piattaforma, si copia il blocco corrispondente dentro la sezione `hooks` del `settings.json`, e si verifica con `/hooks` che risulti registrato. Nella variante POSIX i comandi usano `$CLAUDE_PROJECT_DIR` per la radice del progetto; nella variante Windows il frammento porta il segnaposto `<CLAUDE_PROJECT_DIR>` da sostituire con il percorso assoluto del progetto, come per l'hook di wipe della sezione 15 di `PROJECT-SYSTEM.md`. Ogni hook si attiva da solo: si può registrare `session-context` e lasciare gli altri due dormienti.
+L'attivazione è una modifica al `settings.json` del progetto e segue la stessa regola di ogni scelta del sistema: si propone, non si assume. Per attivare un hook si apre `settings.hooks.posix.json`, si copia il blocco corrispondente dentro la sezione `hooks` del `settings.json`, e si verifica con `/hooks` che risulti registrato. I comandi usano `bash` e `$CLAUDE_PROJECT_DIR` per la radice del progetto, e valgono così come sono anche su Windows, dove Claude Code esegue gli hook con Git Bash. Dal 2026-12-22 non esiste più il frammento Windows: portava il segnaposto da sostituire con il percorso assoluto del progetto e `powershell.exe` come interprete, e un `settings.json` tracciato scritto così non funziona sullo stesso progetto aperto su un'altra macchina o su Linux; `verifica-portabilita.py` segnala i comandi di hook rimasti in quella forma. Ogni hook si attiva da solo: si può registrare `session-context` e lasciare gli altri due dormienti.
 
 ## Sicurezza degli hook
 

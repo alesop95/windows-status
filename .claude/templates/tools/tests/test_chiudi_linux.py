@@ -11,6 +11,11 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[1]
 
 
+# La prova simula una macchina Linux: PATH separato da «:», git e pgrep finti in bash, percorsi
+# POSIX. Su Windows il «bash» trovato è spesso quello di WSL o riceve percorsi con barre
+# rovesciate ed esce con 127 prima di arrivare allo script: un rosso che non misura chiudi
+# (2026-12-22). Si salta lì, dicendolo; gira su Linux e su macOS.
+@unittest.skipIf(os.name == "nt", "simula Linux: su Windows bash non riceve percorsi POSIX")
 class ChiudiLinuxTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="chiudi-linux-")
@@ -27,7 +32,13 @@ printf '%s\\n' "$*" >> "$GIT_LOG"
 [ "$1" != -C ] || shift 2
 case "$1" in
   rev-parse)
+    # Nessuna unione in corso: MERGE_HEAD non esiste (2026-12-23, chiudi chiede a verifica-milestone).
+    if [ "$2" = -q ] && [ "${4:-}" = MERGE_HEAD ]; then exit 1; fi
     if [ "$2" = --show-toplevel ]; then printf '%s\\n' "$FAKE_ROOT"; else printf '%s\\n' abcdef1234567890; fi ;;
+  diff)
+    # Lo stage preparato da verifica-milestone: il file sporco della prova.
+    # Solo l'elenco dello stage (-z in fondo), non la domanda sul registro delle risoluzioni.
+    [ "${DIRTY:-0}" = 1 ] && [ "${@: -1}" = -z ] && printf 'file.txt\\0'; exit 0 ;;
   symbolic-ref) echo main ;;
   remote) [ "${NO_ORIGIN:-0}" = 1 ] || echo origin ;;
   status)
@@ -117,7 +128,9 @@ esac
         self.assertEqual(refused.returncode, 1)
         self.assertTrue(message.exists())
         self.assertNotIn("add -A", self.gitlog.read_text())
-        accepted = self.run_cmd("bash", str(script), "--radice", str(self.repo), "--no-wipe", env=env, input_text="s\n")
+        # Dal 2026-12-23 (L-109): una risposta inattesa si richiede, poi la s conferma.
+        accepted = self.run_cmd("bash", str(script), "--radice", str(self.repo), "--no-wipe", env=env, input_text="forse\ns\n")
+        self.assertIn("Rispondere s per confermare", accepted.stdout)
         self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
         self.assertIn("add -A", self.gitlog.read_text())
         self.assertIn("commit -m Aggiornato chiudi Linux", self.gitlog.read_text())

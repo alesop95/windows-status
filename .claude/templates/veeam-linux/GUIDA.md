@@ -161,6 +161,8 @@ sudo veeamconfig repository list
 
 Il secondo comando è l'unica misura che distingue un deposito registrato da una cartella con il nome giusto, e la differenza conta dopo ogni ciclo di purga e reinstallazione, come dice la voce E del troubleshooting.
 
+Su un deposito SMB va spento il cestino di rete della condivisione, se il NAS lo offre. Con il cestino attivo i file che la ritenzione cancella finiscono nel cestino invece di liberare spazio, e il volume si riempie al ritmo dei salvataggi: misurato in un progetto istanziato, 5 TB in due settimane. La verifica dello spazio si fa dopo una notte di rotazione, non fra due letture senza salvataggi in mezzo, che non possono mostrare la differenza (L-078 di un progetto istanziato, 2026-11-24).
+
 ### Fase 4, creare il lavoro
 
 Un lavoro a livello di file su tutto il sistema, senza pianificazione, quindi manuale. I percorsi inclusi sono quelli decisi nella sezione sulle tre decisioni, e vanno nominati tutti.

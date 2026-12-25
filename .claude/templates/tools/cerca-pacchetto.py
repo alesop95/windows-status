@@ -24,16 +24,21 @@ Uso:
     python .claude/templates/tools/cerca-pacchetto.py --elenco
     python .claude/templates/tools/cerca-pacchetto.py --autotest
 
-Con --progetto segna le voci che il progetto ha già istanziato, riconoscendole
-dalla skill omonima sotto .claude/skills/ o da uno strumento del pacchetto
-presente sotto tools/; un pacchetto che istanzia solo schede o regole non si
-riconosce così, e per questo l'assenza si dichiara "non rilevato". Esce con 0 se trova almeno una voce, con 1 se non ne
-trova nessuna, con 2 per un errore.
+Con --progetto ogni voce porta lo stato che il progetto ha registrato in
+.claude/pacchetti.json: [INSTALLATO, si usa così: ...] con il campo «come» di
+riferimento-voci.json, [rifiutato il ...] con il motivo, [rimandato il ...], e
+[disponibile] per ciò che nessuno ha ancora deciso; le voci installate vengono
+in testa, perché si usano prima di proporne una nuova (M5 dell'audit del
+2026-12-22). Un pacchetto senza decisione registrata ma con la skill omonima
+sotto .claude/skills/ o con uno strumento del pacchetto sotto tools/ conta come
+installato e lo si dichiara non registrato. Esce con 0 se trova almeno una voce,
+con 1 se non ne trova nessuna, con 2 per un errore.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import unicodedata
@@ -184,6 +189,52 @@ def adottato(voce: Voce, progetto: Path, template_dir: Path) -> bool:
     return False
 
 
+def leggi_decisioni(progetto: Path | None) -> dict:
+    """Le decisioni del gate registrate dal progetto, o {} se il registro manca o non si legge."""
+    if progetto is None:
+        return {}
+    try:
+        dati = json.loads((progetto / ".claude" / "pacchetti.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    voci = dati.get("pacchetti") if isinstance(dati, dict) else None
+    return {k: v for k, v in voci.items() if isinstance(v, dict)} if isinstance(voci, dict) else {}
+
+
+def leggi_come(template_dir: Path) -> dict:
+    """Il campo «come» di riferimento-voci.json, cioè il modo d'uso di ogni pacchetto."""
+    try:
+        dati = json.loads((template_dir / "riferimento-voci.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(dati, dict):
+        return {}
+    return {k.split(":", 1)[1]: str(v.get("come") or "") for k, v in dati.items()
+            if k.startswith("pacchetto:") and isinstance(v, dict)}
+
+
+def stato(voce: Voce, progetto: Path, template_dir: Path, decisioni: dict, usi: dict) -> tuple[bool, str]:
+    """(installato, etichetta) della voce per questo progetto."""
+    d = decisioni.get(voce.nome) or {}
+    s = d.get("stato")
+    data = (" il " + str(d["data"])) if d.get("data") else ""
+    uso = tronca(usi.get(voce.nome, ""), 220) or "la skill o il README del pacchetto"
+    if s == "adottato":
+        return True, f"[INSTALLATO, si usa così: {uso}]"
+    if s is None and adottato(voce, progetto, template_dir):
+        return True, f"[INSTALLATO, non registrato in pacchetti.json; si usa così: {uso}]"
+    if s == "rifiutato":
+        motivo = tronca(str(d.get("motivo") or ""), 140)
+        return False, f"[rifiutato{data}" + (f": {motivo}]" if motivo else "]")
+    if s == "rimandato":
+        return False, f"[rimandato{data}]"
+    if s == "di-sistema":
+        return True, "[di sistema: arriva con l'allineamento]"
+    if s == "di-account":
+        return False, "[sull'account, non nel progetto]"
+    return False, "[disponibile]"
+
+
 def tronca(testo: str, n: int) -> str:
     testo = re.sub(r"\s+", " ", testo).strip()
     return testo if len(testo) <= n else testo[: n - 1].rstrip() + "…"
@@ -238,6 +289,24 @@ def autotest() -> int:
         prj = base / "progetto"
         (prj / ".claude" / "skills" / "craft-apps").mkdir(parents=True)
         caso("una skill omonima segna il pacchetto come adottato", adottato(voci[0], prj, base) and not adottato(voci[1], prj, base))
+        # Gli stati registrati dal gate (M5, 2026-12-22): installato con il modo d'uso, rifiutato con
+        # data e motivo, disponibile per cio' che nessuno ha deciso.
+        (prj / ".claude" / "pacchetti.json").write_text(json.dumps({"versione": 1, "pacchetti": {
+            "serena": {"stato": "rifiutato", "data": "2026-12-02", "motivo": "nessun codice da navigare"},
+            "voce-con-barra": {"stato": "adottato"}}}), encoding="utf-8")
+        (base / "riferimento-voci.json").write_text(json.dumps({
+            "pacchetto:voce-con-barra": {"come": "Si lancia `python tools/trascrivi.py`."}}), encoding="utf-8")
+        dec, usi = leggi_decisioni(prj), leggi_come(base)
+        caso("un adottato registrato dice come si usa",
+             stato(voci[2], prj, base, dec, usi) == (True, "[INSTALLATO, si usa così: Si lancia `python tools/trascrivi.py`.]"))
+        caso("un rifiutato porta data e motivo",
+             stato(voci[1], prj, base, dec, usi) == (False, "[rifiutato il 2026-12-02: nessun codice da navigare]"))
+        caso("una skill senza decisione registrata conta come installata e lo dichiara",
+             stato(voci[0], prj, base, dec, usi)[0] and "non registrato" in stato(voci[0], prj, base, dec, usi)[1])
+        caso("senza decisione e senza traccia la voce e disponibile",
+             stato(voci[1], prj, base, {}, usi) == (False, "[disponibile]"))
+        caso("un registro illeggibile non ferma la ricerca",
+             (prj / ".claude" / "pacchetti.json").write_text("{", encoding="utf-8") or leggi_decisioni(prj) == {})
         # Il secondo registro: deciso e non ancora pronto. Senza questi casi la ricerca
         # resterebbe cieca su cio' che il template ha gia' deciso (L-018, 2026-11-09).
         indice = base / "docs" / "FILONI.md"
@@ -313,13 +382,16 @@ def main() -> int:
     progetto = Path(a.progetto).resolve() if a.progetto else None
     template_dir = catalogo.parent
 
+    decisioni = leggi_decisioni(progetto)
+    usi = leggi_come(template_dir)
+
     def segno(v: Voce) -> str:
         if not progetto:
             return ""
-        # "non rilevato" e non "non adottato": la rilevazione vede skill e strumenti, non
-        # le schede o le regole che alcuni pacchetti istanziano, quindi un'assenza qui non
-        # e' una prova che il progetto non abbia il pacchetto.
-        return "  [istanziato]" if adottato(v, progetto, template_dir) else "  [non rilevato]"
+        return "  " + stato(v, progetto, template_dir, decisioni, usi)[1]
+
+    def installato(v: Voce) -> bool:
+        return bool(progetto) and stato(v, progetto, template_dir, decisioni, usi)[0]
 
     if a.elenco:
         settore = None
@@ -334,7 +406,8 @@ def main() -> int:
     if not domanda:
         ap.error("servono le parole del lavoro, oppure --elenco")
     trovate = sorted(((punteggio(v, domanda), v) for v in voci), key=lambda x: (-x[0], x[1].riga))
-    trovate = [(p, v) for p, v in trovate if p > 0][: a.max]
+    # le installate in testa: si usano prima di proporne una nuova
+    trovate = sorted([(p, v) for p, v in trovate if p > 0][: a.max], key=lambda x: not installato(x[1]))
     if not trovate:
         print(f"nessuna voce del catalogo risponde a: {' '.join(a.parole)}  ({len(voci)} voci in {catalogo})")
         mostra_filoni(catalogo, progetto, domanda, a.max)

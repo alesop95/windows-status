@@ -9,6 +9,7 @@ revisione ha visto, o che sono cambiati dopo. Avvisa e non blocca: la revisione 
 persona, e un controllo che blocca un commit urgente insegna a disattivarlo.
 
     python revisione-registro.py registra --esito "sintesi dei rilievi e di che cosa si e' fatto"
+    python revisione-registro.py registra --esito "..." --file a.py b.py   # solo i file revisionati
     python revisione-registro.py controlla --stage      i file di codice in stage (pre-commit)
     python revisione-registro.py controlla              i file di codice cambiati nell'albero
     python revisione-registro.py --autotest
@@ -80,15 +81,44 @@ def in_stage(radice: Path) -> dict[str, str]:
     return voci
 
 
-def registra(radice: Path, esito: str, client: str) -> int:
+def registra(radice: Path, esito: str, client: str, solo: list[str] | None = None) -> int:
+    """Registra come visti i file di codice cambiati, o soltanto quelli di `solo`.
+
+    Le revisioni si sommano: un file gia' registrato da una revisione precedente resta, con la sua
+    impronta, finche' una revisione nuova non lo riguarda. Fino al 2026-12-22 il registro si
+    riscriveva da capo su tutto l'albero, e con due milestone revisionate a parte, o con un altro
+    agente che lavorava nello stesso albero, certificava file che nessuno aveva guardato."""
     voci = cambiati_nell_albero(radice)
+    if solo is not None:
+        chiesti = {Path(x).as_posix().removeprefix("./") for x in solo}
+        fuori = sorted(chiesti - set(voci))
+        voci = {n: h for n, h in voci.items() if n in chiesti}
+        for n in fuori:
+            print(f"revisione-registro: {n} non e' un file di codice cambiato, non registrato")
     if not voci:
         print("revisione-registro: nessun file di codice cambiato, niente da registrare")
         return 0
     f = radice / REGISTRO
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"il": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                             "client": client, "esito": esito, "file": voci},
+    prima = {}
+    if f.is_file():
+        try:
+            prima = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            prima = {}
+    il = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    if "revisioni" in prima:
+        tutti = dict(prima.get("file", {}))
+        storia = list(prima["revisioni"])[-49:]
+    else:
+        # Un registro della forma vecchia certificava tutto l'albero: le sue impronte non si
+        # ereditano, se ne conserva solo l'esito nella storia.
+        tutti = {}
+        storia = [{"il": prima.get("il", ""), "client": prima.get("client", ""), "esito": prima.get("esito", ""),
+                   "file": [], "nota": "registro della forma vecchia, impronte non ereditate"}] if prima else []
+    tutti.update(voci)
+    storia.append({"il": il, "client": client, "esito": esito, "file": sorted(voci)})
+    f.write_text(json.dumps({"il": il, "client": client, "esito": esito, "file": tutti, "revisioni": storia},
                             indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"revisione-registro: registrata la revisione di {len(voci)} file di codice")
     return 0
@@ -145,10 +175,27 @@ def autotest() -> int:
         git(r, "add", "nota.md")
         if controlla(r, True) != 0:
             errori.append("uno stage di sola prosa non dovrebbe chiedere revisione")
+        git(r, "reset", "-q")
+        (r / REGISTRO).unlink()
+        (r / "c.py").write_text("z = 1\n", encoding="utf-8")
+        registra(r, "solo a", "autotest", ["a.py"])
+        visti = json.loads((r / REGISTRO).read_text(encoding="utf-8"))["file"]
+        if set(visti) != {"a.py"}:
+            errori.append("registra --file ha registrato anche file non revisionati: %s" % sorted(visti))
+        registra(r, "solo c", "autotest", ["c.py"])
+        visti = json.loads((r / REGISTRO).read_text(encoding="utf-8"))["file"]
+        if set(visti) != {"a.py", "c.py"}:
+            errori.append("una seconda revisione ha cancellato la prima: %s" % sorted(visti))
+        (r / REGISTRO).write_text(json.dumps({"il": "x", "esito": "vecchio", "file": {"b.py": "h"}}), encoding="utf-8")
+        registra(r, "dopo il vecchio", "autotest", ["a.py"])
+        visti = json.loads((r / REGISTRO).read_text(encoding="utf-8"))["file"]
+        if "b.py" in visti:
+            errori.append("le impronte di un registro della forma vecchia sono state ereditate")
     for e in errori:
         print("autotest: " + e)
     if not errori:
-        print("autotest: codice scoperto, registrazione, stage con CRLF, file cambiato dopo, sola prosa")
+        print("autotest: codice scoperto, registrazione, stage con CRLF, file cambiato dopo, sola prosa, "
+              "registrazione limitata e revisioni che si sommano")
     return 1 if errori else 0
 
 
@@ -160,6 +207,7 @@ def main() -> int:
     r = sub.add_parser("registra")
     r.add_argument("--esito", required=True)
     r.add_argument("--client", default="claude")
+    r.add_argument("--file", nargs="+", help="solo questi file, quelli davvero revisionati")
     c = sub.add_parser("controlla")
     c.add_argument("--stage", action="store_true")
     a = ap.parse_args()
@@ -167,7 +215,7 @@ def main() -> int:
         return autotest()
     radice = Path(git(a.radice, "rev-parse", "--show-toplevel").decode().strip())
     if a.comando == "registra":
-        return registra(radice, a.esito, a.client)
+        return registra(radice, a.esito, a.client, a.file)
     if a.comando == "controlla":
         return controlla(radice, a.stage)
     ap.print_help()

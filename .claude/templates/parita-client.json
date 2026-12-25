@@ -456,6 +456,26 @@
       ]
     },
     {
+      "id": "plugin-installati",
+      "nome": "Plugin dichiarati dal progetto uguale plugin installati sugli account, misurato",
+      "claude": "installa-plugin.py come hook SessionStart di progetto: legge installed_plugins.json dell'account, installa i mancanti con claude plugin install in un processo staccato, --check e --tutti-gli-account negli avvisi di chiudi, errore persistito in _notes/plugin-installazione.json, suggerimento di /reload-plugins per i plugin installati a sessione aperta.",
+      "codex": "Stesso strumento lanciato dal ponte all'apertura: verifica cache di versione e tabella [plugins] nel config.toml dell'account, installa con codex plugin marketplace add, upgrade e codex plugin add, verifica con codex plugin list --json. AGENTS.md nomina revisione-del-codice.md e /review prima di chiudi.",
+      "wrapper": false,
+      "limite": "Le prove usano CLI e account finti che scrivono su disco ciò che scrivono le CLI vere, misurate il 2026-12-22 con Codex 0.172 su un marketplace locale. L'installazione da un marketplace git reale e il caricamento in una sessione accesa restano prove a mano.",
+      "prova_claude": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "plugin-installati",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        ".claude/templates/tools/test-parita.py",
+        "plugin-installati",
+        "codex"
+      ]
+    },
+    {
       "id": "memoria-sessione",
       "nome": "Punti fermi e file di ripresa iniettati in ogni progetto, conservati a ogni versione e recuperabili",
       "claude": "aggancio di progetto in .claude/settings.json, SessionStart, PostToolUse e Stop con memoria-sessione.py hook --livello progetto dalla copia nel repository, fuso in ogni progetto da allinea-dal-template.py: vale per ogni account e ogni macchina; l'hook di account installato da Installa-Claude.ps1 resta rete di sicurezza e tace dove il progetto ha il proprio",
@@ -491,6 +511,26 @@
         "python",
         "-B",
         ".claude/templates/analisi-codice/tests/test-report-universale.py",
+        "codex"
+      ]
+    },
+    {
+      "id": "indice-capacita",
+      "nome": "Indice delle capacità del progetto, per bisogno, strumento e comando, letto all'apertura",
+      "claude": "capacita-progetto.py calcola .claude/capacita.md da pacchetti.json, catalogo, campo come di riferimento-voci.json, skill proprie, tools/ e .mcp.json; memoria-sessione.py lo inietta per primo nel contesto di SessionStart all'avvio, dopo /clear e dopo una compattazione; misura-istruzioni.py conta l'iniezione.",
+      "codex": "codex-parita.py, nella passata e in chiudi di ogni progetto, scrive lo stesso .claude/capacita.md e lo porta in un blocco delimitato di AGENTS.md, sostituito a ogni corsa; dove gli hook di progetto sono approvati il ponte inoltra anche l'iniezione di memoria-sessione.",
+      "wrapper": false,
+      "limite": "L'indice legge solo fonti del progetto: le skill e i server MCP installati sull'account non compaiono, perché cambierebbero l'indice da una macchina all'altra. Oltre circa 2.500 caratteri gli strumenti non nominati in CLAUDE.md si contano invece di elencarsi, e vanno descritti in tools/README.md.",
+      "prova_claude": [
+        "python",
+        "-B",
+        ".claude/templates/tools/tests/test_capacita_progetto.py",
+        "claude"
+      ],
+      "prova_codex": [
+        "python",
+        "-B",
+        ".claude/templates/tools/tests/test_capacita_progetto.py",
         "codex"
       ]
     }
@@ -541,7 +581,9 @@
     ".claude/templates/tools/consegne-progetto.py": "consegne-persistenti",
     ".claude/templates/tools/test_consegne.py": "consegne-persistenti",
     ".claude/templates/tools/test-apertura-consegne.py": "consegne-persistenti",
-    ".claude/templates/agenti-terminale/tools/codex-plugin-stato.py": "economia-token"
+    ".claude/templates/agenti-terminale/tools/codex-plugin-stato.py": "economia-token",
+    ".claude/templates/tools/installa-plugin.py": "plugin-installati",
+    ".claude/templates/tools/capacita-progetto.py": "indice-capacita"
   },
   "strumenti_condivisi": [
     ".claude/templates/tools/cerca-pacchetto.py",
@@ -563,16 +605,19 @@
     ".claude/templates/tools/guida-grafica.py",
     ".claude/templates/tools/installa-chiudi.sh",
     ".claude/templates/tools/latest-screenshot.ps1",
+    ".claude/templates/tools/legami-filoni.py",
     ".claude/templates/tools/lint-cultura.py",
     ".claude/templates/tools/lint-doc-references.py",
     ".claude/templates/tools/lint-md-commands.py",
     ".claude/templates/tools/lint-md-tables.py",
     ".claude/templates/tools/lint-strumenti.py",
     ".claude/templates/tools/misura-istruzioni.py",
+    ".claude/templates/tools/nuovi-strumenti.py",
     ".claude/templates/tools/presidio-segreti.py",
-    ".claude/templates/tools/revisione-registro.py",
+    ".claude/templates/tools/manutenzione.py",
     ".claude/templates/tools/render-diagrams.mjs",
     ".claude/templates/tools/retro-segnali.py",
+    ".claude/templates/tools/revisione-registro.py",
     ".claude/templates/tools/riferimento.py",
     ".claude/templates/tools/rigenera_sicuro.py",
     ".claude/templates/tools/riscrittura-storia.py",

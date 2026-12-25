@@ -257,6 +257,13 @@ def cella(s, n=150):
     return s if len(s) <= n else s[:n - 1] + "…"
 
 
+def parola_comune(occorrenze, minimo=10):
+    """Vero se più della metà delle occorrenze sta in traduzioni: il termine è anche una parola della
+    lingua del progetto e la mappa si riempie di prosa (dal 2026-12-23, L-132 di un progetto istanziato)."""
+    etichette = sum(o["livello"] == "etichetta" for o in occorrenze)
+    return len(occorrenze) >= minimo and etichette * 2 > len(occorrenze)
+
+
 def markdown(trovati, termini, sorgenti, famiglie, impatti=None):
     """La mappa come macro-sezione dell'analisi: un titolo ## e un ### per termine.
 
@@ -282,6 +289,9 @@ def markdown(trovati, termini, sorgenti, famiglie, impatti=None):
                   f"Impatto operativo: {impatti.get(t, 'da scrivere in ricerca.json')}",
                   f"Occorrenze: {len(trovati.get(t, []))}",
                   "Per livello: " + (", ".join(f"{k} {v}" for k, v in sorted(per_livello.items())) or "nessuna")]
+        if parola_comune(trovati.get(t, [])):
+            fuori.append("Avviso: più della metà delle occorrenze sta in traduzioni, il termine è anche una parola comune; "
+                         "sostituirlo con simboli distintivi dello stesso modulo e dichiararlo nel perimetro dell'analisi")
     fuori += [":::", ""]
     for t in termini:
         occ = sorted(trovati.get(t, []), key=lambda o: (o["livello"], o["modulo"], o["file"], o["riga"]))
@@ -338,7 +348,8 @@ def main():
     else:
         print(md)
     for t in termini:
-        print(f"  {t}: {len(trovati.get(t, []))}", file=sys.stderr)
+        avviso = ", più della metà in traduzioni: parola comune" if parola_comune(trovati.get(t, [])) else ""
+        print(f"  {t}: {len(trovati.get(t, []))}{avviso}", file=sys.stderr)
 
 
 if __name__ == "__main__":

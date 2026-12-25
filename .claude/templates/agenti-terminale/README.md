@@ -106,6 +106,18 @@ Il primo non modifica nulla. Il secondo installa Codex se manca, crea le radici 
 
 Su una macchina nuova servono due cloni: il template, che porta la catena, e il repository di macchina, che porta i valori.
 
+## Su Linux, finché manca l'installatore di macchina
+
+L'installatore di macchina in Python, con involucri per le due shell, è il passo 9e dell'audit del 2026-12-22 e non esiste ancora. Fino ad allora una macchina Linux si prepara a mano, con i soli pezzi che hanno già una forma POSIX provata, e si sa che cosa resta scoperto. Si comincia dal file che dice dove sta il template: lo leggono `stato-template.py`, `test-identita-personali.py` e il wipe, e oggi nessuno lo scrive.
+
+```bash
+mkdir -p ~/.config && printf '%s\n' "$HOME/percorso/del/template" > ~/.config/template-claude-path.txt
+```
+
+Ogni account di Claude Code è una cartella di configurazione propria, che si apre con `CLAUDE_CONFIG_DIR` impostata su quella cartella e con un login per cartella. Per ciascuna il wipe si installa seguendo i cinque passi scritti in testa a `templates/tools/session-end-wipe.sh`: si copia lo script con `scrub-claude-json.js` nella cartella `hooks` dell'account, si leggono gli slug con `--list`, si prova con `--dry-run` e si registra l'hook SessionEnd nel `settings.json` dell'account. Il comando `chiudi` si installa nel profilo della shell con `bash .claude/templates/tools/installa-chiudi.sh`. I plugin che i progetti dichiarano si installano per ogni account con `python3 .claude/templates/tools/installa-plugin.py --installa --tutti-gli-account`, lanciato da un progetto fidato. Il presidio pre-commit di macchina si attiva con `core.hooksPath` globale, come descrive il README del pacchetto `gancio-globale`, e si attiva solo con il consenso di chi usa la macchina, perché vale per ogni repository.
+
+Restano scoperti tre pezzi. Codex su Linux si installa con `npm install -g @openai/codex` e si separa per account con `CODEX_HOME`, ma il suo hook di fine sessione e la pulizia esistono soltanto in PowerShell. Il wipe POSIX non ha la quarantena dei crash. I comandi brevi per aprire un account non hanno una forma Bash. Sono la materia dell'installatore di macchina.
+
 ## Vincoli e onestà
 
 Gli installatori sono **idempotenti**: rieseguirli non sovrascrive ciò che c'è, salvo `-Forza`, che riallinea dai riferimenti. Ma `-Forza` sostituisce **l'intero** file di configurazione, e Codex vi scrive anche proprio stato: ciò che l'agente ha messo da sé viene perso. È successo davvero con la scelta della sandbox di Windows, riportando radici già configurate allo stato iniziale.

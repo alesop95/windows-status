@@ -1,0 +1,135 @@
+{
+  "versione": 1,
+  "_nota": "Lega ogni settore di PACKAGES.md (titolo ### identico) a segnali misurabili in sola lettura. Lo legge verifica-pacchetti.py: --settori stampa misure e proposta, --gate conta il debito sui settori pertinenti. Un settore è proposto quando almeno un segnale raggiunge la soglia; la decisione resta del proprietario e si registra in .claude/pacchetti.json, chiave settori. I segnali sono euristiche dichiarate: il riconoscimento è una proposta da correggere, non un verdetto.",
+  "misura": {
+    "escludi_prefissi": [".claude/", ".agents/", ".codex/", ".githooks/", "_notes/", "_vault", "node_modules/", "build/", "dist/"],
+    "escludi_prefissi_codice": ["tools/"],
+    "estensioni_codice": [".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".cs", ".c", ".cc", ".cpp", ".h", ".hpp", ".rb", ".php", ".swift", ".scala", ".dart", ".lua", ".r", ".jl", ".vue", ".svelte"],
+    "dichiarazione": "CLAUDE.md fino al secondo titolo di livello 2: l'introduzione e la prima sezione, dove il progetto dice che cosa è. Le righe che il template aggiunge più sotto parlerebbero di ogni progetto allo stesso modo."
+  },
+  "settori": {
+    "fondamenta": {
+      "titolo": "Fondamenta e igiene del progetto",
+      "segnali": [
+        {"tipo": "commit", "min": 30, "etichetta": "commit nella storia"}
+      ]
+    },
+    "macchine": {
+      "titolo": "Macchine e continuità operativa",
+      "segnali": [
+        {"tipo": "parole", "parole": ["vps", "server", "macchina virtuale", "macchine virtuali", "vm", "backup", "ripristino", "veeam", "proxmox", "homelab", "home lab", "firewall", "rete"], "min": 1, "etichetta": "parole di macchina nella dichiarazione"},
+        {"tipo": "cartelle", "nomi": ["ansible", "infra", "inventario", "terraform"], "min": 1, "etichetta": "file sotto cartelle di infrastruttura"}
+      ]
+    },
+    "sicurezza": {
+      "titolo": "Sicurezza informatica e assessment",
+      "segnali": [
+        {"tipo": "parole", "parole": ["sicurezza", "cybersecurity", "cyber", "vulnerabilit", "pentest", "hardening", "firewall", "iso 27001", "nis2", "gdpr", "conformit"], "min": 1, "etichetta": "parole di sicurezza nella dichiarazione"}
+      ]
+    },
+    "scrittura": {
+      "titolo": "Scrittura, documentazione e tipografia",
+      "segnali": [
+        {"tipo": "estensioni", "estensioni": [".md"], "min": 20, "etichetta": "file Markdown fuori da .claude/"},
+        {"tipo": "estensioni", "estensioni": [".tex"], "min": 1, "etichetta": "file .tex"},
+        {"tipo": "estensioni", "estensioni": [".mmd", ".drawio"], "min": 1, "tutto": true, "etichetta": "diagrammi .mmd e .drawio ovunque, anche sotto .claude/"},
+        {"tipo": "estensioni", "estensioni": [".docx"], "min": 1, "etichetta": "file .docx"},
+        {"tipo": "cartelle", "nomi": ["docs"], "min": 1, "etichetta": "file sotto docs/"},
+        {"tipo": "parole", "parole": ["documentazione", "libro", "tesi", "blog", "articol", "manuale", "curriculum"], "min": 1, "etichetta": "parole di scrittura nella dichiarazione"}
+      ]
+    },
+    "fonti": {
+      "titolo": "Fonti, ricerca e corpus documentali",
+      "segnali": [
+        {"tipo": "cartelle", "nomi": ["fonti", "sources", "bibliografia", "references", "letteratura", "corpus"], "min": 1, "etichetta": "file sotto fonti/ o cartelle simili"},
+        {"tipo": "estensioni", "estensioni": [".bib"], "min": 1, "etichetta": "file .bib"},
+        {"tipo": "estensioni", "estensioni": [".pdf"], "min": 5, "etichetta": "file .pdf"},
+        {"tipo": "file", "nomi": ["SOURCES.md", "FONTI.md"], "min": 1, "etichetta": "registro delle fonti"},
+        {"tipo": "parole", "parole": ["fonti", "bibliografia", "letteratura", "paper", "stato dell'arte"], "min": 1, "etichetta": "parole di ricerca nella dichiarazione"}
+      ]
+    },
+    "voce": {
+      "titolo": "Voce, audio e trascrizione",
+      "segnali": [
+        {"tipo": "estensioni", "estensioni": [".mp3", ".wav", ".m4a", ".flac", ".ogg", ".mp4", ".mkv", ".vtt", ".srt"], "min": 1, "etichetta": "file audio, video o sottotitoli"},
+        {"tipo": "parole", "parole": ["audio", "trascri", "voce", "podcast", "sottotitol", "dettatura"], "min": 1, "etichetta": "parole di voce nella dichiarazione"}
+      ]
+    },
+    "artefatti": {
+      "titolo": "Artefatti visivi e documentali",
+      "segnali": [
+        {"tipo": "estensioni", "estensioni": [".psd", ".xcf", ".kra", ".blend", ".afdesign", ".pptx", ".xlsx", ".odp", ".ods", ".drawio"], "min": 1, "etichetta": "file di grafica, fogli o presentazioni"},
+        {"tipo": "parole", "parole": ["grafica", "impagin", "presentazion", "animazion", "illustraz", "3d"], "min": 1, "etichetta": "parole di artefatti visivi nella dichiarazione"}
+      ]
+    },
+    "scientifici": {
+      "titolo": "Domini scientifici e analisi dei dati",
+      "segnali": [
+        {"tipo": "estensioni", "estensioni": [".ipynb"], "min": 1, "etichetta": "notebook .ipynb"},
+        {"tipo": "parole", "parole": ["bioinform", "genom", "chimic", "proteom", "clinic", "scientific", "dataset", "statistic", "analisi dei dati", "quantum", "quantistic"], "min": 1, "etichetta": "parole scientifiche nella dichiarazione"}
+      ]
+    },
+    "comprensione": {
+      "titolo": "Comprensione di una codebase",
+      "segnali": [
+        {"tipo": "codice", "min": 50, "etichetta": "file di codice tracciati"},
+        {"tipo": "parole", "parole": ["architettura", "flusso", "flussi", "grafo", "codebase", "reverse engineering", "legacy", "ereditat"], "min": 1, "etichetta": "parole di comprensione nella dichiarazione"}
+      ]
+    },
+    "sviluppo": {
+      "titolo": "Sviluppo, qualità e revisione del codice",
+      "segnali": [
+        {"tipo": "codice", "min": 5, "etichetta": "file di codice tracciati"},
+        {"tipo": "file", "nomi": ["package.json", "pyproject.toml", "requirements.txt", "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "composer.json", "Gemfile", "setup.py"], "min": 1, "etichetta": "manifest di un progetto software"}
+      ]
+    },
+    "apprendimento": {
+      "titolo": "Apprendimento guidato",
+      "segnali": [
+        {"tipo": "parole", "parole": ["imparare", "apprendimento", "studiare", "corso", "esercizi", "learning", "didattic"], "min": 1, "etichetta": "parole di apprendimento nella dichiarazione"}
+      ]
+    },
+    "economia": {
+      "titolo": "Economia del contesto e misura del consumo",
+      "segnali": [
+        {"tipo": "parole", "parole": ["token", "consumi", "quota", "instradamento", "limite di sessione"], "min": 1, "etichetta": "parole di consumo nella dichiarazione"}
+      ]
+    },
+    "modelli-locali": {
+      "titolo": "Modelli locali e inferenza",
+      "segnali": [
+        {"tipo": "estensioni", "estensioni": [".gguf", ".safetensors"], "min": 1, "etichetta": "pesi di modello"},
+        {"tipo": "parole", "parole": ["ollama", "llama", "modello locale", "modelli locali", "inferenza", "gpu", "lm studio"], "min": 1, "etichetta": "parole di inferenza nella dichiarazione"}
+      ]
+    },
+    "orchestrazione": {
+      "titolo": "Orchestrazione, sessioni e cataloghi di agenti",
+      "segnali": [
+        {"tipo": "parole", "parole": ["agenti", "subagent", "sessioni parallele", "tmux", "orchestr", "multi-agente"], "min": 1, "etichetta": "parole di orchestrazione nella dichiarazione"}
+      ]
+    },
+    "strategia": {
+      "titolo": "Strategia e gestione d'impresa",
+      "segnali": [
+        {"tipo": "parole", "parole": ["impresa", "business", "strategia", "mercato", "startup", "piano industriale", "marketing", "vendite"], "min": 1, "etichetta": "parole d'impresa nella dichiarazione"}
+      ]
+    }
+  },
+  "anonymization": {
+    "_nota": "Trigger che non dipende dal settore (regola anonymization.md): repository pubblico o condiviso e materia di terzi, le due condizioni insieme. La visibilità si legge dalla dichiarazione che il progetto scrive nel proprio CLAUDE.md; la materia di terzi dalle parole della dichiarazione.",
+    "visibilita": {"pubblico": "pubblico", "public": "pubblico", "pubblica": "pubblico", "condiviso": "condiviso", "privato": "privato", "private": "privato", "privata": "privato"},
+    "terzi": ["cliente", "clienti", "aziend", "fornitor", "colleghi", "dipendent", "infrastruttura", "pazient", "dati personali", "fiscal", "helpdesk", "utenti reali"]
+  },
+  "incoerenze": {
+    "_nota": "Un rifiuto è da rivedere quando nel progetto esiste l'artefatto che il pacchetto tratta, a meno che il motivo del rifiuto lo nomini: in quel caso la decisione è stata presa sapendolo.",
+    "diagrams": {"estensioni": [".mmd"], "consapevole": ["mmd", "mermaid"]},
+    "drawio-skill": {"estensioni": [".drawio"], "consapevole": ["drawio", "draw.io"]}
+  },
+  "stati_speciali": {
+    "_nota": "Voci che non si decidono come le altre. di-sistema: arrivano in ogni progetto con l'allineamento; di-account: installate sull'account e non nel progetto, quindi non portabili. Servono alla proposta di migrazione dei registri e alla riga «Sempre disponibili». I plugin di plugin-progetto.json restano fuori: dal 2026-12-22 li dichiara il progetto.",
+    "di-sistema": ["analisi-codice", "cerca-pacchetto", "craft-apps", "documento-stampa", "separazione-ambienti"],
+    "di-account": ["graphify"],
+    "motivo_di_sistema": "skill di sistema|di sistema|arriva in ogni progetto|non passa dal gate",
+    "motivo_di_account": "(?<!non come )(?:a livello di account|(?:skill|plugin|server) di account|sull'account|installat[oa] con -g)"
+  }
+}

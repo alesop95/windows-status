@@ -32,6 +32,8 @@ Esce con codice 1 se almeno un file risulta misto, 0 altrimenti.
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -78,6 +80,18 @@ def controlli(percorso: Path) -> list:
     return trovati
 
 
+def ps1_senza_bom(percorso: Path) -> bool:
+    """Uno script PowerShell con byte non ASCII e senza BOM UTF-8. Windows PowerShell 5.1 legge un
+    file senza BOM con la codepage ANSI, quindi un accento o un caporale diventano due caratteri
+    sbagliati, e dentro una stringa o un'espressione regolare cambiano cio' che lo script fa.
+    L-089 di un progetto istanziato, 2026-12-23. Avviso e non difetto: i progetti ne hanno gia'
+    alcuni, e la correzione, cioe' il BOM o il solo ASCII, la sceglie chi conosce il file."""
+    if percorso.suffix.lower() != ".ps1":
+        return False
+    dati = percorso.read_bytes()
+    return not dati.startswith(b"\xef\xbb\xbf") and any(b >= 0x80 for b in dati)
+
+
 def candidati(radice: Path):
     if radice.is_file():
         yield radice
@@ -106,7 +120,49 @@ def candidati(radice: Path):
         yield p
 
 
+SOSTITUZIONE = "\ufffd"
+# Un punto interrogativo fra due lettere in prosa: la forma che lascia uno strumento che scrive in
+# una codifica senza le lettere accentate. Solo nei .md, dove un indirizzo con parametri e' raro.
+LETTERA_PERSA = re.compile(r"[A-Za-z\u00c0-\u00ff]\?[A-Za-z\u00c0-\u00ff]")
+
+
+def codifica_persa(radice: Path) -> list:
+    """Righe aggiunte rispetto a HEAD, e righe dei file nuovi, con il segno di una codifica persa.
+
+    Dal 2026-12-23 (L-069 di un progetto istanziato): un secondo agente aveva scritto sedici righe
+    con il punto interrogativo al posto delle lettere accentate, e a video sembrava un difetto di
+    visualizzazione. Si guardano solo le righe nuove perche' il carattere di sostituzione compare,
+    legittimo, in dati presi da fonti esterne gia' versionati. Torna (file, riga) senza mai fallire."""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(radice), *a], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+    if git("rev-parse", "--verify", "-q", "HEAD").returncode:
+        return []
+    trovate = []
+    corrente = None
+    for riga in git("diff", "HEAD", "-U0", "--no-color", "--no-ext-diff").stdout.splitlines():
+        if riga.startswith("+++ "):
+            corrente = riga[6:] if riga.startswith("+++ b/") else None
+        elif riga.startswith("+") and corrente:
+            trovate += [(corrente, riga[1:])] if sospetta(corrente, riga[1:]) else []
+    for nome in git("ls-files", "--others", "--exclude-standard").stdout.splitlines():
+        try:
+            testo = (radice / nome).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        trovate += [(nome, r) for r in testo.splitlines() if sospetta(nome, r)]
+    return trovate
+
+
+def sospetta(nome: str, riga: str) -> bool:
+    if SOSTITUZIONE in riga:
+        return True
+    return nome.endswith(".md") and "://" not in riga and "`" not in riga and bool(LETTERA_PERSA.search(riga))
+
+
 def main() -> int:
+    # Le righe con il carattere di sostituzione non si stampano su una console cp1252 senza questo.
+    sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("percorso", nargs="?", default=".", help="file o cartella da controllare")
     ap.add_argument("--dettaglio", action="store_true", help="elenca anche i file coerenti")
@@ -119,6 +175,7 @@ def main() -> int:
 
     misti: list[tuple[Path, int, int]] = []
     sporchi: list[tuple[Path, int, int]] = []
+    senza_bom: list[Path] = []
     esaminati = 0
     formati = {"CRLF": 0, "LF": 0, "senza interruzioni": 0}
 
@@ -129,6 +186,11 @@ def main() -> int:
         except OSError as e:
             print(f"  illeggibile {p}: {e}")
             continue
+        try:
+            if ps1_senza_bom(p):
+                senza_bom.append(p)
+        except OSError:
+            pass
         try:
             for riga, codice in controlli(p):
                 sporchi.append((p, riga, codice))
@@ -161,6 +223,15 @@ def main() -> int:
         print(f"  CONTROLLO {percorso}:{riga}: carattere U+{codice:04X} in un file di testo")
         print("        possibile escape di script: verificare la causa; in un report importato il byte puo appartenere alla fonte;")
         print("        conservare l originale prima di correggere la copia; nei testi scritti da script usare percorsi con barre in avanti")
+    for percorso in senza_bom:
+        print(f"  AVVISO PS1 SENZA BOM {percorso}: byte non ASCII senza BOM UTF-8, che Windows PowerShell 5.1")
+        print("        legge con la codepage ANSI; salvarlo in UTF-8 con BOM oppure riportarlo al solo ASCII")
+    if radice.is_dir() and (radice / ".git").exists():
+        for nome, riga in codifica_persa(radice):
+            print(f"  AVVISO CODIFICA PERSA {nome}: {riga.strip()[:100]}")
+        if codifica_persa(radice):
+            print("        una riga nuova porta il carattere di sostituzione o un ? fra due lettere: verificare i byte,")
+            print("        perche' il testo originale non si recupera, e avvisare chi ha scritto perche' corregga il proprio strumento")
     if misti:
         print("Le fini riga miste entrano nella storia di git: core.autocrlf e' false e")
         print("non esiste .gitattributes, quindi git registra cio' che trova sul disco.")

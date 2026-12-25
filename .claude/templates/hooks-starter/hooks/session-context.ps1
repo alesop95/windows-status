@@ -2,7 +2,7 @@
 # Stampa branch, ultimi commit, file modificati e la testa di .claude/memory/index.md con il
 # punto di ripresa; l'output su stdout entra nel contesto della sessione (sezioni 12 e 14 di
 # PROJECT-SYSTEM.md). Sola lettura, nessuna rete. NON attivo finche' non registrato nel
-# settings.json del progetto (vedi settings.hooks.windows.json).
+# settings.json del progetto (vedi settings.hooks.posix.json, che vale anche su Windows con Git Bash).
 
 $ErrorActionPreference = "SilentlyContinue"
 

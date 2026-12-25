@@ -20,6 +20,8 @@ ogni progetto senza attivazioni per progetto. Comandi:
     memoria-sessione.py salva [--radice R]   # fotografa ora i file tenuti nello storico
     memoria-sessione.py recupera-trascrizioni [--radice R]   # versioni passate dalle trascrizioni
     memoria-sessione.py fuori-testa [--radice R]             # decisioni non iniettate e non scritte altrove
+    memoria-sessione.py fuori-testa --check | --chiudi FRAMMENTO
+    memoria-sessione.py archivia-cronologia [--radice R]     # sposta la cronologia se nessuna decisione resta solo li
     memoria-sessione.py drift [--radice R]                   # giorni con commit senza voce nel work-log
     memoria-sessione.py --autotest
 
@@ -36,6 +38,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -46,6 +49,8 @@ STORICO = "_notes/.storico"
 TETTO_CONTESTO = 9500          # Claude Code accetta fino a 10.000 caratteri da un hook
 TETTO_PUNTI_FERMI = 4500       # oltre, i punti fermi stessi vanno sfoltiti: si avvisa
 MARCA = "memoria-sessione"     # chi la porta nel proprio hook di progetto inietta già da sé
+CAPACITA = ".claude/capacita.md"   # l'indice delle capacità, iniettato per primo (M5, 2026-12-22)
+TETTO_CAPACITA = 3000          # capacita-progetto.py lo scrive entro 2.500: il margine è per i nomi lunghi
 
 
 # ---------------------------------------------------------------- radice e lettura
@@ -167,7 +172,20 @@ def progetto_inietta_da_se(radice):
 # (che lo riceve da codex-parita.py attraverso il ponte) lo trovano nel clone.
 COMANDO_PROGETTO = ("if python3 -c '' >/dev/null 2>&1; then PY=python3; else PY=python; fi; "
                     "\"$PY\" \"$CLAUDE_PROJECT_DIR/.claude/templates/tools/memoria-sessione.py\" hook --livello progetto || true")
-AGGANCI_PROGETTO = (("SessionStart", None, 20), ("PostToolUse", "Write|Edit|MultiEdit|NotebookEdit", 10), ("Stop", None, 10))
+AGGANCI_PROGETTO = (("SessionStart", None, 20), ("PostToolUse", "Write|Edit|MultiEdit|NotebookEdit", 10), ("Stop", None, 10),
+                    ("UserPromptSubmit", None, 5))
+
+# Le forme con cui il proprietario prende una decisione nel prompt. M6c dell'audit del 2026-12-22:
+# le decisioni dette in chat finivano nella sola conversazione, e la compattazione le perdeva.
+# Solo forme esplicite: verbi comuni come «voglio», «deve» o «sempre» compaiono in quasi ogni richiesta,
+# e un promemoria che scatta sempre riempie i punti fermi di richieste ordinarie (revisione del 2026-12-22).
+DECISIONE_NEL_PROMPT = re.compile(
+    r"(?i)\b(ho deciso|abbiamo deciso|d'ora in (poi|avanti)|da ora in (poi|avanti)|da adesso in poi|"
+    r"mai pi[uù]|ricordati|mi raccomando|va bene il piano|approvo|niente pi[uù]|da qui in avanti)\b")
+PROMEMORIA_DECISIONE = ("Il prompt contiene una decisione o una preferenza del proprietario: scrivila in questo "
+                        "giro in _notes/punti-fermi.md se è privata o in .claude/memory/decisions.md se è del "
+                        "progetto, e nel file di ripresa, come chiede chat-non-e-memoria.md. Una decisione che "
+                        "resta solo in chat si perde alla prossima compattazione.")
 
 
 def fondi_agganci(testo):
@@ -221,13 +239,46 @@ def plugin_mancanti(radice):
             "proposta che Claude Code fa all'apertura di un progetto fidato, poi `/reload-plugins`")
 
 
+def indice_capacita(radice):
+    """Il blocco dell'indice delle capacità del progetto, o "" se il progetto non ne ha uno.
+
+    M5 dell'audit del 2026-12-22: gli strumenti c'erano, ma nessun punto letto all'apertura diceva
+    dove pescarli. Si legge `.claude/capacita.md`; dove la passata non l'ha ancora scritto lo si
+    calcola senza scriverlo, con `capacita-progetto.py` accanto a questo strumento, purché il
+    progetto abbia il catalogo dei pacchetti. Un indice oltre il tetto si taglia dichiarandolo."""
+    testo = leggi(radice / CAPACITA)
+    generatore = Path(__file__).resolve().parent / "capacita-progetto.py"
+    if not testo and generatore.is_file() and (radice / ".claude/templates/PACKAGES.md").is_file():
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("capacita_progetto", generatore)
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            testo = modulo.genera(radice)
+        except Exception:  # noqa: BLE001 - un indice in meno non ferma l'apertura
+            testo = ""
+    righe = [r for r in (testo or "").replace("\r\n", "\n").splitlines()
+             if not r.startswith(("<!-- generato da capacita-progetto.py", "# Indice delle capacit"))]
+    testo = "\n".join(righe).strip()
+    if not testo:
+        return ""
+    if len(testo) > TETTO_CAPACITA:
+        testo = taglia(testo, TETTO_CAPACITA) + "\n[indice tagliato: il resto è in %s]" % CAPACITA
+    return ("=== Indice delle capacità (%s) ===\n%s\nISTRUZIONE PER L'AGENTE: prima di costruire a mano uno "
+            "strumento, un diagramma, un grafo, un'analisi del codice o una ricerca nella memoria, cerca qui; "
+            "ciò che manca si cerca con la skill cerca-pacchetto." % (CAPACITA, testo))
+
+
 def contesto(radice, sorgente, budget=TETTO_CONTESTO):
-    """Il testo da iniettare: punti fermi per intero, poi la testa del file di ripresa.
+    """Il testo da iniettare: indice delle capacità, punti fermi per intero, testa del file di ripresa.
 
     Mai un taglio silenzioso: ciò che supera il tetto si elenca per titolo con l'ordine di leggere
     il file intero, e la cronologia sotto la linea si dichiara con la sua misura."""
     parti = []
     avvisi = []
+    capacita = indice_capacita(radice)
+    if capacita:
+        parti.append(capacita)
     pf = leggi(radice / PUNTI_FERMI)
     if pf and pf.strip():
         pf = pf.strip()
@@ -257,7 +308,7 @@ def contesto(radice, sorgente, budget=TETTO_CONTESTO):
         usato = sum(len(p) for p in parti) + len(intro) + 600
         spazio = max(1500, budget - usato)
         if len(testa) > spazio:
-            dentro = testa[:spazio].rsplit("\n", 1)[0]
+            dentro = taglia(testa, spazio)
             fuori = testa[len(dentro):]
             elenco = titoli(fuori, 12)
             avvisi.append("La testa di %s è di %d caratteri e ne entrano %d: ne restano fuori %d.%s "
@@ -267,10 +318,16 @@ def contesto(radice, sorgente, budget=TETTO_CONTESTO):
                                                      rel))
             testa = dentro
         if coda:
-            avvisi.append("Sotto la prima linea di %s ci sono %d caratteri di cronologia che non si iniettano. "
+            try:
+                n_cand = sum(1 for c in fuori_testa(radice, scrivi=False)[0] if c[0].startswith("cronologia di "))
+            except Exception:  # noqa: BLE001 - un conteggio in meno non ferma l'apertura
+                n_cand = None
+            avvisi.append("Sotto la prima linea di %s ci sono %d caratteri di cronologia che non si iniettano%s. "
                           "Le decisioni che stanno solo lì si elencano con `python .claude/templates/tools/"
-                          "memoria-sessione.py fuori-testa`: vanno portate nei punti fermi o nella memoria." %
-                          (rel, len(coda)))
+                          "memoria-sessione.py fuori-testa`: vanno portate nei punti fermi o nella memoria, "
+                          "e quelle lette si chiudono con `--chiudi <frammento>`." %
+                          (rel, len(coda), "" if n_cand is None else
+                           ", con %d frasi in forma di decisione non ritrovate nella documentazione" % n_cand))
         parti.append(intro + "\n\n" + testa)
     if sorgente not in ("clear", "compact"):
         try:
@@ -282,15 +339,6 @@ def contesto(radice, sorgente, budget=TETTO_CONTESTO):
                           "esiste solo nei commit e si ricostruisce con `git show`; elenco completo con "
                           "`python .claude/templates/tools/memoria-sessione.py drift`." %
                           (len(giorni), ", ".join(giorni[-5:])))
-    if sorgente not in ("clear", "compact"):
-        try:
-            mancanti, come = plugin_mancanti(radice)
-        except Exception:  # noqa: BLE001 - un avviso in meno non ferma l'apertura
-            mancanti, come = [], ""
-        if mancanti:
-            avvisi.append("Il progetto dichiara plugin che questo account non ha installati: %s. %s. "
-                          "ISTRUZIONE PER L'AGENTE: dillo all'utente nella prima risposta, con il comando; "
-                          "la regola revisione-del-codice.md ne prescrive l'uso." % (", ".join(mancanti), come))
     if (sorgente not in ("clear", "compact") and not pf and not rp
             and (radice / ".claude/memory/progress.md").is_file()):
         avvisi.append("In _notes/ di questa macchina non ci sono né punti fermi né file di ripresa. Se il "
@@ -307,6 +355,121 @@ def contesto(radice, sorgente, budget=TETTO_CONTESTO):
     if len(testo) > TETTO_CONTESTO and budget > 3000:
         return contesto(radice, sorgente, budget - (len(testo) - TETTO_CONTESTO) - 100)
     return testo
+
+
+MEMORIA_DEL_GIRO = (".claude/memory/progress.md", ".claude/memory/index.md", "_notes/RESUME-PROMPT.md",
+                    "_notes/RESUME_PROMPT.md")
+
+
+GIRO = "memoria-sessione-giro"   # nella cartella .git: l'ora d'inizio del giro corrente
+
+
+def _cartella_git(radice):
+    try:
+        p = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=str(radice), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0 or not p.stdout.strip():
+        return None
+    g = Path(p.stdout.strip())
+    return g if g.is_absolute() else Path(radice) / g
+
+
+def segna_inizio_giro(radice, quando=None):
+    """Registra l'inizio del giro: lo Stop guarda solo cio' che e' cambiato da li' in avanti."""
+    g = _cartella_git(radice)
+    if g is None:
+        return
+    try:
+        (g / GIRO).write_text("%.3f" % (time.time() if quando is None else quando), encoding="ascii")
+    except OSError:
+        pass
+
+
+def inizio_giro(radice):
+    g = _cartella_git(radice)
+    try:
+        return float((g / GIRO).read_text(encoding="ascii").strip()) if g else None
+    except (OSError, ValueError):
+        return None
+
+
+def memoria_dovuta(radice, margine=60):
+    """Il motivo per fermare la fine del giro, o "" se la memoria e' al passo con il codice.
+
+    M6d dell'audit del 2026-12-22: la regola chat-non-e-memoria chiede di scrivere work-log e
+    ripresa nel giro in cui il lavoro nasce, e niente lo verificava. Qui si guarda soltanto un
+    fatto: file non di prosa cambiati e non committati, piu' recenti di tutti i documenti di
+    memoria del giro. L'hook Stop lo chiede una volta per giro, perche' con stop_hook_active
+    il client segnala che l'agente sta gia' rispondendo a questo stesso blocco.
+
+    Revisione del 2026-12-22: contano solo i file cambiati dopo l'inizio del giro, registrato da
+    UserPromptSubmit e da SessionStart, cosi' una modifica vecchia non committata non ferma i giri
+    di sola conversazione; i percorsi del sistema di progetto non contano, come per lint-memoria;
+    e un progetto senza nessuno dei documenti di memoria non viene fermato.
+    """
+    inizio = inizio_giro(radice)
+    if inizio is None:
+        return ""
+    esistenti = [Path(radice) / rel for rel in MEMORIA_DEL_GIRO if (Path(radice) / rel).is_file()]
+    if not esistenti:
+        return ""
+    try:
+        p = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=str(radice), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if p.returncode != 0:
+        return ""
+    cambiati = []
+    for riga in p.stdout.splitlines():
+        rel = riga[3:].split(" -> ")[-1].strip().strip('"')
+        if (not rel or rel.endswith((".md", ".txt")) or rel.startswith(("_notes/", ".claude/memory/"))
+                or riga.startswith(" D") or riga.startswith("D ") or di_sistema(rel)):
+            continue
+        f = Path(radice) / rel
+        try:
+            cambiati.append((f.stat().st_mtime, rel))
+        except OSError:
+            continue
+    if not cambiati:
+        return ""
+    ultima_memoria = 0.0
+    for f in esistenti:
+        try:
+            ultima_memoria = max(ultima_memoria, f.stat().st_mtime)
+        except OSError:
+            pass
+    if ultima_memoria >= inizio:
+        return ""
+    nuovi = sorted((m, r) for m, r in cambiati if m > inizio and m > ultima_memoria + margine)
+    if not nuovi:
+        return ""
+    elenco = ", ".join(r for _, r in nuovi[-5:])
+    return ("Memoria non aggiornata in questo giro: %d file cambiati dopo l'ultima scrittura di work-log, "
+            "snapshot e file di ripresa (ultimi: %s). Come chiede chat-non-e-memoria.md, prima di chiudere "
+            "il giro scrivi la voce di .claude/memory/progress.md e aggiorna _notes/RESUME-PROMPT.md; se il "
+            "giro non ha prodotto niente da registrare, dillo in una riga e chiudi." % (len(nuovi), elenco))
+
+
+def taglia(testo: str, spazio: int) -> str:
+    """Il prefisso di testo che sta in spazio, tagliato al confine piu' naturale che non sprechi spazio.
+
+    La convenzione del template vuole ogni paragrafo su una riga sola, quindi un taglio all'ultimo a
+    capo, com'era fino al 2026-12-22, su un file di ripresa con un paragrafo lungo in testa faceva
+    entrare 207 caratteri su 9.955. Si preferisce l'ultimo a capo, poi l'ultima fine di frase, poi
+    l'ultimo spazio, purche' ognuno conservi almeno l'80% dello spazio; altrimenti si taglia netto.
+    """
+    if len(testo) <= spazio:
+        return testo
+    pezzo = testo[:spazio]
+    minimo = int(spazio * 0.8)
+    for sep in ("\n", ". ", "; ", " "):
+        i = pezzo.rfind(sep)
+        if i >= minimo:
+            return pezzo[:i + (1 if sep != "\n" else 0)].rstrip()
+    return pezzo
 
 
 def hook(livello="account"):
@@ -328,6 +491,19 @@ def hook(livello="account"):
         salva(radice, origine=evento or "hook")
     except Exception as e:  # noqa: BLE001 - lo storico non deve mai fermare una sessione
         print("memoria-sessione: storico non scritto: %s" % e, file=sys.stderr)
+    if evento in ("UserPromptSubmit", "SessionStart") and livello == "progetto":
+        segna_inizio_giro(radice)
+    if evento == "UserPromptSubmit" and livello == "progetto":
+        if DECISIONE_NEL_PROMPT.search(str(dati.get("prompt") or "")):
+            sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                                                "additionalContext": PROMEMORIA_DECISIONE}},
+                                        ensure_ascii=True))
+        return 0
+    if evento == "Stop" and livello == "progetto" and not dati.get("stop_hook_active"):
+        motivo = memoria_dovuta(radice)
+        if motivo:
+            sys.stdout.write(json.dumps({"decision": "block", "reason": motivo}, ensure_ascii=True))
+        return 0
     if evento != "SessionStart" or (livello == "account" and progetto_inietta_da_se(radice)):
         return 0
     testo = contesto(radice, str(dati.get("source") or ""))
@@ -567,12 +743,13 @@ def fuori_testa(radice, scrivi=True):
     rp = ripresa(radice)
     if rp:
         testa, coda = testa_e_coda(leggi(rp) or "")
-        spazio = TETTO_CONTESTO - len(leggi(radice / PUNTI_FERMI) or "") - 1200
+        # l'indice delle capacità entra per primo e toglie spazio alla testa della ripresa
+        spazio = TETTO_CONTESTO - len(leggi(radice / PUNTI_FERMI) or "") - len(indice_capacita(radice)) - 1200
         if len(testa) > spazio:
             sorgenti.append(("testa oltre il tetto di " + rp.name, testa[max(spazio, 0):]))
         if coda:
             sorgenti.append(("cronologia di " + rp.name, coda))
-    viste = set()
+    viste = chiuse(radice)
     for nome in ("RESUME-PROMPT.md", "RESUME_PROMPT.md"):
         for v in versioni(radice, nome):
             try:
@@ -591,6 +768,10 @@ def fuori_testa(radice, scrivi=True):
     if scrivi and candidate:
         out = radice / "_notes" / "recupero-ripresa" / (dt.date.today().isoformat() + ".md")
         out.parent.mkdir(parents=True, exist_ok=True)
+        # Un elenco dello stesso giorno non si sovrascrive: si archivia, perche' puo' portare righe
+        # gia' lette e annotate a mano (M6b dell'audit del 2026-12-22).
+        if out.exists():
+            out.rename(out.with_name("%s-%s.md" % (out.stem, dt.datetime.now().strftime("%H%M%S"))))
         righe = ["# Decisioni candidate fuori dalla documentazione, %s" % dt.date.today().isoformat(), "",
                  "Generato da `memoria-sessione.py fuori-testa`. Ogni riga è una frase con forma di decisione "
                  "che sta nel file di ripresa o nelle sue versioni, non si inietta all'apertura e non si "
@@ -603,17 +784,101 @@ def fuori_testa(radice, scrivi=True):
     return candidate, None
 
 
+def archivia_cronologia(radice):
+    """Sposta la cronologia del file di ripresa in _notes/ripresa-archivio/, se nessuna decisione resta solo li'.
+
+    M6h dell'audit del 2026-12-22: in un progetto istanziato la cronologia sotto la prima linea era di 49.170 caratteri,
+    che nessuna apertura inietta. Si archivia solo quando fuori-testa non trova candidate, perche'
+    archiviare una decisione mai portata nella memoria e' il modo piu' silenzioso di perderla.
+    Restituisce (esito, percorso o elenco delle candidate).
+    """
+    rp = ripresa(radice)
+    if not rp:
+        return "nessun file di ripresa", None
+    cand = [c for c in fuori_testa(radice, scrivi=False)[0] if c[0].startswith("cronologia di ")]
+    if cand:
+        return "rifiutato", cand
+    testo = leggi(rp) or ""
+    m = re.search(r"(?m)^(---|\*\*\*|___)[ \t]*$", testo)
+    if not m or not testo[m.end():].strip():
+        return "niente da archiviare", None
+    # L'impronta che verifica-ripresa.py --registra mette in fondo al file resta nel file: senza,
+    # la ripresa successiva non vedrebbe piu' i commit arrivati dopo l'ultima registrazione.
+    coda_testo = testo[m.end():]
+    impronta = ""
+    i_imp = coda_testo.find("<!-- impronta-ripresa")
+    if i_imp >= 0:
+        f_imp = coda_testo.find("-->", i_imp)
+        if f_imp >= 0:
+            impronta = coda_testo[i_imp:f_imp + 3]
+            coda_testo = coda_testo[:i_imp] + coda_testo[f_imp + 3:]
+    if not coda_testo.strip():
+        return "niente da archiviare", None
+    salva(radice, "prima di archivia-cronologia")
+    arch = Path(radice) / "_notes" / "ripresa-archivio" / (dt.date.today().isoformat() + ".md")
+    arch.parent.mkdir(parents=True, exist_ok=True)
+    if arch.exists():
+        arch = arch.with_name("%s-%s.md" % (arch.stem, dt.datetime.now().strftime("%H%M%S")))
+    nl = "\r\n" if "\r\n" in testo else "\n"
+    arch.write_text("# Cronologia archiviata di %s, %s%s%s" % (rp.name, dt.date.today().isoformat(), nl * 2,
+                                                                  coda_testo.strip() + nl),
+                    encoding="utf-8", newline="")
+    rimando = ("La cronologia precedente sta in _notes/ripresa-archivio/%s, archiviata con "
+               "`memoria-sessione.py archivia-cronologia` dopo che fuori-testa non ha trovato decisioni "
+               "rimaste solo lì." % arch.name)
+    rp.write_text(testo[:m.end()] + nl + nl + rimando + nl + ((nl + impronta + nl) if impronta else ""),
+                  encoding="utf-8", newline="")
+    return "archiviata", arch
+
+
+CHIUSE = "_notes/recupero-ripresa/chiuse.txt"
+
+
+def chiuse(radice) -> set:
+    """Le frasi candidate gia' lette e decise: non si ripropongono."""
+    f = Path(radice) / CHIUSE
+    try:
+        return {r.strip() for r in f.read_text(encoding="utf-8").splitlines() if r.strip() and not r.startswith("#")}
+    except OSError:
+        return set()
+
+
+def chiudi_candidate(radice, frammento: str) -> int:
+    """Segna come lette le candidate che contengono il frammento; restituisce quante."""
+    cand, _ = fuori_testa(radice, scrivi=False)
+    prese = [f for _, f in cand if frammento.lower() in f.lower()]
+    if prese:
+        f = Path(radice) / CHIUSE
+        f.parent.mkdir(parents=True, exist_ok=True)
+        nuovo = not f.exists()
+        with f.open("a", encoding="utf-8", newline="\n") as h:
+            if nuovo:
+                h.write("# Frasi candidate di fuori-testa gia' lette e decise, una per riga.\n")
+            for x in prese:
+                h.write(x + "\n")
+    return len(prese)
+
+
 # ---------------------------------------------------------------- drift registro-git
 
-MANUTENZIONE = re.compile(r"(?i)^(allineament|allineato al template|strumenti di progetto aggiornati|"
-                          r"passata (di allineamento|allinea)|merge (branch|pull request)|propagazione|"
-                          r"aggiornato \.claude e tools|ancore delle schede|ripristinat\w* .*sanatura)")
+try:
+    # Definizione unica, condivisa con lint-memoria (M6e dell'audit del 2026-12-22).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from manutenzione import MANUTENZIONE, SISTEMA  # noqa: E402
+except ImportError:  # copia isolata dello strumento: si tiene la definizione locale
+    MANUTENZIONE = re.compile(r"(?i)^(allineament|allineato al template|strumenti di progetto aggiornati|"
+                              r"passata (di allineamento|allinea)|merge (branch|pull request)|propagazione|"
+                              r"aggiornato \.claude e tools|ancore delle schede|ripristinat\w* .*sanatura)")
+    SISTEMA = (".claude/templates/", ".claude/rules/", ".claude/skills/", ".claude/norme/", ".claude/agents/",
+               ".claude/commands/", ".claude/hooks/", ".claude/PROJECT-SYSTEM.md", ".claude/settings.json",
+               ".claude/ultimo-allineamento.md", ".claude/fonti-a-monte.json", ".claude/memory/lezioni-template.md",
+               ".agents/", ".codex/", "AGENTS.md", ".githooks/")
 
 
-SISTEMA = (".claude/templates/", ".claude/rules/", ".claude/skills/", ".claude/norme/", ".claude/agents/",
-           ".claude/commands/", ".claude/hooks/", ".claude/PROJECT-SYSTEM.md", ".claude/settings.json",
-           ".claude/ultimo-allineamento.md", ".claude/fonti-a-monte.json", ".claude/memory/lezioni-template.md",
-           ".agents/", ".codex/", "AGENTS.md", ".githooks/")
+def di_sistema(percorso: str) -> bool:
+    p = percorso.replace("\\", "/")
+    p = p[2:] if p.startswith("./") else p
+    return any(p == s or p.startswith(s) for s in SISTEMA)
 
 
 def drift(radice):
@@ -713,6 +978,27 @@ def autotest():
         caso("la testa oltre il tetto non si taglia in silenzio: avviso con le sezioni fuori",
              "ne restano fuori" in c and "Sezione 7" in c and "per intero" in c)
         caso("la cronologia sotto la linea si dichiara con la misura", "caratteri di cronologia" in c)
+        # Un paragrafo lungo su riga unica, come vuole la convenzione: prima del 2026-12-22 ne
+        # entravano poche centinaia di caratteri, perche' il taglio cadeva all'ultimo a capo.
+        lungo = "# Stato\n\n> " + " ".join("Frase numero %d della ripresa." % i for i in range(400))
+        (r / "_notes/RESUME-PROMPT.md").write_text(lungo, encoding="utf-8")
+        c2 = contesto(r, "compact")
+        corpo = c2.split("> ", 1)[1].split("\n\n=== Avvisi", 1)[0] if "> " in c2 else ""
+        spazio_atteso = 10000 - 600 - 1200
+        caso("un paragrafo lungo su riga unica riempie lo spazio invece di fermarsi al primo a capo",
+             len(corpo) >= int(spazio_atteso * 0.8) and len(c2) <= 10000)
+        caso("il taglio cade a fine frase", corpo.rstrip().endswith("."))
+        caso("memoria dovuta: senza git non blocca", memoria_dovuta(r) == "")
+        caso("taglia conserva il testo corto intero e taglia al confine", taglia("a b. c", 100) == "a b. c"
+             and taglia("Uno due tre. Quattro cinque sei", 14) == "Uno due tre.")
+        (r / "_notes/RESUME-PROMPT.md").write_text(testa + "\n\n---\n\n" + coda, encoding="utf-8")
+        n0 = len(fuori_testa(r, scrivi=False)[0])
+        caso("fuori-testa --check non scrive niente", n0 >= 1 and not (r / "_notes/recupero-ripresa").exists())
+        caso("una candidata chiusa non si ripropone",
+             chiudi_candidate(r, "reperibilità notturna") >= 1 and len(fuori_testa(r, scrivi=False)[0]) == n0 - 1)
+        (r / CHIUSE).unlink()
+        caso("archivia-cronologia si rifiuta se una decisione sta solo nella cronologia",
+             archivia_cronologia(r)[0] == "rifiutato" and "reperibilità notturna" in (leggi(r / "_notes/RESUME-PROMPT.md") or ""))
         caso("all'avvio ordinario rimanda alla verifica", "riprendi" in contesto(r, "startup"))
         s1 = salva(r)
         s2 = salva(r)
@@ -832,13 +1118,16 @@ def autotest():
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("comando", nargs="?", choices=("hook", "salva", "recupera-trascrizioni", "fuori-testa", "drift"))
+    ap.add_argument("comando", nargs="?", choices=("hook", "salva", "recupera-trascrizioni", "fuori-testa", "drift",
+                                                        "archivia-cronologia"))
     ap.add_argument("--radice", default=".")
     ap.add_argument("--livello", choices=("account", "progetto"), default="account",
                     help="con hook: progetto quando lo chiama il .claude/settings.json del progetto")
     ap.add_argument("--segna", metavar="AAAA-MM-GG", help="con drift: chiude un giorno controllato a mano")
     ap.add_argument("--nota", default="", help="con --segna: che cosa si e' guardato")
     ap.add_argument("--progetti-in", default="", help="con recupera-trascrizioni: cartelle separate da virgola i cui progetti si recuperano in una passata sola")
+    ap.add_argument("--check", action="store_true", help="con fuori-testa: conta senza scrivere, uscita 1 se ci sono candidate")
+    ap.add_argument("--chiudi", metavar="FRAMMENTO", help="con fuori-testa: segna come lette le candidate che lo contengono")
     ap.add_argument("--autotest", action="store_true")
     a = ap.parse_args(argv)
     if a.autotest:
@@ -860,10 +1149,20 @@ def main(argv=None):
         n, s = recupera_trascrizioni(radice, altre)
         print("versioni recuperate dalle trascrizioni: %d; catene di Edit non riapplicabili: %d" % (n, s))
     elif a.comando == "fuori-testa":
-        cand, out = fuori_testa(radice)
+        if a.chiudi:
+            print("candidate segnate come lette: %d" % chiudi_candidate(radice, a.chiudi))
+        cand, out = fuori_testa(radice, scrivi=not a.check)
         print("decisioni candidate non iniettate e non scritte nella documentazione: %d%s" %
               (len(cand), (" -> " + str(out)) if out else ""))
         return 1 if cand else 0
+    elif a.comando == "archivia-cronologia":
+        esito, dove = archivia_cronologia(radice)
+        if esito == "rifiutato":
+            print("archivia-cronologia: rifiutato, %d decisioni candidate stanno solo nella cronologia. Portale "
+                  "nei punti fermi o nella memoria, oppure chiudile con `fuori-testa --chiudi`, poi rilancia." % len(dove))
+            return 1
+        print("archivia-cronologia: %s%s" % (esito, (" -> " + str(dove)) if dove else ""))
+        return 0
     elif a.comando == "drift":
         if a.segna:
             segna(radice, a.segna, a.nota)

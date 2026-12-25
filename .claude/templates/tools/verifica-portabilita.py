@@ -123,6 +123,14 @@ def esamina(radice: Path) -> dict:
                         comandi.append((p, evento, "percorso con barra rovesciata", c[:90]))
                     if re.search(r"(?<![\w.-])python(?![3\w])", c) and "PY=" not in c:
                         comandi.append((p, evento, "chiama python nudo, assente su molte distribuzioni", c[:90]))
+                    # M9b dell'audit del 2026-12-22: un percorso assoluto della postazione o
+                    # PowerShell come interprete legano il progetto a una macchina e a un sistema;
+                    # su un'altra macchina l'hook non parte, e non lo dice nessuno.
+                    if "windows" not in p.lower():
+                        if re.search(r"(?<![\w$])[A-Za-z]:[\\/]", c):
+                            comandi.append((p, evento, "percorso assoluto della postazione: usare $CLAUDE_PROJECT_DIR", c[:90]))
+                        if re.search(r"(?<![\w-])(powershell|pwsh)(\.exe)?(?![\w-])", c, re.I):
+                            comandi.append((p, evento, "PowerShell come interprete: su Linux e macOS l'hook non parte", c[:90]))
 
     return {"singole": singole, "debito": note, "hook_non_eseguibili": hook_non_eseguibili,
             "sh_non_eseguibili": sh_non_eseguibili, "gitattributes_sh": ga_ok,
@@ -197,6 +205,15 @@ def autotest() -> int:
         subprocess.run(["git", "add", "-A"], cwd=r, capture_output=True)
         e = esamina(r)
         caso("l'hook senza bit di esecuzione e' rilevato", ".githooks/pre-commit" in e["hook_non_eseguibili"])
+        (r / ".claude").mkdir(exist_ok=True)
+        (r / ".claude/settings.json").write_text(json.dumps({"hooks": {"SessionStart": [{"hooks": [
+            {"type": "command", "command": "powershell.exe -File \"E:/progetto/.claude/hooks/x.ps1\""},
+            {"type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh\""}]}]}}), encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=r, capture_output=True)
+        motivi = [m for _, _, m, _ in esamina(r)["comandi"]]
+        caso("percorso assoluto e PowerShell negli hook tracciati sono rilevati",
+             any("percorso assoluto" in m for m in motivi) and any("PowerShell" in m for m in motivi))
+        caso("la forma con $CLAUDE_PROJECT_DIR e bash non e' un rilievo", len(motivi) == 2)
         caso("la capacita' in doppia forma non e' un rilievo",
              not any(k.endswith("/b.ps1") or k == "b.ps1" for k, _ in e["singole"]))
         caso("la capacita' in forma singola e' un rilievo",

@@ -330,6 +330,17 @@
       "data": "2026-10-21"
     },
     {
+      "id": "github:AminForou/mcp-gsc",
+      "pacchetto": "filone seo-per-siti",
+      "scheda": "docs/filone-seo-per-siti.md",
+      "ruolo": "candidati",
+      "motivo": "Server MCP di Google Search Console valutato nel filone SEO per siti.",
+      "controllo": "commit",
+      "verificato": "c14acf58e8e6cf7b825995ede92f95533864e50c",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:ankimcp/anki-mcp-server",
       "motivo": "Server MCP per Anki raccomandato dal catalogo per il pacchetto learning-agent, con AnkiConnect come requisito.",
       "pacchetto": "learning-agent",
@@ -417,6 +428,39 @@
       "verificato": "2.8.3",
       "licenza": "MIT",
       "data": "2026-11-17"
+    },
+    {
+      "id": "github:Ar9av/obsidian-wiki",
+      "pacchetto": "filone memoria-e-vault",
+      "scheda": "docs/filone-memoria-e-vault.md",
+      "ruolo": "candidati",
+      "motivo": "Schema di vault come wiki mantenuta dall'agente, valutato nel filone memoria e vault.",
+      "controllo": "commit",
+      "verificato": "94c9f7a5261f28c7422cfff2b0803d648246968e",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
+      "id": "github:Ar9av/PaperOrchestra",
+      "pacchetto": "filone scrittura-accademica",
+      "scheda": "docs/filone-scrittura-accademica.md",
+      "ruolo": "candidati",
+      "motivo": "Implementazione di comunità di PaperOrchestra valutata nel filone scrittura accademica.",
+      "controllo": "commit",
+      "verificato": "dbd7de90201293010ec4b3021b66929aa51074f8",
+      "licenza": "NOASSERTION",
+      "data": "2026-12-22"
+    },
+    {
+      "id": "github:arabold/docs-mcp-server",
+      "pacchetto": "filone llm-locali-senza-gpu",
+      "scheda": "docs/filone-llm-locali-senza-gpu.md",
+      "ruolo": "candidati",
+      "motivo": "Server MCP di documentazione locale valutato come alternativa a Context7 nel filone LLM locali.",
+      "controllo": "commit",
+      "verificato": "15163e06ea20dcbd12c808cabd89b5b2b9fa0780",
+      "licenza": "MIT",
+      "data": "2026-12-22"
     },
     {
       "id": "github:ArthurHeitmann/arctic_shift",
@@ -1012,6 +1056,17 @@
       "data": "2026-10-21"
     },
     {
+      "id": "github:FlorianBruniaux/google-search-console-mcp",
+      "pacchetto": "filone seo-per-siti",
+      "scheda": "docs/filone-seo-per-siti.md",
+      "ruolo": "candidati",
+      "motivo": "Server MCP di Google Search Console valutato nel filone SEO per siti.",
+      "controllo": "commit",
+      "verificato": "7d313ba93609101557b7f3c05a35f5c64425c8bd",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:frappe/crm",
       "pacchetto": "stratega-impresa",
       "scheda": ".claude/templates/stratega-impresa/skills/mercato-vendite/potenziamento.md",
@@ -1079,6 +1134,28 @@
       "data": "2026-11-16"
     },
     {
+      "id": "github:getsentry/plausible-mcp",
+      "pacchetto": "filone seo-per-siti",
+      "scheda": "docs/filone-seo-per-siti.md",
+      "ruolo": "candidati",
+      "motivo": "Server MCP per leggere le statistiche di Plausible, valutato nel filone SEO per siti.",
+      "controllo": "commit",
+      "verificato": "ea06f820302b8f15db9800ced902fdbd20a5557a",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
+      "id": "github:google-research/paper-orchestra",
+      "pacchetto": "filone scrittura-accademica",
+      "scheda": "docs/filone-scrittura-accademica.md",
+      "ruolo": "candidati",
+      "motivo": "Repository di ricerca di PaperOrchestra valutato nel filone scrittura accademica.",
+      "controllo": "commit",
+      "verificato": "93a0d18f4d099aacf786c329e274f2c50777243f",
+      "licenza": "Apache-2.0",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:Graphify-Labs/graphify",
       "pacchetto": "sistema",
       "scheda": "README.md",
@@ -1110,6 +1187,17 @@
       "verificato": "0.9.1",
       "licenza": "Apache-2.0",
       "data": "2026-10-21"
+    },
+    {
+      "id": "github:groepl/Obsidian-Templates",
+      "pacchetto": "filone memoria-e-vault",
+      "scheda": "docs/filone-memoria-e-vault.md",
+      "ruolo": "candidati",
+      "motivo": "Modelli di note per Obsidian valutati nel filone memoria e vault.",
+      "controllo": "commit",
+      "verificato": "4d02a44a831fcc2a8ba624b337f9b8321fd53940",
+      "licenza": "MIT",
+      "data": "2026-12-22"
     },
     {
       "id": "github:gyger/mcp-pyzotero",
@@ -1454,6 +1542,17 @@
       "data": "2026-11-16"
     },
     {
+      "id": "github:kepano/kepano-obsidian",
+      "pacchetto": "filone memoria-e-vault",
+      "scheda": "docs/filone-memoria-e-vault.md",
+      "ruolo": "candidati",
+      "motivo": "Struttura di vault dell'autore di Obsidian valutata nel filone memoria e vault.",
+      "controllo": "commit",
+      "verificato": "473697347a0eaac790a6596229c741b3915f3b77",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:kerim/zotero-code-execution",
       "motivo": "Pattern «code execution with MCP» per Zotero citato nel documento di ricerca del 2026-07-01 di academic-researcher; non adottato.",
       "pacchetto": "academic-researcher",
@@ -1586,6 +1685,17 @@
       "verificato": "v0.3.13",
       "licenza": "Apache-2.0",
       "data": "2026-10-21"
+    },
+    {
+      "id": "github:MakazhanAlpamys/Soup",
+      "pacchetto": "filone llm-locali-senza-gpu",
+      "scheda": "docs/filone-llm-locali-senza-gpu.md",
+      "ruolo": "candidati",
+      "motivo": "Strumento di fine tuning locale indicato dal proprietario, valutato nel filone LLM locali.",
+      "controllo": "commit",
+      "verificato": "2705fe9fe936f18e70c959cd613a2a86da012556",
+      "licenza": "Apache-2.0",
+      "data": "2026-12-22"
     },
     {
       "id": "github:Manavarya09/design-extract",
@@ -1775,6 +1885,16 @@
       "licenza": "MIT"
     },
     {
+      "id": "github:motiondivision/ai-kit",
+      "pacchetto": "filone frontend-non-generico",
+      "scheda": "docs/filone-frontend-non-generico.md",
+      "ruolo": "candidati",
+      "motivo": "Kit per agenti di Motion for React valutato nel filone frontend non generico.",
+      "controllo": "commit",
+      "verificato": "293de53a125d2f1626a5a315fe33d99b0b5349a6",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:multica-ai/andrej-karpathy-skills",
       "pacchetto": "catalogo",
       "scheda": ".claude/templates/PACKAGES.md",
@@ -1950,6 +2070,17 @@
       "data": "2026-11-17"
     },
     {
+      "id": "github:obsidianmd/obsidian-skills",
+      "pacchetto": "catalogo",
+      "scheda": ".claude/templates/PACKAGES.md",
+      "ruolo": "skill-e-agenti",
+      "motivo": "Plugin di skill ufficiali di Obsidian proposto dal catalogo per i progetti con un vault: l'agente scrive nel formato del vault.",
+      "controllo": "commit",
+      "verificato": "43d0e1faa2c671b07264cfd5e2406d6f5745eba5",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:odoo/odoo",
       "pacchetto": "stratega-impresa",
       "scheda": ".claude/templates/stratega-impresa/skills/analisi-economica-controllo/potenziamento.md",
@@ -2003,6 +2134,17 @@
       "verificato": "cab1b5cc276a0cd004a0044003926a6440088049",
       "licenza": "MIT",
       "data": "2026-10-21"
+    },
+    {
+      "id": "github:openai/codex",
+      "pacchetto": "filone llm-locali-senza-gpu",
+      "scheda": "docs/filone-llm-locali-senza-gpu.md",
+      "ruolo": "candidati",
+      "motivo": "Client Codex, citato nel filone LLM locali per l'uso con un modello locale.",
+      "controllo": "commit",
+      "verificato": "0574b98f9b79bf41c82262dc70956cd542153945",
+      "licenza": "Apache-2.0",
+      "data": "2026-12-22"
     },
     {
       "id": "github:opencats/OpenCATS",
@@ -2361,6 +2503,17 @@
       "data": "2026-11-16"
     },
     {
+      "id": "github:saurabhsharma2u/search-console-mcp",
+      "pacchetto": "filone seo-per-siti",
+      "scheda": "docs/filone-seo-per-siti.md",
+      "ruolo": "candidati",
+      "motivo": "Server MCP di Google Search Console valutato nel filone SEO per siti.",
+      "controllo": "commit",
+      "verificato": "8a96c49985603bbdf11fbce0c9fa09b1b8a0d5cc",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "github:scanopy/scanopy",
       "pacchetto": "docs",
       "scheda": "docs/filoni-verticali.md",
@@ -2671,7 +2824,7 @@
     },
     {
       "id": "github:upstash/context7",
-      "motivo": "Server MCP per documentazione aggiornata di librerie, configurato in .mcp.json dal pacchetto context7 del catalogo",
+      "motivo": "Documentazione aggiornata di librerie: CLI ctx7 per Claude Code e Codex, server MCP in .mcp.json solo a richiesta, dal pacchetto context7 del catalogo",
       "pacchetto": "codebase-learning",
       "scheda": ".claude/templates/codebase-learning/reference/codebase-learning-handoff.md",
       "ruolo": "server-mcp",
@@ -2690,6 +2843,16 @@
       "verificato": "v1.7.1",
       "licenza": "Apache-2.0",
       "data": "2026-11-12"
+    },
+    {
+      "id": "github:vercel-labs/agent-skills",
+      "pacchetto": "catalogo",
+      "scheda": ".claude/templates/PACKAGES.md",
+      "ruolo": "skill-e-agenti",
+      "motivo": "Raccolta da cui viene la skill web-design-guidelines proposta dal catalogo per i progetti con un frontend web.",
+      "controllo": "commit",
+      "verificato": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "data": "2026-12-22"
     },
     {
       "id": "github:virgiliojr94/book-to-skill",
@@ -2802,6 +2965,16 @@
       "verificato": "0238c264073993697366b4c3c062298bc61b7d35",
       "licenza": "MIT",
       "data": "2026-10-21"
+    },
+    {
+      "id": "github:yiwen-song/paper_orchestra",
+      "pacchetto": "filone scrittura-accademica",
+      "scheda": "docs/filone-scrittura-accademica.md",
+      "ruolo": "candidati",
+      "motivo": "Implementazione di comunità di PaperOrchestra valutata nel filone scrittura accademica.",
+      "controllo": "commit",
+      "verificato": "342e47ed21b645527bec044e10228f1fc8820cfd",
+      "data": "2026-12-22"
     },
     {
       "id": "github:yt-dlp/yt-dlp",
@@ -2980,6 +3153,28 @@
       "data": "2026-10-21"
     },
     {
+      "id": "npm:ctx7",
+      "pacchetto": "catalogo",
+      "scheda": ".claude/templates/PACKAGES.md",
+      "ruolo": "strumenti",
+      "motivo": "CLI di Context7 proposta dal catalogo per interrogare la documentazione aggiornata delle librerie.",
+      "controllo": "versione",
+      "verificato": "0.13.8",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
+      "id": "npm:defuddle",
+      "pacchetto": "catalogo",
+      "scheda": ".claude/templates/PACKAGES.md",
+      "ruolo": "strumenti",
+      "motivo": "Estrattore del contenuto principale di una pagina web, usato dalle skill di Obsidian per salvare pagine nel vault.",
+      "controllo": "versione",
+      "verificato": "0.19.13",
+      "licenza": "MIT",
+      "data": "2026-12-22"
+    },
+    {
       "id": "npm:impeccable",
       "pacchetto": "catalogo",
       "scheda": ".claude/templates/PACKAGES.md",
@@ -2989,6 +3184,17 @@
       "verificato": "4.9.2",
       "licenza": "Apache-2.0",
       "data": "2026-11-16"
+    },
+    {
+      "id": "npm:motion-ai",
+      "pacchetto": "filone frontend-non-generico",
+      "scheda": "docs/filone-frontend-non-generico.md",
+      "ruolo": "candidati",
+      "motivo": "Pacchetto del kit per agenti di Motion valutato nel filone frontend non generico.",
+      "controllo": "versione",
+      "verificato": "14.5.0",
+      "licenza": "MIT",
+      "data": "2026-12-22"
     },
     {
       "id": "npm:playwright",
@@ -3123,6 +3329,16 @@
       "controllo": "versione",
       "verificato": "0.1.9",
       "data": "2026-10-27"
+    },
+    {
+      "id": "pypi:mcp-search-console",
+      "pacchetto": "filone seo-per-siti",
+      "scheda": "docs/filone-seo-per-siti.md",
+      "ruolo": "candidati",
+      "motivo": "Pacchetto di un server MCP di Google Search Console valutato nel filone SEO per siti.",
+      "controllo": "versione",
+      "verificato": "0.6.0",
+      "data": "2026-12-22"
     },
     {
       "id": "pypi:pdf2image",
@@ -3508,8 +3724,28 @@
   ],
   "falsi": [
     {
+      "id": "github:knowledge/sources",
+      "motivo": "percorso di cartella di un vault citato in docs/filone-memoria-e-vault.md, non un repository"
+    },
+    {
+      "id": "github:knowledge/wiki",
+      "motivo": "percorso di cartella di un vault citato in docs/filone-memoria-e-vault.md, non un repository"
+    },
+    {
       "id": "github:loganzechella/mcp-deepwiki-server",
       "motivo": "citato nel documento di handoff datato di codebase-learning come server DeepWiki self-hosted, ma a monte risponde 404; l'alternativa nominata accanto, regenrek/deepwiki-mcp, è sorvegliata"
+    },
+    {
+      "id": "github:o/m",
+      "motivo": "segnaposto delle prove di installa-plugin, non un repository"
+    },
+    {
+      "id": "github:o/m1",
+      "motivo": "segnaposto delle prove di installa-plugin, non un repository"
+    },
+    {
+      "id": "github:o/r",
+      "motivo": "segnaposto dell'autotest di riscrittura-storia, non un repository"
     },
     {
       "id": "npm:diretto",
@@ -3595,6 +3831,7 @@
       "sync-readme",
       "test-generator",
       "tprm",
+      "vault",
       "wiki-digest"
     ],
     "agents": [

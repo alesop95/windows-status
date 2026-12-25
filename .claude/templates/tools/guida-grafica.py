@@ -24,6 +24,7 @@ import argparse
 import html
 import importlib.util
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -48,6 +49,25 @@ def modulo_riferimento():
     return m
 
 
+LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
+
+
+def piano(testo: str) -> str:
+    """Il testo di una cella con i collegamenti Markdown ridotti al loro testo."""
+    return LINK.sub(lambda m: m.group(1), testo)
+
+
+def documento(cella: str) -> str:
+    """Il primo documento di una cella, relativo al repository. Dal 2026-12-22 la tabella è generata
+    da legami-filoni.py e porta collegamenti relativi a docs/, non più percorsi fra apici: togliere
+    gli apici da un collegamento darebbe un nome che non esiste."""
+    m = LINK.search(cella)
+    if m:
+        return posixpath.normpath(posixpath.join(posixpath.dirname(FILONI), m.group(2).split("#")[0]))
+    m = re.search(r"`([^`]+)`", cella)
+    return m.group(1) if m else cella.strip()
+
+
 def filoni(testo: str) -> list:
     """Le righe della tabella dei filoni: nome, stato, settore di destinazione, documento."""
     # Le colonne si riconoscono dall'intestazione e non dalla posizione: la prima si chiama
@@ -65,8 +85,8 @@ def filoni(testo: str) -> list:
             continue
         if r.startswith("|---") or not celle or len(celle) < len(colonne):
             continue
-        esito.append({"nome": celle[0], "stato": celle[colonne["Stato"]], "settore": celle[colonne["Settore di destinazione"]],
-                      "documento": celle[colonne.get("Documento", len(celle) - 1)].strip("`")})
+        esito.append({"nome": celle[0], "stato": piano(celle[colonne["Stato"]]), "settore": piano(celle[colonne["Settore di destinazione"]]),
+                      "documento": documento(celle[colonne.get("Documento", len(celle) - 1)])})
     return esito
 
 
@@ -229,6 +249,10 @@ def autotest() -> int:
     tabella = "| Tema | Filone | Stato | Settore di destinazione | Documento |\n|---|---|---|---|---|\n| Uno | m | aperto | Primo settore | `docs/x.md` |\n\n| altra | tabella |\n"
     righe = filoni(tabella)
     caso("i filoni si leggono dalla tabella e la tabella finisce alla riga vuota", righe == [{"nome": "Uno", "stato": "aperto", "settore": "Primo settore", "documento": "docs/x.md"}], righe)
+    generata = ("| Tema | Filone | Stato | Settore di destinazione | Documento |\n|---|---|---|---|---|\n"
+                "| Due | n | visto in [x.md](x.md) | Primo settore | [y.md](y.md), [z.md](../z.md) |\n")
+    caso("dalla tabella generata, con collegamenti, il documento è il primo e relativo al repository, lo stato senza sintassi",
+         filoni(generata) == [{"nome": "Due", "stato": "visto in x.md", "settore": "Primo settore", "documento": "docs/y.md"}], filoni(generata))
     caso("dati coerenti non hanno problemi", problemi(dati) == [])
     rotto = dict(dati, archi=[{"da": "a", "a": "z", "etichetta": "x"}])
     caso("un arco verso un nodo che non esiste viene segnalato", any("'z'" in x for x in problemi(rotto)), problemi(rotto))

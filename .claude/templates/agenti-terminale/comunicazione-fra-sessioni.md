@@ -130,7 +130,7 @@ Nessuna delle tre radici Codex di questa macchina contiene un `hooks.json`. Per√
 
 ```toml
 [hooks.state]
-[hooks.state.'C:\Users\Utente\.codex-account2\hooks.json:session_end:0:0']
+[hooks.state.'<CODEX_HOME>\hooks.json:session_end:0:0']
 trusted_hash = "sha256:..."
 ```
 

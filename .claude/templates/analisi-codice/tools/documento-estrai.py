@@ -224,6 +224,10 @@ def converti(pagina):
         if sommario and testo(sommario.group(1)):
             testa.append("sommario: %s" % testo(sommario.group(1)))
 
+    # La forma delle sezioni dichiarata dal documento torna nel frontmatter, o il giro non chiude.
+    forma = re.search(r'<body[^>]*\sdata-sezioni="(aperte|chiuse)"', pagina)
+    if forma:
+        testa.append("sezioni: %s" % forma.group(1))
     testa.append("---")
 
     sezioni = re.findall(r"(?s)<section[^>]*>(.*?)</section>", corpo)

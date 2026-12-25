@@ -39,7 +39,7 @@
 
 .PARAMETER Verifica
   Sola lettura: non scrive nulla, stampa il quadro di ogni radice. La domanda
-  «questa mod e' registrata?» la risolve merge-instradamento-settings.js in modo
+  "questa mod e' registrata?" la risolve merge-instradamento-settings.js in modo
   --stato, cioe' confrontando percorsi normalizzati dopo JSON.parse. Cercare il
   percorso nel testo grezzo del settings.json e' sbagliato su Windows, dove il
   JSON raddoppia le barre rovesciate: il percorso scritto con barre singole non

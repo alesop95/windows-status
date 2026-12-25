@@ -50,7 +50,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -335,6 +335,15 @@ def autotest():
         prova("l'albero sul disco si legge senza commit",
               dict(((f, da), s) for f, da, _a, _sha, s, _p in deriva_testo(testo, d, "albero")).get(("a.txt", 3)) == "uguale")
 
+    with tempfile.TemporaryDirectory() as d:
+        bersaglio = Path(d) / "perché è così.html"
+        bersaglio.write_text("x", encoding="utf-8")
+        collegamento(Path(d), "01", bersaglio)
+        url = (Path(d) / "01.url").read_text(encoding="utf-8").split("URL=", 1)[1].strip()
+        letto = unquote(url[len("file:///"):], encoding="cp1252")
+        letto = Path(letto if letto[1:3] == ":/" else "/" + letto)
+        prova("un collegamento .url con lettere accentate si legge in cp1252", letto.exists() and "%C3" not in url)
+
     print(f"ricerca: {prove} prove, {fallite} fallite.")
     return 1 if fallite else 0
 
@@ -387,6 +396,11 @@ def controlla(cartella):
         except (OSError, ValueError) as errore:
             return problemi + [f"Formato universale: {errore}"]
     nomi = nomi_riservati()
+    # Un controllo appoggiato a un elenco facoltativo dice quando l'elenco manca, invece di passare
+    # come se l'avesse letto (L-141 di un progetto istanziato, 2026-12-23).
+    if not (PROGETTO / "_notes" / "nomi-riservati.txt").exists():
+        print("ricerca: elenco privato _notes/nomi-riservati.txt assente: controllati solo gli autori dei "
+              "commit, non i nomi di persone e aziende scritti nel codice o nelle prove", file=sys.stderr)
     for f in [cartella / "ricerca.json"] + [cartella / f"{n}.md" for n in PAGINE]:
         if f.exists():
             problemi += nomi_presenti(f, nomi)
@@ -427,8 +441,19 @@ def pagina(cartella, conf=None):
     return cartella / f"{nome}.html"
 
 
+def url_collegamento(bersaglio):
+    """Windows legge i %XX di un file .url con la codepage ANSI, non in UTF-8 come li scrive
+    Path.as_uri(): una lettera accentata nel percorso diventava due caratteri e il collegamento non
+    trovava il file (L-113 di un progetto istanziato, 2026-12-23). Un percorso fuori da cp1252
+    resta in UTF-8, che e' il meglio che quel formato consente."""
+    try:
+        return "file:///" + quote(Path(bersaglio).resolve().as_posix().lstrip("/"), safe="/:", encoding="cp1252", errors="strict")
+    except UnicodeEncodeError:
+        return Path(bersaglio).resolve().as_uri()
+
+
 def collegamento(cartella, nome, bersaglio):
-    (cartella / f"{nome}.url").write_text(f"[InternetShortcut]\nURL={bersaglio.as_uri()}\n", encoding="utf-8")
+    (cartella / f"{nome}.url").write_text(f"[InternetShortcut]\nURL={url_collegamento(bersaglio)}\n", encoding="utf-8")
 
 
 def indice(aggiorna_desktop=True):

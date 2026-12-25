@@ -1,0 +1,8 @@
+# Controlli propri del progetto, eseguiti da chiudi a ogni commit: percorso da tools/ (le prove con ../tests/) e argomenti.
+guardia-pubblicazione.py --autotest
+guardia-pubblicazione.py
+# Le prove riproducono gli errori della prima postazione: una che fallisce ferma il commit.
+../tests/test_postazione.py
+../tests/test_prima_installazione.py
+../tests/test_agenti_accounts.py
+../tests/test_anonimizzazione_perimetro.py

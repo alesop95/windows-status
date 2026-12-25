@@ -95,6 +95,8 @@ Se la bonifica riguardava un'identità, si controlla anche chi firma:
 git log --all --format='%an <%ae>' | sort -u
 ```
 
+Dopo la riscrittura gli hash citati nei documenti non risolvono più, e se la mappa dei commit prodotta dallo strumento di riscrittura manca la si ricostruisce dai riferimenti delle pull request, che un push forzato non riscrive: scaricati in sola lettura in un repository nudo fuori dalla cartella di lavoro restituiscono i commit della storia vecchia. La corrispondenza con la storia nuova si cerca per data dell'autore esatta più soggetto, che una riscrittura per contenuto conserva, e non per soggetto solo, che si ripete; le citazioni si sostituiscono riga per riga, saltando le tabelle che confrontano di proposito il vecchio e il nuovo. Ciò che resta irrisolvibile si dichiara in un elenco che un controllo legge, e il controllo cade su ogni hash citato non risolto e non dichiarato: senza di esso la riscrittura successiva ricrea lo stesso debito in silenzio. Nel caso osservato su 844 hash citati 543 non risolvevano, e la via dei riferimenti delle pull request ne ha rimappati 417 (L-148 di un progetto istanziato, 2026-12-21).
+
 ## 5. Il biglietto all'assistenza, il passo che quasi tutti saltano
 
 **Una riscrittura spinta non cancella niente dal lato della piattaforma.** I vecchi oggetti restano raggiungibili per SHA e nelle viste in cache, e i riferimenti delle pull request, `refs/pull/*`, sono un namespace **in sola lettura dal lato git**: quelli non li tocca nessuna riscrittura, per costruzione. Senza questa richiesta la bonifica è apparente.

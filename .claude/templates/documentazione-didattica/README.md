@@ -25,6 +25,8 @@ last-verified-commit: 86d0154
 
 Una scheda è *autoconsistente*: costruisce i presupposti che servono a capirla senza mandare il lettore a cercarli altrove, nemmeno per le cose semplici. La ripetizione fra schede diverse non è un difetto da eliminare ma ridondanza didattica voluta, perché chi arriva su una scheda ci arriva per quell'argomento e non ha letto le altre.
 
+Proprio perché la forma chiede di spiegare perché una scelta è stata fatta, quando il codice, il commento o il registro non lo dicono chi scrive completa con una ragione plausibile senza accorgersene. Prima di persistere una scheda si cercano quindi le congiunzioni causali, cioè perché, così, quindi, per evitare e in modo da, e ogni frase che le contiene si confronta con la fonte; se la fonte non scrive la ragione, la scheda dice che non è scritta, oppure la marca come lettura di chi scrive. Una ragione inventata in un documento didattico è peggio di una ragione assente, perché insegna. Caso: quattro schede scritte da un agente in una sera portavano dodici affermazioni non verificate, nove delle quali causali, fra cui una ragione di costo mai decisa e una preferenza attribuita a chi non l'aveva espressa, trovate rileggendo prima di consegnare (L-121 di un progetto istanziato, 2026-12-11).
+
 ## I quattro modi in cui questo impianto si degrada, tutti osservati
 
 Valgono più della convenzione stessa, perché la convenzione la si intuisce e questi no.

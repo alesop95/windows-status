@@ -113,8 +113,10 @@ function Trova($prefisso) {
   @(Get-ChildItem -LiteralPath $env:USERPROFILE -Directory -Filter "$prefisso*" -ErrorAction SilentlyContinue |
     ForEach-Object { if ($_.Name -match '(\d+)$') { [int]$Matches[1] } } | Sort-Object -Unique)
 }
-$claude = Trova '.claude-account'
-$codex = Trova '.codex-account'
+# @() perche' PowerShell srotola l'array di un solo elemento restituito da una funzione: con un
+# solo account, o nessuno, .Count non esisteva e lo script cadeva in modalita' stretta (2026-12-22).
+$claude = @(Trova '.claude-account')
+$codex = @(Trova '.codex-account')
 Nota ("Radici      Claude: {0}   Codex: {1}" -f ($claude -join ','), ($codex -join ',')) 'White'
 
 if ($claude.Count -eq 0 -and $codex.Count -eq 0) {
@@ -193,12 +195,10 @@ $cartella = Split-Path -Parent $Profilo
 if ($cartella -and -not (Test-Path -LiteralPath $cartella)) { New-Item -ItemType Directory -Path $cartella -Force | Out-Null }
 
 $attuale = ''
+$originale = $null
 if (Test-Path -LiteralPath $Profilo) {
-  $backup = "$Profilo.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-  Copy-Item -LiteralPath $Profilo -Destination $backup -Force
-  Nota ("Copia del profilo: {0}" -f $backup) 'DarkGray'
-  $attuale = Get-Content -LiteralPath $Profilo -Raw -Encoding UTF8
-  $attuale = Normalizza-Marcatore $attuale
+  $originale = Get-Content -LiteralPath $Profilo -Raw -Encoding UTF8
+  $attuale = Normalizza-Marcatore $originale
 }
 
 # Le definizioni precedenti, scritte a mano fuori dal blocco, farebbero ombra a
@@ -248,7 +248,30 @@ if (Test-Path -LiteralPath $Profilo) {
   $bytesProfilo = [IO.File]::ReadAllBytes($Profilo)
   $bomProfilo = $bytesProfilo.Length -ge 3 -and $bytesProfilo[0] -eq 239 -and $bytesProfilo[1] -eq 187 -and $bytesProfilo[2] -eq 191
 }
-[IO.File]::WriteAllText($Profilo, $nuovo, (New-Object Text.UTF8Encoding $bomProfilo))
+# M9d dell'audit del 2026-12-22: si scrive e si fa la copia solo se il profilo cambia. Prima ogni corsa lasciava un .bak con l'ora, anche a profilo identico:
+# undici copie su una macchina, e nessuna diceva quale fosse quella buona.
+if ($null -ne $originale -and $nuovo -ceq $originale) {
+  Nota 'Profilo gia allineato: niente scritto, nessuna copia.' 'DarkGray'
+}
+else {
+  if ($null -ne $originale) {
+    # Revisione del 2026-12-22: la copia unica sovrascritta perdeva l'originale alla seconda
+    # modifica. Il profilo com'era prima della prima installazione resta in .bak-originale, mai
+    # sovrascritto; .bak e' lo stato prima di questa scrittura; -RimuoviVecchie, che toglie
+    # definizioni scritte a mano, lascia anche una copia datata.
+    $primo = "$Profilo.bak-originale"
+    if (-not (Test-Path -LiteralPath $primo)) { Copy-Item -LiteralPath $Profilo -Destination $primo }
+    $backup = "$Profilo.bak"
+    Copy-Item -LiteralPath $Profilo -Destination $backup -Force
+    if ($RimuoviVecchie) {
+      $datata = "$Profilo.bak-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+      Copy-Item -LiteralPath $Profilo -Destination $datata
+      Nota ("Copia datata prima della rimozione delle definizioni vecchie: {0}" -f $datata) 'DarkGray'
+    }
+    Nota ("Copia del profilo prima della scrittura: {0}; originale in {1}" -f $backup, $primo) 'DarkGray'
+  }
+  [IO.File]::WriteAllText($Profilo, $nuovo, (New-Object Text.UTF8Encoding $bomProfilo))
+}
 
 # --- verifica: cio che doveva esserci c e -----------------------------------
 $riletto = Get-Content -LiteralPath $Profilo -Raw -Encoding UTF8

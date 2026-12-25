@@ -19,6 +19,13 @@ misura ma non si conteggia nella soglia: sta fuori dal repository, nessun commit
 controlla e cambia da macchina a macchina. Viene mostrata a parte perche' concorre
 comunque al limite della piattaforma, e chi legge deve poterla vedere.
 
+Dal 2026-12-22 (audit del template, M5) conta anche cio' che l'hook di apertura inietta, cioe'
+l'indice delle capacita', i punti fermi e la testa del file di ripresa che memoria-sessione.py
+mette in contesto prima del primo messaggio. Si mostra a parte e si somma al totale della
+piattaforma, ma non alla soglia di guardia: viene in gran parte dal livello privato _notes/,
+che cambia da macchina a macchina e nessun commit controlla, e ha gia' il proprio tetto
+nell'hook. Se con l'iniezione la parte caricata supera la soglia, lo si dice con un avviso.
+
 Uso: python tools/misura-istruzioni.py [--root .] [--soglia 100000] [--limite 150000]
 Esce 0 se la parte di progetto sta sotto la soglia, 1 altrimenti.
 """
@@ -143,6 +150,27 @@ def parte_utente():
             if not ha_paths(testo):
                 voci.append((p, len(testo), 'utente'))
     return voci
+
+
+def iniezione(radice):
+    """I caratteri che memoria-sessione.py inietta all'apertura in questo progetto, o None.
+
+    Si usa la copia del progetto, che e' quella che l'hook esegue, e in sua assenza quella accanto
+    a questo strumento. Il calcolo e' lo stesso dell'hook e non scrive niente."""
+    import importlib.util
+    from pathlib import Path
+    for cand in (os.path.join(radice, '.claude', 'templates', 'tools', 'memoria-sessione.py'),
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), 'memoria-sessione.py')):
+        if not os.path.isfile(cand):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location('memoria_sessione_misura', cand)
+            modulo = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(modulo)
+            return len(modulo.contesto(Path(radice), 'startup') or '')
+        except Exception:  # noqa: BLE001 - una misura in meno si dichiara, non ferma
+            return None
+    return None
 
 
 def fmt(n):
@@ -309,6 +337,15 @@ def autotest():
         fh.write('y' * 1500)
     caso('una regola cresciuta di 500 caratteri dal commit di riferimento lo mostra', 0, '+500  .claude/rules/cresce.md')
 
+    # L'iniezione di apertura si misura con la copia di memoria-sessione del progetto, si mostra e
+    # avvisa oltre la soglia, ma non fa fallire: viene dal livello privato.
+    prepara(1000, [('a.md', 9000, False)])
+    os.makedirs(os.path.join(base, '.claude', 'templates', 'tools'))
+    with io.open(os.path.join(base, '.claude', 'templates', 'tools', 'memoria-sessione.py'), 'w', encoding='utf-8') as fh:
+        fh.write("def contesto(radice, sorgente):\n    return 'z' * 1234\n")
+    caso('l iniezione di apertura si misura con la copia del progetto', 0, '1.234  caratteri all avvio')
+    caso('l iniezione che porta oltre la soglia avvisa e non fallisce', 0, 'con l iniezione di apertura', '--soglia', '10500')
+
     shutil.rmtree(base, ignore_errors=True)
     rossi = [e for e in esiti if not e[0]]
     print('')
@@ -335,10 +372,17 @@ def main():
     print('')
     tot_u = stampa('Parte utente, fuori dal repository e non versionata:', parte_utente(), os.path.expanduser('~'))
     print('')
+    tot_i = iniezione(radice)
+    print('Iniezione dell hook di apertura (memoria-sessione: indice delle capacita, punti fermi, ripresa):')
+    print('  %9s  %s' % (fmt(tot_i) if tot_i is not None else 'n.d.',
+                         'caratteri all avvio' if tot_i is not None else 'memoria-sessione.py assente o in errore'))
+    tot_i = tot_i or 0
+    print('')
     regole = sum(n for _p, n, nota in voci if nota == 'regola sempre attiva')
     print('progetto %s caratteri, soglia di guardia %s' % (fmt(tot_p), fmt(args.soglia)))
     print('di cui regole sempre attive %s, tetto per file %s' % (fmt(regole), fmt(args.tetto_file)))
-    print('totale con la parte utente %s, limite della piattaforma %s' % (fmt(tot_p + tot_u), fmt(args.limite)))
+    print('progetto con l iniezione di apertura %s' % fmt(tot_p + tot_i))
+    print('totale con la parte utente e l iniezione %s, limite della piattaforma %s' % (fmt(tot_p + tot_u + tot_i), fmt(args.limite)))
     print('')
     stampa_crescita(crescita(voci, radice, args.giorni), args.giorni)
 
@@ -364,10 +408,15 @@ def main():
         print('che la giustifica va in .claude/norme/<stesso nome>, che non si carica all avvio.')
         print('Vedi la sezione 24 di .claude/PROJECT-SYSTEM.md.')
         return 1
-    if tot_p + tot_u > args.limite:
+    if tot_p <= args.soglia < tot_p + tot_i:
         print('')
-        print('Avviso: la parte di progetto sta sotto la guardia, ma sommata a quella utente')
-        print('supera il limite della piattaforma. Alleggerire la parte utente su questa macchina.')
+        print('Avviso: con l iniezione di apertura la parte caricata dal progetto supera la soglia di')
+        print('guardia di %s caratteri. L iniezione viene da _notes/: si sfoltiscono i punti fermi e la' % fmt(tot_p + tot_i - args.soglia))
+        print('testa del file di ripresa, oppure si alleggeriscono le regole sempre attive.')
+    if tot_p + tot_u + tot_i > args.limite:
+        print('')
+        print('Avviso: la parte di progetto sta sotto la guardia, ma sommata a quella utente e')
+        print('all iniezione supera il limite della piattaforma. Alleggerire la parte utente su questa macchina.')
     return 0
 
 

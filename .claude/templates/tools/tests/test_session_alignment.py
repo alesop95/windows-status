@@ -349,11 +349,26 @@ def test_a_dry_measure_is_not_a_propagation():
     codice, righe = helper.verdetto(vecchie, albero, "CMD")
     assert codice == 1 and "e cambiato dall'ultima passata" in righe[0]
     assert helper.verdetto([], albero, "CMD")[0] == 1
+    # Applicata con conflitti da risolvere a mano: si avvisa e non si misura di nuovo.
+    codice, righe = helper.verdetto(voci("applicato", "parziale"), albero, "CMD")
+    assert "file in conflitto da risolvere a mano" in righe[0] and not helper.serve_misura(codice)
+    assert helper.serve_misura(helper.verdetto(vecchie, albero, "CMD")[0])
 
 
-def test_registry_entries_in_temp_folders_are_not_counted(tmp_path):
+def test_registry_entries_in_temp_folders_are_not_counted():
     """Le prove in cartelle temporanee non rimisurate direbbero propagazione dovuta per sempre."""
+    import tempfile
     helper = module("sospeso", TOOLS / "passata-in-sospeso.py")
+    # La cartella si crea nella radice temporanea del sistema e non in tmp_path: con --basetemp
+    # fuori da quella radice la prova misurava la scelta di chi la lancia (WSL, 2026-12-23).
+    radice = Path(tempfile.mkdtemp())
+    try:
+        _registry_entries_in_temp_folders(helper, radice)
+    finally:
+        shutil.rmtree(radice, ignore_errors=True)
+
+
+def _registry_entries_in_temp_folders(helper, tmp_path):
     vero = tmp_path / "progetto-vero"
     vero.mkdir()
     voci = {str(vero): {"stato": "applicato", "template_albero_claude": "a" * 40},
@@ -361,7 +376,11 @@ def test_registry_entries_in_temp_folders_are_not_counted(tmp_path):
             "C:/Users/x/AppData/Local/Temp/prova": {"stato": "applicato",
                                                     "template_albero_claude": "a" * 40}}
     scelti = helper.seleziona(voci)
-    assert len(scelti) == (1 if "temp" not in str(vero).lower() else 0)
+    # Le cartelle delle prove stanno sotto la radice temporanea, quindi il progetto «vero» qui e'
+    # anch'esso temporaneo e si scarta; un percorso fuori dalla radice temporanea resta.
+    assert scelti == [] and helper.temporanea(str(vero))
+    assert not helper.temporanea("/home/x/progetti/vero") and not helper.temporanea("D:/progetti/vero")
+    assert helper.temporanea("/tmp/prova") and helper.temporanea("C:/Users/x/AppData/Local/Temp/prova")
 
 
 def test_background_measure_does_not_start_while_a_pass_holds_the_lock(history):
@@ -535,13 +554,17 @@ def test_both_launchers_offer_same_writable_mailbox_to_backend(tmp_path, agent):
     root.mkdir(parents=True)
     if agent == "codex":
         (root / "config.toml").write_text("# fixture\n", encoding="utf-8")
+    # Dal 2026-11-17 la cassetta si apre solo in un progetto istanziato dal template, riconosciuto
+    # da .claude/PROJECT-SYSTEM.md: senza, il launcher non scrive niente e la prova non misura la cassetta.
+    (tmp_path / ".claude").mkdir(exist_ok=True)
+    (tmp_path / ".claude" / "PROJECT-SYSTEM.md").write_text("# prova\n", encoding="utf-8")
     capture = tmp_path / "args.json"
     mailbox = tmp_path / "posta"
     script = tmp_path / "run.ps1"
     script.write_text(
         "function global:"
         + agent
-        + " { [IO.File]::WriteAllText($env:PROVA_ARGS,(ConvertTo-Json @{args=@($args);id=$env:PROJECT_AGENT_MAILBOX_ID;root=$env:PROJECT_AGENT_MAILBOX_ROOT})) }\n& $env:PROVA_LAUNCHER -Account 1 -Progetto $env:PROVA_PROGETTO -Posta $env:PROVA_POSTA\n",
+        + " { $scheda = Join-Path (Join-Path $env:PROJECT_AGENT_MAILBOX_ROOT $env:PROJECT_AGENT_MAILBOX_ID) 'partecipante.json'; [IO.File]::WriteAllText($env:PROVA_ARGS,(ConvertTo-Json @{args=@($args);id=$env:PROJECT_AGENT_MAILBOX_ID;root=$env:PROJECT_AGENT_MAILBOX_ROOT;scheda=[IO.File]::ReadAllText($scheda)})) }\n& $env:PROVA_LAUNCHER -Account 1 -Progetto $env:PROVA_PROGETTO -Posta $env:PROVA_POSTA\n",
         encoding="utf-8-sig",
     )
     env = dict(
@@ -568,10 +591,11 @@ def test_both_launchers_offer_same_writable_mailbox_to_backend(tmp_path, agent):
         and str(mailbox) in data["args"]
         and data["root"] == str(mailbox)
     )
-    registered = json.loads(
-        (mailbox / data["id"] / "partecipante.json").read_text(encoding="utf-8")
-    )
+    # La scheda si legge mentre l'agente gira: all'uscita il launcher congeda la sessione e la
+    # pulizia toglie la sua cartella (decisione del 2026-11-17), che la prova verifica.
+    registered = json.loads(data["scheda"])
     assert registered["agente"] == agent
+    assert not (mailbox / data["id"]).exists()
 
 
 def test_identity_guard_checks_new_files_and_respects_gitignore(tmp_path):

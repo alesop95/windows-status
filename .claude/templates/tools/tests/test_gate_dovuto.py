@@ -66,6 +66,19 @@ class GateDovuto(unittest.TestCase):
         self.assertEqual(codice, 0)
         self.assertIn("Gate dovuto: 2", uscita)
 
+    def test_l_aggancio_di_apertura_dice_il_gate_dovuto_all_agente(self):
+        # Dal 2026-12-23 (L-001 e L-101): il riepilogo e il gate entrano in contesto anche senza
+        # /riprendi, e l'aggancio esce sempre con zero.
+        self.allinea()
+        codice, uscita = self.verifica("--hook")
+        self.assertEqual(codice, 0, uscita)
+        self.assertIn("Gate dovuto: 2", uscita)
+        self.assertIn("ISTRUZIONE PER L'AGENTE: il gate dei pacchetti e' dovuto", uscita)
+        self.verifica("--registra-tornata")
+        codice, uscita = self.verifica("--hook")
+        self.assertEqual(codice, 0, uscita)
+        self.assertNotIn("ISTRUZIONE PER L'AGENTE", uscita)
+
     def test_dopo_la_tornata_il_gate_e_in_pari_anche_nella_ricevuta(self):
         self.allinea()
         codice, uscita = self.verifica("--registra-tornata")

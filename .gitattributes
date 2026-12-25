@@ -1,0 +1,6 @@
+# Sul disco LF ovunque, qualunque sia core.autocrlf: i digest degli strumenti si calcolano sui byte.
+# text=auto lascia stare i file registrati con CRLF e non sporca i cloni che hanno gia' CRLF sul disco.
+* text=auto eol=lf
+
+# Hook git del template: sempre LF, anche su Windows.
+.githooks/** text eol=lf

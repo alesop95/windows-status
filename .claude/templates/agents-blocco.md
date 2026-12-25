@@ -1,0 +1,3 @@
+Hook non approvati. Se all'apertura il tuo contesto non contiene il blocco «Punti fermi del proprietario» né la ripresa iniettata, e il progetto ha `_notes/punti-fermi.md` o `_notes/RESUME-PROMPT.md`, gli hook di progetto non sono approvati e non girano: dillo all'utente nella prima risposta, leggi tu quei due file per intero prima di qualunque altra azione, e chiedigli di approvarli con `/hooks`. Lo stesso vale dopo una compattazione.
+
+Decisioni nel giro. Una decisione o una preferenza che l'utente esprime in sessione si scrive nello stesso giro in `_notes/punti-fermi.md` se è privata o in `.claude/memory/decisions.md` se è del progetto, e nel file di ripresa: una decisione rimasta in chat si perde alla compattazione.

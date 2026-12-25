@@ -253,6 +253,9 @@ RECINTO = re.compile(r"^\s*(`{3,}|~{3,})")
 CODE_SPAN = re.compile(r"`+[^`\n]*`+")
 INDIRIZZO = re.compile(r"(?:https?://|ftp://|www\.)\S+")
 PERCORSO = re.compile(r"[\w./\\-]*[/\\][\w./\\-]+")
+# La destinazione di un link Markdown e' un percorso anche senza barre: il nome di un file accanto,
+# come COMPATIBILITA.md, accentato non si trova piu' (2026-12-23, nel template).
+DESTINAZIONE = re.compile(r"\]\([^)\n]*\)")
 STRINGA_DOPPIA = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 DOCSTRING = re.compile(r'"""(?:.|\n)*?"""')
 
@@ -321,17 +324,24 @@ def converti_prosa(testo, fatte, viste):
 
     def proteggi(m):
         protetti.append(m.group(0))
-        return "\x00%d\x00" % (len(protetti) - 1)
+        # Il segnaposto non porta caratteri di parola: con le cifre, un segnaposto seguito da una
+        # barra entrava nel PERCORSO protetto dopo e il ripristino perdeva testo (2026-12-23).
+        return "\x00%s\x00" % chr(0xE000 + len(protetti) - 1)
 
-    for pattern in (CODE_SPAN, INDIRIZZO, PERCORSO):
+    for pattern in (CODE_SPAN, INDIRIZZO, DESTINAZIONE, PERCORSO):
         testo = pattern.sub(proteggi, testo)
 
     testo = converti_frammento(testo, fatte, viste)
 
     def ripristina(m):
-        return protetti[int(m.group(1))]
+        return protetti[ord(m.group(1)) - 0xE000]
 
-    return re.sub(r"\x00(\d+)\x00", ripristina, testo)
+    # Un segnaposto puo' finire dentro un testo protetto dopo, come un indirizzo dentro la
+    # destinazione di un link: si ripristina finche' ne restano.
+    segnaposto = re.compile("\x00([\ue000-\uf8ff])\x00")
+    while segnaposto.search(testo):
+        testo = segnaposto.sub(ripristina, testo)
+    return testo
 
 
 def converti_markdown(testo, fatte, viste):
@@ -597,6 +607,9 @@ def autotest():
     """Prove interne, con i casi che hanno motivato ciascuna scelta."""
     casi = [
         ("e piu di gia", "e più di già"),
+        ("la [compatibilita](COMPATIBILITA.md) qui", "la [compatibilità](COMPATIBILITA.md) qui"),
+        ("vedi [a](b.md)/c e `x`/y qui", "vedi [a](b.md)/c e `x`/y qui"),
+        ("la [release](https://x.org/r) o `@a/b` (nota) piu", "la [release](https://x.org/r) o `@a/b` (nota) più"),
         ("perche cosi", "perché così"),
         ("la densita e la qualita", "la densità e la qualità"),
         ("Piu chiaro", "Più chiaro"),

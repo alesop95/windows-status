@@ -3,12 +3,14 @@
     "testa": "4be51e0f1ce1914f52c4ba4bb488927e12c95ec7",
     "locale_sha256_lf": "4a455c16cec0ff94d81aaf8ff8b6571d62f71cb214ac7f86d8fa4a83cdc8329c",
     "il": "2026-11-05",
-    "motivo": "Delta pubblicato 3443d6c integrato e provato sui confini dei nomi; estensioni e cronaca locali conservate. La firma certifica il contenuto revisionato, non la parita di tutte le categorie."
+    "motivo": "Delta pubblicato 3443d6c integrato e provato sui confini dei nomi; estensioni e cronaca locali conservate. La firma certifica il contenuto revisionato, non la parita di tutte le categorie.",
+    "senza_blocco_sha256": "2329501fc2596de11853ee03fa9e21da80a9f538fdc80bfc27c9f21888638056"
   },
   ".claude/rules/anonymization.md": {
     "testa": "558e96e2b9d86a73fd445dd3644b1e67ae518fad",
     "locale_sha256_lf": "75c61ef8adfc36b61390000862469d231208b60b77a463b075e97fe3399e226b",
-    "il": "2026-11-05"
+    "il": "2026-11-05",
+    "senza_blocco_sha256": "75c61ef8adfc36b61390000862469d231208b60b77a463b075e97fe3399e226b"
   },
   ".claude/templates/tools/allinea-tutti.ps1": {
     "testa": "bfc49ca2f40f04b90cf3368e4f76873f961f153a",
@@ -19,5 +21,11 @@
     "testa": "d5c6bad5ff54425db3d01034144b6817c59aedfa",
     "il": "2026-12-16",
     "locale_sha256_lf": "31f3141a4b0566dea9c6dcec94d21307e0ad8efc579d761026d9b7debb24e06b"
+  },
+  "tools/Test-Anonymization.py": {
+    "testa": "a54ee41bb6fa37724d2738ae39c676ca9df5d749",
+    "il": "2026-12-25",
+    "locale_sha256_lf": "2f5bdabb9266666aacf535a024a2789c20d41247543497d0113bf5d703418775",
+    "senza_blocco_sha256": "7f62bebc4a7ac2cd8ee7697aada65cd4c917d3b3a592073ca26773c822c91ddb"
   }
 }

@@ -2,7 +2,7 @@
 # Difesa in profondita' rispetto alle regole deny del settings.json: intercetta la chiamata
 # anche quando i permessi sono stati allargati. Blocco = exit 2 con motivo su stderr; in caso
 # di input non parsabile lascia passare (un hook rotto non deve paralizzare il lavoro).
-# NON attivo finche' non registrato nel settings.json (vedi settings.hooks.windows.json).
+# NON attivo finche' non registrato nel settings.json (vedi settings.hooks.posix.json, che vale anche su Windows con Git Bash).
 
 $raw = [Console]::In.ReadToEnd()
 try { $payload = $raw | ConvertFrom-Json } catch { exit 0 }

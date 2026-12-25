@@ -9,7 +9,8 @@ description: >
   progetto comincia a fare qualcosa che all'inizio non faceva, come raccogliere fonti,
   produrre documenti, impaginare, trascrivere o distribuire un'applicazione; e quando si
   sta per chiedere all'utente come procedere su una pratica che il template potrebbe già
-  prescrivere. Cerca in due registri, il catalogo dei pacchetti per ciò che è pronto e
+  prescrivere; e prima di produrre un diagramma, un grafo, un'analisi del codice, o di
+  cercare nella memoria del progetto. Cerca in due registri, il catalogo dei pacchetti per ciò che è pronto e
   l'indice dei filoni per ciò che è già deciso e non lo è ancora, perché una decisione
   appena presa sta solo nel secondo. Non installa nulla senza una risposta esplicita e
   non esegue mai git add, commit o push.
@@ -33,7 +34,9 @@ Lo strumento confronta le parole con la colonna «Quando offrirlo» di ogni voce
 
 Per ogni voce candidata si legge la riga intera del catalogo, non il solo estratto, e si decide se risponde davvero. Se risponde, si propone all'utente con le tre frasi del gate, cioè che cosa fa, perché a questo progetto serve adesso e che cosa costa, compresi le dipendenze esterne e i token che un server MCP occupa a ogni turno, e si chiede. Un sì si istanzia come dice la colonna «Cosa istanzia» e si registra dove il progetto registra le scelte del gate; un no si registra allo stesso modo, così che la prossima tornata sappia che era stato escluso e non dimenticato.
 
-Se la voce dice che il pacchetto è già istanziato, non lo si propone: lo si usa, leggendone la skill o il README. L'etichetta «non rilevato» non prova il contrario, perché lo strumento riconosce skill e strumenti ma non le schede o le regole che alcuni pacchetti istanziano.
+Con `--progetto` ogni voce porta lo stato che il progetto ha registrato al gate in `.claude/pacchetti.json`, e le voci installate vengono in testa. `[INSTALLATO, si usa così: ...]` dice che il pacchetto c'è e come si usa, dal campo «come» del riferimento delle voci: non lo si propone, lo si usa, leggendone la skill o il README. `[rifiutato il ...]` porta la data e il motivo della decisione, che non si ripropone senza un fatto nuovo da dire al proprietario. `[disponibile]` è ciò che nessuno ha ancora deciso. Un pacchetto senza decisione registrata ma con la skill omonima o uno strumento in `tools/` conta come installato e lo strumento lo dichiara non registrato: è una voce da portare nel registro alla prossima tornata del gate.
+
+Prima ancora del catalogo c'è l'indice delle capacità del progetto, `.claude/capacita.md`, che l'apertura inietta per primo e che Codex trova in un blocco di `AGENTS.md`: una riga per bisogno, con lo strumento e il comando, e una tabella fissa per diagrammi, grafi, analisi del codice e memoria. Se il bisogno è lì, non serve cercare.
 
 ## Il secondo registro: deciso e non ancora pronto
 

@@ -18,6 +18,8 @@ Che cosa genera, con la fonte di ciascuna voce:
   ponte crea lo scratchpad della sessione. Il comando è sempre lo stesso,
   `codex-ponte.py <Evento>`, che a ogni scatto rilegge gli hook e i divieti di Claude: così
   l'approvazione che Codex chiede per un hook non decade quando il progetto aggiunge un hook.
+- `.claude/capacita.md`, l'indice delle capacità calcolato da `capacita-progetto.py`, e lo stesso
+  testo in un blocco delimitato di `AGENTS.md`, sostituito a ogni corsa e mai aggiunto due volte.
 - `.codex/agents/<nome>.toml` per ogni `.claude/agents/<nome>.md`: un ruolo di Codex con nome e
   descrizione dell'agente, e istruzioni che rimandano al file canonico invece di copiarlo. Se
   `.claude/instradamento-modelli.json` ha una sezione `codex.agenti`, il modello e lo sforzo di
@@ -300,9 +302,95 @@ def voci_skill(radice: Path) -> list[dict]:
         return voci
 
 
+# --- indice delle capacità ----------------------------------------------------------------------
+
+CAPACITA = ".claude/capacita.md"
+INIZIO_CAP = "<!-- >>> indice delle capacità: generato da codex-parita.py da .claude/capacita.md, non modificare -->"
+FINE_CAP = "<!-- <<< indice delle capacità -->"
+
+
+def con_blocco_capacita(testo: str, indice: str | None) -> str:
+    """AGENTS.md con il blocco dell'indice delle capacità: sostituito dov'è, aggiunto in coda se manca,
+    tolto se l'indice non c'è più. Il resto del file è del progetto e non si tocca."""
+    nl = "\r\n" if "\r\n" in testo else "\n"
+    t = testo.replace("\r\n", "\n")
+    blocco = None
+    if indice and indice.strip():
+        # i titoli scendono di un livello, perché il blocco sta dentro il documento AGENTS.md
+        corpo = re.sub(r"(?m)^(#{1,5}) ", r"#\1 ", indice).strip("\n")
+        blocco = INIZIO_CAP + "\n\n" + corpo + "\n\n" + FINE_CAP
+    i = t.find(INIZIO_CAP)
+    j = t.find(FINE_CAP, i) if i >= 0 else -1
+    if i >= 0 and j >= 0:
+        j += len(FINE_CAP)
+        if blocco:
+            nuovo = t[:i] + blocco + t[j:]
+        else:
+            nuovo = t[:i].rstrip("\n") + "\n" + (("\n" + t[j:].lstrip("\n")) if t[j:].strip() else "")
+    elif blocco:
+        nuovo = t.rstrip("\n") + "\n\n" + blocco + "\n"
+    else:
+        nuovo = t
+    return nuovo.replace("\n", nl)
+
+
+def _capacita():
+    return _modulo("capacita_progetto", "capacita-progetto.py") if (QUI / "capacita-progetto.py").is_file() else None
+
+
+def indice_capacita(radice: Path) -> tuple[str | None, list[dict]]:
+    """(testo da portare in AGENTS.md, voci per .claude/capacita.md). Testo None: niente generatore."""
+    cap = _capacita()
+    if cap is None:
+        return None, []
+    attese = cap.genera(radice)
+    f = radice / CAPACITA
+    if not f.is_file():
+        return cap.corpo(attese), [{"file": CAPACITA, "esito": "NUOVO", "_dati": attese.encode("utf-8")}]
+    if f.read_bytes().replace(b"\r\n", b"\n") == attese.encode("utf-8"):
+        return cap.corpo(attese), []
+    if cap.generato(f):
+        return cap.corpo(attese), [{"file": CAPACITA, "esito": "VECCHIO", "_dati": attese.encode("utf-8")}]
+    # scritto a mano: non si sovrascrive, e AGENTS.md porta quello che il progetto ha scritto
+    return cap.corpo(f.read_text(encoding="utf-8-sig")), [
+        {"file": CAPACITA, "esito": "CONFLITTO", "nota": "indice scritto a mano, senza il marcatore: non sovrascritto"}]
+
+
+def agents_con_indice(radice: Path, testo: str) -> str:
+    """Il testo di AGENTS.md con il blocco dell'indice aggiornato: lo usa anche la passata quando
+    un suo passo ha già una voce per AGENTS.md, perché due voci sullo stesso file si sovrascrivono."""
+    indice, _voci = indice_capacita(radice)
+    return testo if indice is None else con_blocco_capacita(testo, indice)
+
+
+def voci_capacita(radice: Path, voci: list[dict]) -> list[dict]:
+    """.claude/capacita.md, che capacita-progetto.py calcola, e lo stesso testo in un blocco di AGENTS.md.
+
+    M5 dell'audit del 2026-12-22: Claude Code riceve l'indice da memoria-sessione all'apertura,
+    Codex lo legge in AGENTS.md anche dove gli hook di progetto non sono ancora approvati. Il file
+    si genera qui perché questo strumento gira nella passata e in chiudi di ogni progetto: così
+    l'indice arriva con la passata e la sua deriva ferma la chiusura, senza un passo in più.
+    Un'eventuale voce AGENTS.md già calcolata da sync-codex-skills riceve il blocco sopra di sé,
+    perché due voci sullo stesso file si sovrascriverebbero."""
+    indice, nuove = indice_capacita(radice)
+    if indice is None:
+        return voci
+    voce_ag = next((v for v in voci if v["file"] == "AGENTS.md" and "_dati" in v), None)
+    if voce_ag is not None:
+        voce_ag["_dati"] = con_blocco_capacita(voce_ag["_dati"].decode("utf-8"), indice).encode("utf-8")
+    elif (radice / "AGENTS.md").is_file():
+        base = (radice / "AGENTS.md").read_bytes().decode("utf-8")
+        nuovo = con_blocco_capacita(base, indice)
+        if nuovo != base:
+            # nota in ASCII: la passata la stampa sulla console
+            nuove.append({"file": "AGENTS.md", "esito": "VECCHIO", "_dati": nuovo.encode("utf-8"),
+                          "nota": "blocco di .claude/capacita.md"})
+    return voci + nuove
+
+
 def piano_completo(radice: Path, ponte_atteso: bool | None = False) -> list[dict]:
     """ponte_atteso: la passata sta consegnando il ponte, che quindi conta come presente."""
-    return voci_skill(radice) + piano(radice, ponte_atteso)
+    return voci_capacita(radice, voci_skill(radice)) + piano(radice, ponte_atteso)
 
 
 def esegui(radice: Path, controllo: bool) -> int:
@@ -385,6 +473,31 @@ def autotest() -> int:
         caso("le copie generate senza fonte si tolgono, e la cartella vuota con loro",
              not (r / ".codex" / "agents").exists() and sorted(h.get("hooks", {})) == ["SessionStart"], h)
         caso("dopo la rimozione la seconda esecuzione resta ferma", esegui(r, True) == 0)
+
+        # l'indice delle capacità: file generato e blocco unico in AGENTS.md, testo del progetto intatto
+        ag = r / "AGENTS.md"
+        ag.write_text(ag.read_text(encoding="utf-8") + "\nRiga scritta a mano dal progetto.\n", encoding="utf-8")
+        esegui(r, False)
+        testo_ag = ag.read_text(encoding="utf-8")
+        caso("l'indice delle capacità nasce in .claude/capacita.md", (r / CAPACITA).is_file())
+        caso("AGENTS.md porta il blocco dell'indice una volta sola e conserva il testo del progetto",
+             testo_ag.count(INIZIO_CAP) == 1 and testo_ag.count(FINE_CAP) == 1
+             and "Riga scritta a mano dal progetto." in testo_ag and "\n## Diagrammi, grafi e memoria" not in testo_ag
+             and "### Diagrammi, grafi e memoria" in testo_ag, testo_ag[-600:])
+        prima = fotografia(r)
+        caso("con l'indice la seconda esecuzione non cambia nessun file", esegui(r, False) == 0 and fotografia(r) == prima)
+        (r / "tools").mkdir(exist_ok=True)
+        (r / "tools" / "strumento-nuovo.py").write_text("", encoding="utf-8")
+        caso("uno strumento nuovo rende l'indice in deriva e il controllo rosso", esegui(r, True) == 1)
+        esegui(r, False)
+        testo_ag = ag.read_text(encoding="utf-8")
+        caso("il blocco si sostituisce e non si duplica",
+             testo_ag.count(INIZIO_CAP) == 1 and "`strumento-nuovo`" in testo_ag and esegui(r, True) == 0)
+        caso("senza indice il blocco si toglie e il testo del progetto resta",
+             con_blocco_capacita(testo_ag, None).count(INIZIO_CAP) == 0
+             and "Riga scritta a mano dal progetto." in con_blocco_capacita(testo_ag, None))
+        caso("il blocco rispetta il fine riga CRLF di AGENTS.md",
+             "\n" not in con_blocco_capacita("# A\r\n", "# Indice\n").replace("\r\n", ""))
 
         # un file del progetto con lo stesso nome non si tocca
         (r / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"deny": ["Read(.env)"]}}), encoding="utf-8")

@@ -173,6 +173,24 @@ def analizza(testo):
     return difetti
 
 
+def visibili_a_git(cartella):
+    """I file .md che git vede sotto la cartella, tracciati o nuovi e non ignorati, oppure None
+    fuori da un repository. Dal 2026-12-23 (L-125 di un progetto istanziato): il clone che
+    analisi-codice scarica in una cartella ignorata conteneva Markdown di terzi con tabelle che
+    questa regola non prescrive, e il controllo fermava la chiusura per file che nessun commit
+    avrebbe contenuto. Gli strumenti tipografici guardano già soltanto ciò che git vede."""
+    import subprocess
+    try:
+        uscita = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                                 "--", "*.md"], cwd=cartella, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if uscita.returncode != 0:
+        return None
+    return [os.path.join(cartella, p) for p in uscita.stdout.decode("utf-8", "replace").split("\0") if p]
+
+
 def bersagli(percorsi):
     # Un percorso relativo si risolve prima sulla cartella corrente, che e' quella che ha in
     # mente chi lancia, e solo dopo sulla radice dello strumento. E un percorso che non esiste
@@ -189,6 +207,11 @@ def bersagli(percorsi):
             continue
         if os.path.isfile(assoluto):
             fuori.append(assoluto)
+            continue
+        vista = visibili_a_git(assoluto)
+        if vista is not None:
+            fuori.extend(f for f in vista if not (set(IGNORATE) & set(os.path.relpath(f, assoluto).split(os.sep)[:-1]))
+                         and os.path.isfile(f))
             continue
         for radice, cartelle, nomi in os.walk(assoluto):
             cartelle[:] = [c for c in cartelle if c not in IGNORATE]

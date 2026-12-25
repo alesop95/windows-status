@@ -230,6 +230,19 @@ def test_cli():
         code, out = run_cli(['--check', '--exclude', 'docs', '.'], tmp)
         report(code == 0 and 'docs' not in out, '--exclude aggiunge un pattern', out)
 
+        # Un sottomodulo, cioe' una cartella con un proprio file .git, e' un altro repository:
+        # non si percorre (L-005 di un progetto istanziato, 2026-12-23).
+        sotto = os.path.join(tmp, 'sottomodulo')
+        os.makedirs(sotto)
+        with open(os.path.join(sotto, '.git'), 'w', encoding='utf-8') as fh:
+            fh.write('gitdir: ../.git/modules/sottomodulo\n')
+        shutil.copy(os.path.join(FIXTURES, 'paragrafo-hard-wrapped', 'input.md'),
+                    os.path.join(sotto, 'suo.md'))
+        sotto_prima = read(os.path.join(sotto, 'suo.md'))
+        code, out = run_cli(['.'], tmp)
+        report(read(os.path.join(sotto, 'suo.md')) == sotto_prima and 'sottomodulo' not in out,
+               'un sottomodulo con il proprio .git non viene percorso', out)
+
         code, out = run_cli(['--check', 'file-che-non-esiste.md'], tmp)
         report(code == 2, 'un percorso inesistente esce 2', out)
 

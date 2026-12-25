@@ -41,7 +41,11 @@ DEFAULT_EXCLUDES = (
 # --------------------------------------------------------------------------- #
 
 RE_EOL = re.compile(r'(\r\n|\n|\r)\Z')
-RE_FENCE = re.compile(r'^(`{3,}|~{3,})(.*)$')
+# Dal 2026-12-23 (L-007 di un progetto istanziato) anche i blocchi ::: , come quelli delle schede
+# di documento-genera, che vogliono un campo per riga: unite, l'ultima scheda prima della chiusura
+# non si riconosceva piu'. Si trattano come recintati: aperti da tre o piu' due punti, chiusi da una
+# riga di soli due punti almeno altrettanto lunga.
+RE_FENCE = re.compile(r'^(`{3,}|~{3,}|:{3,})(.*)$')
 RE_ATX = re.compile(r'^#{1,6}(?:[ \t].*)?$')
 # Riquadro di MkDocs (admonition e details): `!!! tipo`, `??? tipo`, `???+ tipo`.
 # Non è CommonMark, quindi l'oracolo di rendering non lo vede: va riconosciuto qui.
@@ -759,9 +763,13 @@ def collect_files(paths, exts, excludes, only_tracked=False, with_others=False):
                         marked += sum(1 for f in sub_files if f.lower().endswith(tuple(exts)))
                     dirnames[:] = []
                     continue
+                # Dal 2026-12-23 (L-005 di un progetto istanziato): una cartella con un proprio .git,
+                # file nel sottomodulo o cartella in un clone, e' un altro repository con storia e
+                # convenzioni proprie, come gia' in check-eol.
                 dirnames[:] = [
                     d for d in sorted(dirnames)
                     if not is_excluded(os.path.join(dirpath, d), target, excludes)
+                    and not os.path.exists(os.path.join(dirpath, d, '.git'))
                 ]
                 for name in sorted(filenames):
                     full = os.path.join(dirpath, name)

@@ -110,6 +110,12 @@ def setup_alignment(tmp_path, codex=True):
     return template, root
 
 
+def ponte_con_indice(testo):
+    """Il ponte canonico, seguito dal solo blocco dell'indice delle capacità (M5, 2026-12-22)."""
+    inizio = "<!-- >>> indice delle capacità"
+    return testo.startswith(BRIDGE.rstrip("\n")) and testo.count(inizio) == 1 and testo[len(BRIDGE):].lstrip("\n").startswith(inizio)
+
+
 def align(template, root, report, apply=False):
     flags = ["--applica"] if apply else []
     result = run(
@@ -137,8 +143,8 @@ def test_alignment_repairs_existing_codex_and_reports_for_commit(tmp_path):
     assert not (root / "AGENTS.md").exists()
     applied = align(template, root, report, apply=True)
     assert applied["AGENTS.md"]["esito"] == "NUOVO"
-    assert (root / "AGENTS.md").read_text(encoding="utf-8") == BRIDGE
-    assert align(template, root, report)["AGENTS.md"]["esito"] == "UGUALE"
+    assert ponte_con_indice((root / "AGENTS.md").read_text(encoding="utf-8"))
+    assert align(template, root, report)["AGENTS.md"]["esito"] in ("UGUALE", "ADATTATO")
 
 
 def test_alignment_adds_codex_bridge_to_every_project(tmp_path):
@@ -148,7 +154,7 @@ def test_alignment_adds_codex_bridge_to_every_project(tmp_path):
     template, root = setup_alignment(tmp_path, codex=False)
     entries = align(template, root, tmp_path / "report.json", apply=True)
     assert entries["AGENTS.md"]["esito"] == "NUOVO"
-    assert (root / "AGENTS.md").read_text(encoding="utf-8") == BRIDGE
+    assert ponte_con_indice((root / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 def test_alignment_does_not_overwrite_unrelated_custom_bridge(tmp_path):

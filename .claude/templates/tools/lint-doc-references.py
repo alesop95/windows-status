@@ -86,7 +86,15 @@ Uso
     python tools/lint-doc-references.py              elenca le categorie
     python tools/lint-doc-references.py --solo-vivi  solo la categoria da correggere
     python tools/lint-doc-references.py --bundle     su questo repository, che e' il bundle
+    python tools/lint-doc-references.py --inverso    strumenti e skill che nessun indice nomina
     python tools/lint-doc-references.py --self-test
+
+Il controllo inverso, dal 2026-12-22 (audit del template, M5), guarda nell'altra direzione: non un
+documento che nomina un file assente, ma un file presente che nessun indice nomina, cioè uno
+strumento di `tools/` o una skill propria del progetto che non compare in `CLAUDE.md`, in
+`.claude/capacita.md` o in `tools/README.md`. In un progetto istanziato mancavano così strumenti
+usati a ogni chiusura, e l'agente non li trovava. Esce 1 se ne trova; segnala inoltre, senza
+fermare, un `CLAUDE.md` che non rimanda alla skill riprendi o ai punti fermi.
 
 Esce con codice diverso da zero se esiste almeno un riferimento della prima categoria, così si può
 mettere in una verifica automatica prima di un commit.
@@ -412,6 +420,60 @@ def analizza(radice=None, bundle=False):
 # Le prove, su un albero sintetico. Non toccano il repository dove vivono.
 # ------------------------------------------------------------------------------------------
 
+# Gli indici in cui uno strumento o una skill del progetto devono comparire: il primo si legge a
+# ogni sessione, il secondo si inietta all'apertura, il terzo e' l'indice di chi ha molti strumenti.
+INDICI_INVERSO = ("CLAUDE.md", os.path.join(".claude", "capacita.md"), os.path.join("tools", "README.md"))
+CODICE_INVERSO = (".py", ".ps1", ".sh", ".mjs", ".js")
+
+
+def nominato(nome, testo):
+    """Vero se il testo nomina il nome come parola intera, con o senza estensione."""
+    return re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(nome), testo) is not None
+
+
+def inverso(radice=None, bundle=False):
+    """(mancanti, avvisi): strumenti e skill propri che nessun indice nomina, e i rimandi assenti.
+
+    Le regole sono quelle di capacita-progetto.py, che scrive uno degli indici: uno strumento e' un
+    file di codice in tools/ che non comincia con test e non ha il trattino basso, cioe' non e' una
+    prova ne' un modulo; una skill e' propria se il template non la porta, come sistema, come skill
+    spedita o dentro un pacchetto. Nel bundle le skill sono tutte del template e non si contano."""
+    base = radice or "."
+    testi = []
+    for rel in INDICI_INVERSO:
+        p = os.path.join(base, rel)
+        if os.path.isfile(p):
+            testi.append(io.open(p, encoding="utf-8-sig", errors="replace").read())
+    testo = "\n".join(testi)
+    mancanti = []
+    cartella = os.path.join(base, "tools")
+    if os.path.isdir(cartella):
+        for f in sorted(os.listdir(cartella)):
+            stem, est = os.path.splitext(f)
+            if (est in CODICE_INVERSO and os.path.isfile(os.path.join(cartella, f))
+                    and not stem.lower().startswith("test") and "_" not in stem and not nominato(stem, testo)):
+                mancanti.append("tools/" + f)
+    if not bundle and not os.path.isfile(os.path.join(base, ".claude", "PROMPT-nuovo-progetto.md")):
+        del_template = skill_del_template(radice)
+        del_template.update(os.path.basename(os.path.dirname(d)) for d in
+                            glob.glob(os.path.join(base, ".claude", "templates", "*", "skills", "*", "")))
+        proprie = set()
+        for sotto in ((".claude", "skills"), (".agents", "skills")):
+            proprie.update(os.path.basename(os.path.dirname(f)) for f in
+                           glob.glob(os.path.join(base, sotto[0], sotto[1], "*", "SKILL.md")))
+        for nome in sorted(proprie - del_template):
+            if not nominato(nome, testo):
+                mancanti.append("skill " + nome)
+    avvisi = []
+    claude = os.path.join(base, "CLAUDE.md")
+    istruzioni = io.open(claude, encoding="utf-8-sig", errors="replace").read() if os.path.isfile(claude) else ""
+    if not nominato("riprendi", istruzioni):
+        avvisi.append("CLAUDE.md non rimanda alla skill riprendi, che verifica il file di ripresa all'apertura")
+    if not re.search(r"punti[- ]fermi", istruzioni):
+        avvisi.append("CLAUDE.md non rimanda ai punti fermi (_notes/punti-fermi.md), le decisioni durature del proprietario")
+    return mancanti, avvisi
+
+
 def self_test():
     import shutil
     import tempfile
@@ -590,6 +652,38 @@ def self_test():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # Il controllo inverso: strumenti e skill propri che nessun indice nomina.
+    tmp = tempfile.mkdtemp(prefix="lint-doc-ref-inv-")
+    try:
+        def metti(rel, testo=""):
+            p = os.path.join(tmp, rel)
+            if not os.path.isdir(os.path.dirname(p)):
+                os.makedirs(os.path.dirname(p))
+            io.open(p, "w", encoding="utf-8", newline="\n").write(testo)
+
+        metti("tools/guardia-cv.py")
+        metti("tools/verifica-schede.py")
+        metti("tools/test-guardia.py")
+        metti("tools/modulo_comune.py")
+        metti(".claude/skills/latex-build/SKILL.md", "---\nname: latex-build\n---\n")
+        metti(".claude/skills/riprendi/SKILL.md", "---\nname: riprendi\n---\n")
+        metti(".claude/templates/tools/allinea-dal-template.py", 'SKILL_SISTEMA = [\n    "riprendi",\n]\n')
+        metti("CLAUDE.md", "Prima del commit `python tools/verifica-schede.py`. La skill riprendi apre.\n")
+        mancanti, avvisi = inverso(tmp)
+        prova("inverso: uno strumento che nessun indice nomina si segnala", "tools/guardia-cv.py" in mancanti, str(mancanti))
+        prova("inverso: negativo, uno strumento nominato da CLAUDE.md no", "tools/verifica-schede.py" not in mancanti, str(mancanti))
+        prova("inverso: prove e moduli non sono strumenti",
+              not any(m.endswith(("test-guardia.py", "modulo_comune.py")) for m in mancanti), str(mancanti))
+        prova("inverso: una skill propria non nominata si segnala, una del template no",
+              "skill latex-build" in mancanti and "skill riprendi" not in mancanti, str(mancanti))
+        prova("inverso: un CLAUDE.md senza punti fermi si segnala, con riprendi no",
+              len(avvisi) == 1 and "punti fermi" in avvisi[0], str(avvisi))
+        metti(".claude/capacita.md", "`guardia-cv`, `latex-build`\n")
+        prova("inverso: l'indice delle capacità vale come indice", inverso(tmp)[0] == [], str(inverso(tmp)[0]))
+        prova("inverso: un nome contenuto in un altro non conta", not nominato("cv", "guardia-cv"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
     larghezza = max(len(n) for n, _, _ in esiti)
     falliti = 0
     for nome, ok, dettaglio in esiti:
@@ -610,11 +704,28 @@ def main():
                    help="questo repository e' il bundle dello standard e non un progetto che lo ha "
                         "adottato: i percorsi dell'anatomia ospite non sono riferimenti rotti")
     p.add_argument("--radice", help="radice del progetto; per difetto la cartella corrente")
+    p.add_argument("--inverso", action="store_true",
+                   help="strumenti di tools/ e skill proprie che CLAUDE.md, .claude/capacita.md e "
+                        "tools/README.md non nominano")
     p.add_argument("--self-test", action="store_true")
     a = p.parse_args()
 
     if a.self_test:
         return self_test()
+
+    if a.inverso:
+        mancanti, avvisi = inverso(a.radice, bundle=a.bundle)
+        for m in mancanti:
+            print("  non indicizzato: %s" % m)
+        for v in avvisi:
+            print("  avviso: %s" % v)
+        if mancanti:
+            print("%d fra strumenti e skill che nessun indice nomina: si descrivono in CLAUDE.md o in "
+                  "tools/README.md, oppure si rigenera .claude/capacita.md con capacita-progetto.py --scrivi."
+                  % len(mancanti))
+            return 1
+        print("ogni strumento e ogni skill del progetto compare in un indice")
+        return 0
 
     trovati, fonte, _cartelle = analizza(a.radice, bundle=a.bundle)
     etichette = {

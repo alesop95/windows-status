@@ -39,6 +39,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -48,10 +49,27 @@ def seleziona(voci: dict) -> list:
     Il registro conserva anche le voci delle prove lanciate su cartelle temporanee, che
     nessuno rimisurera' mai: contarle direbbe che la propagazione e' dovuta per sempre.
     """
-    fuori = ("\\temp\\", "/temp/")
     return [v for k, v in voci.items()
             if isinstance(v, dict) and v.get("template_albero_claude")
-            and Path(k).is_dir() and not any(s in k.lower() for s in fuori)]
+            and Path(k).is_dir() and not temporanea(k)]
+
+
+def temporanea(percorso: str) -> bool:
+    """Vero per una cartella temporanea: una cartella Temp su Windows, /tmp e /var/tmp su Linux e
+    macOS, e la radice temporanea del sistema in uso. Fino al 2026-12-22 si cercava solo «temp»
+    come cartella, e su Linux una prova in /tmp contava come progetto (misurato in WSL)."""
+    k = percorso.replace("\\", "/").lower().rstrip("/") + "/"
+    radice = tempfile.gettempdir().replace("\\", "/").lower().rstrip("/") + "/"
+    return "/temp/" in k or k.startswith(("/tmp/", "/var/tmp/", "/private/tmp/", "/private/var/folders/")) \
+        or k.startswith(radice)
+
+
+PARZIALE = 3
+
+
+def serve_misura(codice: int) -> bool:
+    """Vero solo quando lo stato del template non e' ancora misurato o applicato."""
+    return codice == 1
 
 
 def verdetto(misurati: list, albero: str, comando: str) -> tuple:
@@ -66,6 +84,15 @@ def verdetto(misurati: list, albero: str, comando: str) -> tuple:
     indietro = [v for v in misurati if v["template_albero_claude"] != albero]
     pendenti = [v for v in misurati if v["template_albero_claude"] == albero
                 and v.get("stato") in ("da-allineare", "conflitti")]
+    # Dal 2026-12-22 un progetto con conflitti riceve il resto e diventa 'parziale': la passata e'
+    # applicata, ma i file in conflitto restano da risolvere a mano e non devono sparire dal promemoria.
+    parziali = [v for v in misurati if v["template_albero_claude"] == albero and v.get("stato") == "parziale"]
+    if misurati and not indietro and not pendenti and parziali:
+        # Codice proprio: e' un avviso e non un motivo per misurare di nuovo. Con 1 ogni apertura
+        # con --misura rilanciava una passata di decine di minuti finche' il conflitto restava,
+        # e quella riscriveva il registro consigliando -Applica (/code-review del 2026-12-23).
+        return PARZIALE, ["passata applicata su questo stato del template (albero .claude %s), ma %d progetti hanno "
+                   "file in conflitto da risolvere a mano: accanto a ciascuno c'e' il .conflitto" % (albero[:7], len(parziali))]
     if misurati and not indietro and not pendenti:
         return 0, ["passata gia fatta su questo stato del template (albero .claude %s)" % albero[:7]]
     if pendenti and not indietro:
@@ -161,7 +188,7 @@ def main() -> int:
         print(riga)
     if codice == 0:
         return 0
-    if "--misura" in sys.argv:
+    if "--misura" in sys.argv and serve_misura(codice):
         avvia_misura(radice)
     return 1
 

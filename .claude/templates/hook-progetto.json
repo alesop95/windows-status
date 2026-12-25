@@ -1,0 +1,40 @@
+{
+  "_nota": "Hook di sessione che il template dichiara in ogni progetto, oltre a quelli di memoria-sessione.py. L'allineamento (passo 8d di allinea-dal-template.py) li fonde nel .claude/settings.json del progetto quando il file richiesto esiste nel progetto; codex-parita.py li porta in Codex attraverso il ponte. Un gruppo che chiama gia' lo stesso strumento si sostituisce, gli altri hook del progetto restano. Dal 2026-12-22: prima stavano solo nelle cartelle degli account, quindi un altro account o un'altra macchina non li aveva.",
+  "hook": [
+    {
+      "evento": "SessionStart",
+      "matcher": "startup|resume",
+      "richiede": ".claude/templates/agenti-terminale/tools/posta-hook.py",
+      "argomenti": "apertura",
+      "timeout": 20
+    },
+    {
+      "evento": "SessionEnd",
+      "matcher": null,
+      "richiede": ".claude/templates/agenti-terminale/tools/posta-hook.py",
+      "argomenti": "chiusura",
+      "timeout": 3
+    },
+    {
+      "evento": "SessionStart",
+      "matcher": "startup",
+      "richiede": ".claude/templates/craft-apps/tools/craft-apps.py",
+      "argomenti": "rileva --hook",
+      "timeout": 30
+    },
+    {
+      "evento": "SessionStart",
+      "matcher": "startup|resume",
+      "richiede": ".claude/templates/tools/installa-plugin.py",
+      "argomenti": "--hook",
+      "timeout": 20
+    },
+    {
+      "evento": "SessionStart",
+      "matcher": "startup",
+      "richiede": ".claude/templates/tools/verifica-pacchetti.py",
+      "argomenti": "--hook",
+      "timeout": 20
+    }
+  ]
+}
