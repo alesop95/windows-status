@@ -135,8 +135,61 @@ $r | ConvertTo-Json -Compress
 """
 
 
+# Lo strumento finto ha i parametri di quello vero; Start-Process e' quello vero, senza la richiesta di amministratore.
+STRUMENTI = r"""
+$ErrorActionPreference = 'Stop'
+$albero = [Management.Automation.Language.Parser]::ParseFile('@SCRIPT@', [ref]$null, [ref]$null)
+foreach ($n in 'Passo-AI', 'Passo-Debloat', 'Get-Ripresa') {
+    $f = $albero.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true)
+    . ([scriptblock]::Create($f.Extent.Text))
+}
+function Titolo($m) { }
+function Info($m) { }
+function Avviso($m) { }
+function Conferma($m) { $true }
+function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru, $Verb)
+    Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -Wait -PassThru -WindowStyle Hidden }
+$PS51 = 'powershell.exe'
+$TUTTI = @('SNAPSHOT', 'AI', 'DEBLOAT', 'CONTROLLO'); $Passi = @('snapshot', 'ai', 'debloat', 'controllo')
+$script:occupato = $false
+function Test-AggiornamentiInCorso { $script:occupato }
+$strumento = '@CARTELLA@\strumento.ps1'
+$OpzioniAI = @('-nonInteractive', '-Options', 'Uno,Due')
+$OpzioniDebloat = @('-Silent')
+$r = [ordered]@{ ai = Passo-AI $strumento; debloat = Passo-Debloat $strumento }
+$r.visto = (Get-Content '@CARTELLA@\visto.txt') -join ' '
+$OpzioniAI = @('-Options', 'Inesistente'); $OpzioniDebloat = @('-NonEsiste')
+$r.aiRotto = try { Passo-AI $strumento } catch { 'ferma' }
+$r.debloatRotto = try { Passo-Debloat $strumento } catch { 'ferma' }
+$script:occupato = $true
+$r.inSospeso = try { Passo-AI $strumento } catch { $_.Exception.Message -replace '^.+-Passi ' }
+$r | ConvertTo-Json -Compress
+"""
+FINTO = r"""[CmdletBinding()]
+param([switch]$nonInteractive, [switch]$backupMode, [switch]$Silent, [ValidateSet('Uno', 'Due')][array]$Options)
+Add-Content (Join-Path $PSScriptRoot 'visto.txt') "$backupMode/$Silent/$($Options.Count)"
+cmd /c exit 5
+"""
+
+
 @unittest.skipUnless(sys.platform == 'win32', 'richiede Windows PowerShell')
 class CatenaTests(unittest.TestCase):
+    def test_strumenti_esterni_partono_davvero(self):
+        """Percorso con spazi e apice, elenco di opzioni, e un errore che non passa per riuscito."""
+        with tempfile.TemporaryDirectory() as radice:
+            cartella = Path(radice, "l'utente nuovo")
+            cartella.mkdir()
+            Path(cartella, 'strumento.ps1').write_text(FINTO, encoding='utf-8')
+            codice = STRUMENTI
+            for chiave, valore in (('@SCRIPT@', SCRIPT), ('@CARTELLA@', cartella)):
+                codice = codice.replace(chiave, str(valore).replace("'", "''"))
+            r = subprocess.run(['powershell', '-NoProfile', '-Command', '-'], input=codice + '\n',
+                               capture_output=True, text=True, encoding='utf-8', errors='replace')
+        self.assertTrue(r.stdout.strip().startswith('{'), r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), {
+            'ai': True, 'debloat': True, 'visto': 'True/False/2 False/True/0', 'aiRotto': 'ferma', 'debloatRotto': 'ferma',
+            'inSospeso': 'ai,debloat,controllo'})
+
     def test_funzioni(self):
         codice = PROVA.replace('@SCRIPT@', str(SCRIPT).replace("'", "''")).replace(
             '@NOMI@', ','.join(f"'{n}'" for n in FUNZIONI))

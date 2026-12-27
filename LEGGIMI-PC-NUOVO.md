@@ -16,9 +16,17 @@ Tempo realistico: **un'ora e mezza**, di cui la metà è attesa.
 
 Tre cose, e due non possono stare nel repository.
 
-1. **Il progetto.** `git clone https://github.com/alesop95/windows-status.git`, oppure una copia su chiavetta.
+1. **Il progetto.** Una copia su chiavetta, oppure il clone qui sotto. Su un Windows appena acceso git non c'è: si installa, si apre un terminale nuovo e si clona. Lo ZIP scaricato dal sito non basta, perché non è un repository.
 2. **Gli strumenti di terze parti**, circa 160 MB. Si scaricano al volo (serve rete) oppure si portano già verificati.
-3. **`software_winget.json`**, solo se vuoi reinstallare i programmi di una macchina vecchia. Nasce da uno snapshot di *quella* macchina e `snapshots/` è ignorata da git: va copiato a mano.
+3. **`software_winget.json`**, solo se vuoi reinstallare i programmi di una macchina vecchia. Nasce da uno snapshot di *quella* macchina e `snapshots/` è ignorata da git: va copiato a mano. Mettilo accanto alla cartella `windows-status`, non dentro: dentro `snapshots/` verrebbe scelto l'elenco del PC nuovo, che è più recente. In alternativa si indica con `.\scripts\Reinstall-Software.ps1 -Json <percorso>`.
+
+```powershell
+winget install --id Git.Git --exact --source winget
+```
+
+```powershell
+git clone https://github.com/alesop95/windows-status.git
+```
 
 Dalla macchina vecchia, un comando prepara tutto:
 
@@ -46,7 +54,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | 2 | **Immagine di sistema della macchina vergine** | - | 20 min | no, e non si salta |
 | 3 | Preparare il profilo delle scelte | - | 5 min, una volta sola | no |
 | 4 | Piano e prerequisiti | `9` | 10 sec | si, sola lettura |
-| 5 | Scaricare e verificare gli strumenti | `9s` | 3 min | si, sola lettura |
+| 5 | Finire Windows Update e riavviare se lo chiede: con aggiornamenti in sospeso il passo AI si ferma. Poi scaricare e verificare gli strumenti | `9s` | 3 min | si, sola lettura |
 | 6 | Catena: fotografia, paracadute, software, AI | `9a` | 20 min | guidato, conferma per passo |
 | 7 | **Riavvio** | - | 2 min | no, mai automatico |
 | 8 | Catena, seconda metà: debloat, snellimento, metriche, log, dischi | `9b` | 10 min | guidato, conferma per passo |
@@ -54,13 +62,15 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | 10 | Controllo residui e confronto delle due fotografie | `9c` | 5 min | si, sola lettura |
 | 11 | Reinstallare i programmi della macchina vecchia | `5` | variabile | serve `software_winget.json` |
 | 12 | Baseline di sicurezza: prima il report, poi applicarlo | `3` poi `4` | 15 min | guidato |
-| 13 | Identità git, chiavi SSH, Claude e Codex, dotfiles | - | 15 min | no, per scelta |
+| 13 | Programmi per gli agenti (`Kp`), poi identità git, chiavi SSH, Claude e Codex, dotfiles | `Kp` | 20 min | solo `Kp`, il resto no per scelta |
 | 14 | Ripristinare gli strumenti dei progetti clonati, per ora `retrogame-mod-pok-dev` con `tools\ripristina-ambiente.ps1` | - | 10 min | si, per progetto, vedi `docs/09` sezione 8 |
-| 15 | **Verifica finale**: programmi, controllo dei segreti, account, GitHub, percorsi dei progetti | `Kv`; `Kp` per i programmi, `Kg` per il controllo dei commit | 2 min | sì; il PC non è pronto finché una riga resta `[ ]` |
+| 15 | **Verifica finale**: programmi, controllo dei segreti, account, GitHub, percorsi dei progetti | `Kv`; `Kg` per il controllo dei commit | 2 min | sì; il PC non è pronto finché una riga resta `[ ]`, salvo il caso qui sotto |
 
 La voce `P` stampa questa sequenza con lo stato di ogni passo, così non si perde il conto fra i due riavvii. Distingue tre cose: `[x]` fatto, `[ ]` da fare, `[?]` **non verificabile da qui** - l'immagine Veeam resta sempre `[?]`, perché nessuno script può sapere se l'hai fatta.
 
 Il passo 13 non è automatizzabile **per costruzione**: il paletto 5 vieta i segreti nel repository, quindi non c'è niente da ripristinare da solo. `docs/03`, `04` e `10` dicono dove sono custoditi e in che ordine rimetterli.
+
+**Se hai soltanto il clone da GitHub**, mancano pezzi che nel repository pubblico non ci sono, e `Kv` li segnala. Il template degli agenti va clonato accanto a `windows-status`, nella cartella `template-claude-developing`, dopo aver messo la chiave SSH: è un repository privato del proprietario. Prima si installa Claude Code con `irm https://claude.ai/install.ps1 | iex` e in un terminale nuovo si prova `claude --version`; poi, dalla cartella `windows-status`, si lancia `.\scripts\Agenti.ps1 installa`, che installa anche Codex. Le note private e i due elenchi delle identità arrivano solo dal kit di `docs/22` (voce `K` sul PC di partenza) o copiandoli a mano. Senza template ed elenchi restano `[ ]` le righe del template, del programma `codex`, degli account, dei comandi brevi, del controllo dei commit e della risposta di GitHub: chi usa solo la catena di pulizia può ignorarle. La strada più breve per una postazione completa è il kit.
 
 ---
 

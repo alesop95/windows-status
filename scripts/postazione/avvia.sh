@@ -36,7 +36,7 @@ if [ "$1" = installa ]; then
         for c in node npm npx; do ln -sfn "$HOME/.local/$nome/bin/$c" "$HOME/.local/bin/$c"; done
         rm -r "$tmp"
     fi
-    command -v gitleaks >/dev/null || echo "gitleaks assente: chiudi ferma i commit finche' non c'e'. Pacchetto della distribuzione o https://github.com/gitleaks/gitleaks/releases"
+    command -v gitleaks >/dev/null || echo "gitleaks assente: chiudi ferma i commit finche' non c'e'. Serve la 8.19 o successiva, da https://github.com/gitleaks/gitleaks/releases in ~/.local/bin: il pacchetto di Debian e Ubuntu e' piu' vecchio e non funziona."
     command -v code >/dev/null || echo "VS Code assente: https://code.visualstudio.com/docs/setup/linux (il resto procede)."
 fi
 exec python3 -B "$qui/postazione.py" "$@"

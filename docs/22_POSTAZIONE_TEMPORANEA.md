@@ -17,7 +17,7 @@ cd "E:/windows-status"
 python scripts/postazione/postazione.py esporta --kit J:/kit-postazione
 ```
 
-Per portare anche gli altri progetti serve lo snapshot di `sync-dev` sullo stesso disco. Se si vuole il rientro guidato lo si prenota con `Rientro-Sviluppo.ps1 -Azione Prenota` e si aspetta il messaggio «Base di rientro pronta». Vanno poi verificati due accessi che da fuori possono mancare: le caselle che ricevono i codici di login degli account e il secondo fattore di GitHub.
+Per portare anche gli altri progetti serve lo snapshot di `sync-dev` sullo stesso disco. Se si vuole il rientro guidato lo si prenota da `sync-dev` con `Rientro-Sviluppo.ps1 -Azione Prenota` prima di lanciare il backup, e si aspetta il messaggio «Base di rientro pronta»: senza prenotazione quel messaggio non compare. La conferma è `Rientro-Sviluppo.ps1 -Azione Stato`, che deve dire `Base pronta: True`. Il kit si crea dopo il backup: se fosse più vecchio, al ritorno questo progetto e il template annullerebbero le modifiche fatte fra i due, e `riporta` in quel caso si rifiuta. Vanno poi verificati due accessi che da fuori possono mancare: le caselle che ricevono i codici di login degli account e il secondo fattore di GitHub.
 
 ## Prima di tutto: Claude e Claude Code
 
@@ -104,6 +104,12 @@ I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni pro
 | il digest di Win11Debloat non tornava, per i fine riga convertiti da Git | clone senza conversione, `.gitattributes`, una prova |
 | lo snellimento proponeva di spegnere l'audio del portatile | voci audio protette nella catena, una prova |
 | il controllo di anonimizzazione dichiarava pulito senza aver letto file | esce con 2 se non legge niente, una prova |
+| un solo file con percorso oltre 260 caratteri fermava la copia dei progetti e tutto ciò che segue | percorsi estesi, e un progetto che fallisce non ferma gli altri; una prova |
+| al ritorno i file che il kit non porta sarebbero risultati cancellati | `riporta` li riprende dallo snapshot e rifiuta un kit più vecchio dello snapshot; prove su elenchi, maiuscole e date |
+| `riporta` si fermava a metà su un nome sbagliato, e il comando aveva la lettera del disco di qui | controllo di tutti i nomi prima di copiare; comando che trova il disco, provato in PowerShell |
+| `Kc` e `Kr` guardavano `C:\sviluppo` anche con i progetti altrove | il menu passa la cartella accanto al repository, una prova |
+| RemoveWindowsAI non partiva con il profilo d'esempio o con aggiornamenti in sospeso, e nessuno strumento partiva da una cartella con spazi: risultavano eseguiti | opzioni e percorso passati in modo corretto, un codice di uscita di errore o un aggiornamento in sospeso fermano la catena e danno il comando di ripresa; una prova con uno strumento finto |
+| il gitleaks di Debian e Ubuntu esce senza controllare e valeva come pulito | il controllo si ferma e chiede la 8.19, una prova |
 | gli script portavano percorsi e utente della prima macchina | una prova che cerca valori fissi negli script |
 
 Un errore nuovo si chiude nello stesso modo: una riga qui, e un controllo che lo fa emergere da solo.
@@ -127,7 +133,11 @@ Su un PC che contiene già dati si aggiunge `-Passi SNAPSHOT,PARACADUTE,DEBLOAT,
 powershell -ExecutionPolicy Bypass -File J:\kit-postazione\avvia.ps1 riporta --progetti my-cv
 ```
 
-I progetti vanno in `rientro-casa` sul disco, mai sopra lo snapshot: la copia di partenza serve intatta per il confronto a tre versioni. Sul PC di partenza si esegue il comando `Rientro-Sviluppo.ps1 -Azione Anteprima` che viene stampato, poi lo stesso con `Importa`. Nel frattempo gli stessi progetti non si toccano sul PC di partenza, nemmeno con un commit: due storie git divergenti fermano l'importazione. Se il lavoro è stato pubblicato su GitHub e non ci sono file privati cambiati, basta un `git pull`.
+I progetti vanno in `rientro-casa` sul disco, mai sopra lo snapshot: la copia di partenza serve intatta per il confronto a tre versioni. Sul PC di partenza, da `sync-dev`, si esegue il comando `Rientro-Sviluppo.ps1 -Azione Anteprima` che viene stampato e salvato in `rientro-casa/COMANDO-RIENTRO.txt`, poi lo stesso con `Importa`; il comando cerca la cartella su tutti i dischi, perché la lettera cambia da un PC all'altro. Nel frattempo gli stessi progetti non si toccano sul PC di partenza, nemmeno con un commit: due storie git divergenti fermano l'importazione. Se il lavoro è stato pubblicato su GitHub e non ci sono file privati cambiati, basta un `git pull`.
+
+Questo progetto e il template viaggiano nel kit senza snapshot, archivi privati e credenziali. Al ritorno `riporta` li riprende dallo snapshot sul disco, altrimenti il rientro li leggerebbe come cancellati e li toglierebbe dal PC di partenza; senza snapshot si rifiuta e indica git.
+
+Se il kit è stato cancellato, la voce `K` lo ricrea sullo stesso disco; la data che conta per il controllo resta quella del kit da cui il PC è stato installato, conservata accanto ai progetti. Se invece i progetti si trovano già sul disco, perché si è lavorato lì sopra, il kit non serve: si passa la loro cartella a `-CartellaLavoro`.
 
 Finito il periodo, sulla macchina temporanea si esce da ogni account e su GitHub si toglie la sua chiave.
 

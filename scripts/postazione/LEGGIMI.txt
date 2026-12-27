@@ -8,6 +8,7 @@ SUL PC NUOVO, WINDOWS
   1. Collega il disco e fai doppio clic su INSTALLA.cmd in questa cartella.
      Non usare "Esegui come amministratore".
   2. Rispondi SI (maiuscolo) a ogni passo che vuoi eseguire.
+     Se chiede una passphrase per la chiave, premi Invio due volte.
   3. Quando mostra una chiave, copiala in GitHub: Settings, SSH and GPG keys,
      New SSH key. Poi premi Invio.
   4. Alla domanda sugli altri progetti scrivi i nomi, separati da virgola.
@@ -19,6 +20,9 @@ SUL PC NUOVO, WINDOWS
 SUL PC NUOVO, LINUX
   Da questa cartella:   bash avvia.sh
   Poi i passi da 2 a 5.
+
+  Se gitleaks manca, prendi la versione 8.19 o successiva da
+  https://github.com/gitleaks/gitleaks/releases
 
 DOVE TROVI I PROGETTI
   Windows: C:\sviluppo, visibile anche come E: se la lettera è libera.
@@ -37,6 +41,12 @@ DOPO, DAL MENU DEL PROGETTO (.\Avvia.ps1, solo Windows)
   Su Linux, da questa cartella: bash avvia.sh verifica
                                 bash avvia.sh copia --progetti NOME
                                 bash avvia.sh riporta --progetti NOME
+
+AL RITORNO
+  Kr scrive sul disco rientro-casa\COMANDO-RIENTRO.txt: sul PC di partenza
+  copia quel comando in PowerShell, dalla cartella sync-dev.
+  Mostra soltanto che cosa cambierebbe. Se non ci sono conflitti, rilancialo
+  con Importa al posto di Anteprima: solo allora i file arrivano.
 
 SE QUALCOSA SI FERMA
   Rilancia INSTALLA.cmd: i progetti già copiati non vengono toccati.

@@ -149,3 +149,19 @@ Nello stesso file il ciclo dei passi salta anche `*/segreti`, già fatto. Esiti 
 ## L-033 - 2026-12-25 - La raccolta delle lezioni non trova i progetti su una macchina diversa
 
 `lezioni-template.py raccogli` legge i progetti dai percorsi assoluti di `_notes/allineamento/registro.json`. Sul portatile quei percorsi non esistono: 45 progetti locali su 45 non letti e «lezioni aperte verso il template: 0», mentre le stesse cartelle stanno accanto al template con le loro lezioni aperte. Un progetto che manca al percorso registrato va cercato per nome accanto al template e sotto le radici di `radici.txt`, verificando che sia un progetto istanziato, e l'avviso di apertura non presenta uno zero quando non ha letto nessuno. Finché non è corretto, da una macchina diversa le lezioni si leggono aprendo a mano `.claude/memory/lezioni-template.md` del progetto.
+
+## L-034 - 2026-12-27 - Un gitleaks troppo vecchio vale come pulito
+
+Il presidio usa il sottocomando `git` di gitleaks, nato nella 8.19. I pacchetti di Debian e Ubuntu portano la 8.16, che risponde con uscita 1 senza cercare niente, e 1 è anche l'uscita normale con riscontri: senza rapporto il controllo diceva «nessun segreto». La correzione in corso nel template, che si ferma con uscita 1 e nessun dato, copre il caso, ma va tolto anche il rapporto precedente prima della corsa, e il messaggio deve dire che serve la 8.19. Restano due punti: `--programma` guarda solo la presenza e non la versione, e il messaggio di programma assente consiglia su Linux il pacchetto della distribuzione, cioè proprio quello che non funziona. Copia corretta in `tools/presidio-segreti.py` di questo progetto, con una prova in `tests/test_postazione.py`.
+
+## L-035 - 2026-12-27 - Una copia ridotta che torna indietro sembra una cancellazione
+
+Un kit che esclude file privati, archivi e credenziali produce una copia di lavoro incompleta. Se al ritorno quella copia si confronta con la base completa, ogni file escluso risulta cancellato a casa e l'importazione lo toglierebbe dalla macchina di partenza: 943 file nel solo progetto misurato, con zero conflitti segnalati. Chi esclude all'andata deve usare lo stesso elenco al ritorno, per rimettere ciò che non ha portato oppure per rifiutarsi. La prova confronta i due elenchi dopo un giro completo, non le due metà separate. Conta anche l'ordine: una copia di lavoro presa prima della base del confronto riporta indietro ciò che è cambiato fra le due, quindi si controllano le date.
+
+## L-036 - 2026-12-27 - Un passo eseguito si dichiara dal codice di uscita, non dal fatto di averlo lanciato
+
+Due passi della catena lanciavano uno strumento esterno, ne stampavano il codice di uscita e dichiaravano comunque il passo eseguito. Con il profilo d'esempio uno dei due non era mai partito: `powershell -File` consegna un elenco separato da virgole come una parola sola, e il parametro la rifiuta; da una cartella con spazi non partiva nessuno dei due. Si prova con uno strumento finto che ha gli stessi parametri di quello vero, in una cartella con spazi e apostrofo, e con un caso che deve fallire.
+
+## L-037 - 2026-12-27 - Gli strumenti su Windows si fermano sui percorsi oltre 260 caratteri
+
+Di serie Windows non apre un percorso oltre 260 caratteri, ma lo elenca: `shutil.copytree` e `shutil.rmtree` partono, lavorano a lungo e cadono a metà. È successo alla copia dei progetti del kit e a `pulisci-scratchpad.py`, che ha lasciato sul disco cartelle di prova con dentro copie di archivi e si è potuto usare solo accorciando prima i percorsi a mano. Chi percorre cartelle altrui aggiunge su Windows il prefisso esteso (`\\?\` più percorso assoluto, esclusi i percorsi di rete) dopo la validazione del percorso, e lo prova con un file oltre il limite. Funzione pronta: `lungo` in `scripts/postazione/postazione.py` di questo progetto.

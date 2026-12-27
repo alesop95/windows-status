@@ -161,6 +161,7 @@ def gitleaks(radice: Path, storia: bool, programma: str) -> tuple[int, list[dict
     cmd += ["--gitleaks-ignore-path", str(radice / IGNORA_GITLEAKS if (radice / IGNORA_GITLEAKS).is_file() else PRIV)]
     cmd.append(str(radice))
     ambiente = {k: v for k, v in os.environ.items() if k not in ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML")}
+    rapporto.unlink(missing_ok=True)
     p = subprocess.run(cmd, capture_output=True, env=ambiente, cwd=str(radice))
     if p.returncode not in (0, 1):
         raise SystemExit("presidio-segreti: gitleaks ha risposto %d: %s" % (
@@ -169,6 +170,9 @@ def gitleaks(radice: Path, storia: bool, programma: str) -> tuple[int, list[dict
         dati = json.loads(rapporto.read_text(encoding="utf-8") or "[]")
     except (OSError, ValueError):
         dati = []
+    if p.returncode == 1 and not dati:
+        raise SystemExit("presidio-segreti: gitleaks non ha controllato niente. Serve la versione 8.19 o successiva:"
+                         " le precedenti, come nel pacchetto di Debian e Ubuntu, non hanno il comando usato qui.")
     return p.returncode, dati
 
 
@@ -176,7 +180,7 @@ def esegui(radice: Path, storia: bool, programma_esplicito: str | None = None) -
     programma = trova_gitleaks(programma_esplicito)
     if not programma:
         print("presidio-segreti: gitleaks non trovato. Installarlo (Windows: winget install Gitleaks.Gitleaks;"
-              " macOS: brew install gitleaks; Linux: il pacchetto della distribuzione o il rilascio su GitHub)"
+              " macOS: brew install gitleaks; Linux: il rilascio 8.19 o successivo da GitHub, il pacchetto di Debian e Ubuntu è troppo vecchio)"
               " e riaprire il terminale. Senza il programma il commit si ferma.")
         return 2
     _, dati = gitleaks(radice, storia, programma)
@@ -270,6 +274,9 @@ def main(argv: list[str]) -> int:
     if "--programma" in argv:
         p = trova_gitleaks()
         print("presidio-segreti: gitleaks %s" % ("presente" if p else "ASSENTE: winget install Gitleaks.Gitleaks"))
+        if p and subprocess.run([p, "git", "--help"], capture_output=True).returncode:
+            print("presidio-segreti: gitleaks è troppo vecchio, serve la versione 8.19 o successiva")
+            return 2
         return 0 if p else 2
     if "--stage" in argv or "--storia" in argv:
         return esegui(radice.resolve(), "--storia" in argv)

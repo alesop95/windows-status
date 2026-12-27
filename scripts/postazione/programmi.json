@@ -3,7 +3,7 @@
   "base": [
     { "comando": "python", "winget": "Python.Python.3.13", "serve": "strumenti del progetto e controlli" },
     { "comando": "git", "winget": "Git.Git", "serve": "versionamento" },
-    { "comando": "gitleaks", "winget": "Gitleaks.Gitleaks", "serve": "ricerca di password e chiavi prima di ogni commit" },
+    { "comando": "gitleaks", "winget": "Gitleaks.Gitleaks", "linux": "rilascio 8.19 o successivo da https://github.com/gitleaks/gitleaks/releases in ~/.local/bin; il pacchetto di Debian e Ubuntu e' troppo vecchio", "serve": "ricerca di password e chiavi prima di ogni commit" },
     { "comando": "node", "winget": "OpenJS.NodeJS.LTS", "serve": "Claude Code, Codex e progetti web" },
     { "comando": "code", "winget": "Microsoft.VisualStudioCode", "serve": "editor" },
     { "comando": "gh", "winget": "GitHub.cli", "serve": "GitHub da terminale" },

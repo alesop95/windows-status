@@ -1,5 +1,25 @@
 # Work-log
 
+## 27/12/2026 - Il percorso per una macchina nuova provato da capo
+
+**Template:** L-034, L-035, L-036, L-037
+
+Il proprietario ha confrontato il foglio stampato prima del viaggio con lo stato attuale: il kit di allora è stato cancellato, e chiede solo che il percorso funzioni per le prossime macchine. Il codice che lo crea c'è. Un kit di prova, creato su questo PC in poco meno di due minuti, è stato estratto in una casa finta senza lanciare installatori: stessa revisione e stesso stato git dell'originale, quattro file di prove su quattro verdi dalla copia, controllo di anonimizzazione pulito.
+
+Quattro revisori hanno ripercorso Windows con kit, Linux con kit, percorso senza kit e ritorno, e altri quattro hanno cercato di smentirli: 18 rilievi confermati, 17 distinti. I più gravi: un file con percorso oltre 260 caratteri fermava la copia dei progetti, e succede in quattro progetti di oggi; al ritorno i file privati che il kit non porta sarebbero stati tolti dalla macchina di partenza, 943 nel solo windows-status; RemoveWindowsAI non partiva con il profilo d'esempio e nessuno dei due strumenti partiva da una cartella con spazi, ma risultavano eseguiti; con il gitleaks di Debian e Ubuntu il controllo dei segreti diceva pulito senza controllare; `Kc` e `Kr` guardavano sempre `C:/sviluppo`; la guida partiva da `git clone` su un PC senza git; il foglio non diceva di creare il kit né di prenotare il ritorno.
+
+Corretti tutti, con prove nuove dove il difetto era nel codice, e tabella aggiornata in `docs/22`. Misura dopo la correzione sui dati di questo PC, `.git` e cartelle rigenerabili escluse: file che risulterebbero cancellati al ritorno 0 su 2008 per windows-status e 0 su 9598 per il template. Aggiornato e ristampato il foglio privato. Non provati: installazione su un Windows o un Linux vergine, strumenti esterni veri, importazione vera con `Rientro-Sviluppo.ps1`.
+
+La revisione delle correzioni ha trovato altri dieci difetti, corretti con prove dove erano nel codice. I due che contano: il kit va creato dopo il backup e non prima, altrimenti al ritorno annulla le modifiche fatte fra i due, e `riporta` ora lo rifiuta; il comando del rientro, senza il disco collegato, avrebbe dichiarato riuscita un'importazione vuota, e ora si ferma. Uno strumento esterno che esce con errore ferma la catena, invece di passare per eseguito o per mai partito.
+
+La verifica finale ha rifatto il giro completo con dati finti e la logica vera di `sync-dev`: il piano del ritorno contiene solo le sette modifiche fatte e nessun conflitto. Ha trovato altri cinque difetti di questo progetto, corretti: RemoveWindowsAI rinuncia con uscita 0 se ci sono aggiornamenti in sospeso, quindi la catena ora li cerca prima; il messaggio di errore non diceva come riprendere; `.ruff_cache` era scartata qui e non dal backup, e al ritorno sarebbe risultata cancellata; ricreare il kit ne azzerava la data; la guida non diceva come installare Claude Code.
+
+Resta aperto un difetto in `sync-dev`, non toccato perché è un altro progetto: `rientro-sviluppo.py` non legge i percorsi oltre 260 caratteri. Basta un file così in un progetto qualsiasi e la base di rientro non si registra per nessuno. Riprodotto con dati finti su un PC con i percorsi lunghi disattivati; i progetti di oggi hanno 24 voci di quel tipo. Finché non è corretto il ritorno si fa con git.
+
+WSL non è installato su questo PC. Uno dei revisori ha chiamato `wsl.exe` per saperlo; il proprietario segnala che richiede l'amministratore, quindi le prove su Linux si fanno solo da un terminale che apre lui, e un agente non lancia `wsl.exe` per esplorare.
+
+Schede rilette: STACK.md: verificata, nessun cambio. current-work.md: verificata, nessun cambio. deployment.md: verificata, nessun cambio. design-and-security.md: verificata, nessun cambio. dev-testing.md: verificata, nessun cambio. roadmap.md: verificata, nessun cambio.
+
 ## 25/12/2026 - La preparazione di un PC nuovo diventa verificabile
 
 Una sessione di un altro progetto ha trovato che sul portatile mancava gitleaks, dato per installato dal documento 09. Quel documento descrive la postazione principale, e nessun installatore conteneva gitleaks. Cercando il motivo sono emerse due falle più larghe. La verifica della postazione girava soltanto dal kit, e il portatile era stato preparato senza kit, quindi nessuno ne aveva controllato il risultato. `chiudi` cerca i controlli solo in `tools/` e `scripts/`: il presidio dei segreti stava soltanto fra i modelli, veniva saltato senza avviso, e la riga «Controlli verdi» non lo comprendeva. I commit 35b43f7 e d402c2a, fatti in quella condizione, sono stati riletti con gitleaks 8.30.1 senza riscontri.

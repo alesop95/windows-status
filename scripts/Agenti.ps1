@@ -78,9 +78,11 @@ if (-not $Template) { $Template = Join-Path $progetti 'template-claude-developin
 # =============================================================================
 #  Alle due lettere si aggiunge la cartella dei progetti di questa macchina, con le
 #  barre in avanti come in .claude.json: su un altro PC puo' stare dovunque.
-$prefissiImpostazioni = @('D:', 'E:')
+#  $env:SystemDrive/sviluppo c'e' sempre: con la lettera del kit questo script gira da E:\,
+#  ma si lavora anche dal percorso vero, e la pulizia ne cancellerebbe la fiducia ogni volta.
+$prefissiImpostazioni = @('D:', 'E:', "$env:SystemDrive/sviluppo")
 $cartella = $progetti.Replace('\', '/').TrimEnd('/')
-if ($prefissiImpostazioni -notcontains $cartella.Substring(0, [Math]::Min(2, $cartella.Length))) { $prefissiImpostazioni += $cartella }
+if ($prefissiImpostazioni -notcontains $cartella -and $prefissiImpostazioni -notcontains $cartella.Substring(0, [Math]::Min(2, $cartella.Length))) { $prefissiImpostazioni += $cartella }
 
 $pacchetto = Join-Path $Template '.claude\templates\agenti-terminale\tools'
 if (-not (Test-Path -LiteralPath $pacchetto)) {

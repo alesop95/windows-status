@@ -495,6 +495,21 @@ function Passo-Applicativi {
     }
 }
 
+function Get-Ripresa {
+    # Dal passo indicato in poi e senza SNAPSHOT: una seconda fotografia iniziale nasconderebbe l'AI tolta.
+    param([string]$Da)
+    '.\scripts\Prima-Installazione.ps1 -Applica -Passi ' +
+        (@($Passi | Where-Object { $TUTTI.IndexOf($_.ToUpper()) -ge $TUTTI.IndexOf($Da) }) -join ',')
+}
+
+function Test-AggiornamentiInCorso {
+    # Le condizioni in cui RemoveWindowsAI rinuncia uscendo con 0, cioe' come se avesse finito.
+    foreach ($k in 'Component Based Servicing\RebootPending', 'WindowsUpdate\Auto Update\RebootRequired') {
+        if (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\$k") { return $true }
+    }
+    try { return [bool](New-Object -ComObject Microsoft.Update.Installer).IsBusy } catch { return $false }
+}
+
 function Passo-AI {
     param([string]$Ingresso)
     Titolo 'AI - RemoveWindowsAI (passo senza ritorno)'
@@ -505,15 +520,24 @@ function Passo-AI {
     Avviso 'Si esegue con Windows PowerShell 5.1: PowerShell 7 non e'' supportato.'
     if ($OpzioniAI) { Info "opzioni: $($OpzioniAI -join ' ')" } else { Info 'nessuna opzione: parte la sua interfaccia' }
 
+    if (Test-AggiornamentiInCorso) {
+        throw "Windows Update sta lavorando o aspetta un riavvio, e RemoveWindowsAI in questo caso non fa niente. Finisci gli aggiornamenti, riavvia e riprendi con:  $(Get-Ripresa 'AI')"
+    }
+
     if (-not (Conferma 'Eseguo RemoveWindowsAI adesso?')) { Avviso 'passo AI saltato'; return $false }
 
     # -backupMode lo mette sempre la catena: esporta le chiavi dei servizi che
     # cancella e crea un punto di ripristino. Costa pochi secondi, e senza di
     # esso anche la parte reversibile dello strumento non lo sarebbe piu'.
-    $arg = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$Ingresso,'-backupMode')
-    if ($OpzioniAI) { $arg += $OpzioniAI }
+    # -Command e non -File: con -File un elenco separato da virgole arriva come una parola sola e lo strumento lo rifiuta.
+    $arg = '-NoProfile -ExecutionPolicy Bypass -Command "& ''{0}'' -backupMode {1}; if ($?) {{ exit 0 }} else {{ exit 1 }}"' -f
+        $Ingresso.Replace("'", "''"), ($OpzioniAI -join ' ')
     $p = Start-Process -FilePath $PS51 -ArgumentList $arg -Wait -PassThru -Verb RunAs
     Info "RemoveWindowsAI terminato con codice $($p.ExitCode)"
+    if ($p.ExitCode -ne 0) {
+        # Non si sa se non e' partito o se si e' fermato a meta': la catena non prosegue alla cieca.
+        throw "RemoveWindowsAI uscito con codice $($p.ExitCode): puo' non essere partito, oppure aver modificato il sistema in parte. Annotalo nel changelog, riavvia e riprendi con:  $(Get-Ripresa 'AI')"
+    }
     return $true
 }
 
@@ -530,10 +554,14 @@ function Passo-Debloat {
 
     if (-not (Conferma 'Eseguo Win11Debloat adesso?')) { Avviso 'passo DEBLOAT saltato'; return $false }
 
-    $arg = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$Ingresso)
+    $arg = @('-NoProfile','-ExecutionPolicy','Bypass','-File',"`"$Ingresso`"")
     if ($OpzioniDebloat) { $arg += $OpzioniDebloat }
     $p = Start-Process -FilePath $PS51 -ArgumentList $arg -Wait -PassThru -Verb RunAs
     Info "Win11Debloat terminato con codice $($p.ExitCode)"
+    if ($p.ExitCode -ne 0) {
+        # Non si sa se non e' partito o se si e' fermato a meta': la catena non prosegue alla cieca.
+        throw "Win11Debloat uscito con codice $($p.ExitCode): puo' non essere partito, oppure aver modificato il sistema in parte. Annotalo nel changelog, riavvia e riprendi con:  $(Get-Ripresa 'DEBLOAT')"
+    }
     return $true
 }
 
@@ -732,7 +760,7 @@ function Passo-Supporti {
     }
     if ($voci | Where-Object { $_ }) {
         Info 'Un disco non collegato adesso si sistema dopo: collegalo e rilancia'
-        Info '  .\Prima-Installazione.ps1 -Applica -Passi SUPPORTI -SenzaSnapshot'
+        Info '  .\scripts\Prima-Installazione.ps1 -Applica -Passi SUPPORTI -SenzaSnapshot'
     }
     return ($fatti -gt 0)
 }
@@ -993,7 +1021,7 @@ if ($Passi -contains 'AI') {
         # Tutto cio' che segue, e niente di gia' fatto: una seconda fotografia iniziale nasconderebbe l'AI tolta.
         $dopo  = @($Passi | Where-Object { $TUTTI.IndexOf($_.ToUpper()) -gt $TUTTI.IndexOf('AI') })
         if (-not $dopo) { Info 'poi non resta nessun passo fra quelli chiesti'; return }
-        Info   "poi riprendi con:  .\Prima-Installazione.ps1 -Applica -Passi $($dopo -join ',')"
+        Info   "poi riprendi con:  .\scripts\Prima-Installazione.ps1 -Applica -Passi $($dopo -join ',')"
         if ($dopo.Count -eq $TUTTI.Count - $TUTTI.IndexOf('AI') - 1) { Info 'oppure con la voce 9b di Avvia.ps1, che fa lo stesso' }
         if (-not (Conferma 'Hai gia'' riavviato e vuoi proseguire adesso lo stesso?')) {
             Info 'catena sospesa al punto giusto'

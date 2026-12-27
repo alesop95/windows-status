@@ -70,13 +70,20 @@ Info "cartella: $Dest"
 $progetto = Join-Path $Dest 'windows-status'
 Info 'copio il progetto (senza cronologia git, snapshots e note private)'
 $esclusiDir  = @('.git', 'snapshots', '_notes')
-$esclusiFile = @('CLAUDE.local.md', 'profilo.json')
+$esclusiFile = @('CLAUDE.local.md', 'profilo.json', '*.compilata.md', 'baseline-eccezioni.json', 'settings.local.json')
 
 & robocopy.exe $Radice $progetto /E /NFL /NDL /NJH /NJS /NC /NS /NP `
     /XD @esclusiDir /XF @esclusiFile | Out-Null
 # robocopy usa i codici di uscita come maschera di bit: sotto 8 e' successo.
 if ($LASTEXITCODE -ge 8) { throw "robocopy non riuscito (codice $LASTEXITCODE)" }
 $LASTEXITCODE = 0
+# robocopy non toglie cio' che una preparazione precedente aveva copiato. Si segnala e non si
+# cancella: un profilo.json potrebbe essere stato compilato direttamente sulla chiavetta.
+$vecchi = @(Get-ChildItem $progetto -Recurse -Force -File -Include $esclusiFile | Where-Object { -not ($ConProfilo -and $_.Name -eq 'profilo.json') })
+if ($vecchi) {
+    Avviso "sulla chiavetta ci sono gia' file con dati di una macchina: toglili se la dai ad altri"
+    $vecchi | ForEach-Object { Info $_.FullName }
+}
 Ok "progetto copiato ($(@(Get-ChildItem $progetto -Recurse -File).Count) file)"
 
 # --- 2. gli strumenti di terze parti -----------------------------------------

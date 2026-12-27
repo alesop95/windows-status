@@ -12,6 +12,7 @@
 Le credenziali non si esportano mai: ogni account rifa' il proprio login.
 """
 import argparse
+import datetime
 import json
 import os
 from pathlib import Path
@@ -31,7 +32,7 @@ CHIAVI = ('model', 'theme', 'effortLevel', 'enabledPlugins', 'extraKnownMarketpl
 NON_VSCODE = ('kilo-code.', 'security.allowedUNCHosts', 'remote.SSH.remotePlatform',
               'python.defaultInterpreterPath')
 RIGENERABILI = {'node_modules', '.pnpm-store', '__pycache__', '.venv', 'venv', '.pytest_cache',
-                '.ruff_cache', '.next', '.turbo', '.cache'}
+                '.next', '.turbo', '.cache'}
 CREDENZIALI = re.compile(r'^(\.credentials\.json|auth\.json|\.claude\.json|\.env(?!.*example)(\..+)?'
                          r'|id_(rsa|ecdsa|ed25519)\w*|.*\.(pem|pfx|key))$', re.I)
 SEGRETO = re.compile(r'sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}'
@@ -120,6 +121,9 @@ def salta_template(r):
     return r.startswith('_notes/') and not ammesso
 
 
+SALTA = dict(zip(BASE, (salta_stato, salta_template)))
+
+
 def esporta(a):
     kit, conf = a.kit, a.kit / 'conf'
     if kit.exists() and any(kit.iterdir()) and not (kit / 'postazione.py').exists():
@@ -193,7 +197,7 @@ def esporta(a):
         raise SystemExit('FERMO, possibili segreti: configurazione rimossa dal kit. ' + ', '.join(trovati))
 
     (kit / 'progetti').mkdir(exist_ok=True)
-    for nome, salta in zip(BASE, (salta_stato, salta_template)):
+    for nome, salta in SALTA.items():
         archivio = kit / 'progetti' / f'{nome}.zip'
         parziale = archivio.with_suffix('.parziale')
         esclusi, illeggibili = comprimi(a.radice / nome, parziale, salta)
@@ -207,7 +211,7 @@ def esporta(a):
             if voci:
                 print(f'    {titolo}: {len(voci)} - ' + '; '.join(map(str, voci[:5])))
     print(f'  VS Code: {len(estensioni)} estensioni; Claude {account["claude"]}, Codex {account["codex"]}; {len(repo)} repo')
-    print(f'Kit pronto in {kit}')
+    print(f'Kit pronto in {kit}\nSe dopo questo kit fai un altro backup, ricrealo: per il ritorno deve essere il piu\' recente dei due.')
 
 
 # --- installazione ----------------------------------------------------------
@@ -238,12 +242,21 @@ def togli_sola_lettura(funzione, percorso, _):
     funzione(percorso)
 
 
-def copia_albero(src, dst):
+def lungo(p):
+    """Su Windows, di serie, un percorso oltre 260 caratteri si apre solo con questo prefisso."""
+    p = os.path.abspath(p)
+    return Path('\\\\?\\' + p if WIN and not p.startswith('\\\\') else p)
+
+
+def copia_albero(src, dst, completa=None):
     """Copia intera o niente: una copia interrotta non lascia una cartella che sembra buona."""
+    src, dst = lungo(src), lungo(dst)
     parziale = dst.with_name(dst.name + '.parziale')
     if parziale.exists():
         shutil.rmtree(parziale, onerror=togli_sola_lettura)
     shutil.copytree(src, parziale, ignore=shutil.ignore_patterns(*RIGENERABILI), symlinks=True)
+    if completa:
+        completa(parziale)
     parziale.rename(dst)
 
 
@@ -265,11 +278,14 @@ def copia(a, m):
             print(f'  {nome}: gia\' presente, non toccato')
         elif origine and (origine / nome).is_dir():
             print(f'  {nome}: copio da {origine}')
-            copia_albero(origine / nome, dst)
+            try:
+                copia_albero(origine / nome, dst)
+            except OSError as e:
+                print(f'  {nome}: copia NON riuscita, proseguo con gli altri. {str(e)[:300]}')
         elif nome in m['repo']:
             r = m['repo'][nome]
             print(f'  {nome}: clono da GitHub (senza i file privati)')
-            if esegui('git', 'clone', r['url'], dst).returncode:
+            if esegui('git', 'clone', '-c', 'core.longpaths=true', r['url'], dst).returncode:
                 print(f'  {nome}: clone NON riuscito')
                 continue
             for chiave, valore in (('user.name', r['nome']), ('user.email', r['email'])):
@@ -285,13 +301,20 @@ def estrai_base(dest):
             print(f'  {nome}: gia\' presente, non toccato')
             continue
         dest.mkdir(parents=True, exist_ok=True)
-        attesa = dest / f'.{nome}.parziale'
+        attesa = lungo(dest / f'.{nome}.parziale')
         if attesa.exists():
             shutil.rmtree(attesa, onerror=togli_sola_lettura)
         with zipfile.ZipFile(QUI / 'progetti' / f'{nome}.zip') as z:
             z.extractall(attesa)
-        (attesa / nome).rename(dest / nome)
+        if not WIN:  # lo zip nasce su Windows e non registra il permesso: git salterebbe questi controlli
+            for g in (attesa / nome / '.githooks').glob('*'):
+                g.chmod(0o755)
+        (attesa / nome).rename(lungo(dest / nome))
         attesa.rmdir()
+        # La data del kit d'origine: se poi viene ricreato qui, quella del suo archivio non dice piu' niente.
+        segno, quando = dest / f'.{nome}.kit', (QUI / 'progetti' / f'{nome}.zip').stat().st_mtime
+        segno.touch()
+        os.utime(segno, (quando, quando))
         print(f'  {nome}: estratto')
 
 
@@ -496,6 +519,8 @@ def configura_ssh():
     ssh.mkdir(mode=0o700, exist_ok=True)
     chiave, config = ssh / 'id_ed25519_personal', ssh / 'config'
     if not chiave.exists():
+        print('\n  Alla domanda sulla passphrase puoi premere Invio due volte. Se ne scegli una, verra\' chiesta\n'
+              '  a ogni push e la verifica finale non potra\' controllare GitHub.')
         esegui('ssh-keygen', '-t', 'ed25519', '-f', chiave, '-C', 'postazione')
     testo = config.read_text(encoding='utf-8') if config.exists() else ''
     if not re.search(r'(?mi)^\s*Host\s+.*\bgithub-personal\b', testo):
@@ -570,7 +595,7 @@ def macchina_senza_kit():
 
 
 def come_installare(p):
-    return f'winget install -e --id {p["winget"]}' if WIN else 'si installa dal gestore di pacchetti'
+    return f'winget install -e --id {p["winget"]}' if WIN else p.get('linux', 'si installa dal gestore di pacchetti')
 
 
 RIFIUTO = 'safe.directory'
@@ -688,21 +713,78 @@ def verifica(a, m):
     return 0 if all(esiti) else 1
 
 
-def riporta(a):
+def rimetti_esclusi(origine, salta):
+    """I file che il kit non porta: senza, il rientro li leggerebbe come cancellati e li toglierebbe."""
+    origine = lungo(origine)
+
+    def completa(copia):
+        for cartella, nomi, file in os.walk(origine):
+            nomi[:] = [n for n in nomi if n not in RIGENERABILI]
+            rel = Path(cartella).relative_to(origine)
+            fuori = rel != Path('.') and any(salta(p.as_posix()) for p in (rel, *rel.parents) if p != Path('.'))
+            for nome in file:
+                dst = copia / rel / nome
+                if (fuori or salta((rel / nome).as_posix()) or CREDENZIALI.match(nome)) and not dst.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(Path(cartella) / nome, dst)
+    return completa
+
+
+def kit_piu_vecchio(destinazione, nome, origine):
+    """Un kit precedente allo snapshot riporterebbe indietro cio' che e' cambiato fra i due."""
+    segno = destinazione / f'.{nome}.kit'
+    archivio = segno if segno.exists() else QUI / 'progetti' / f'{nome}.zip'
+    try:
+        quando = datetime.datetime.strptime(f'{origine.parent.name} {origine.name}', '%Y-%m-%d %H-%M-%S')
+    except ValueError:
+        return False
+    return archivio.exists() and datetime.datetime.fromtimestamp(archivio.stat().st_mtime) < quando
+
+
+def riporta(a, m=None):
     if not a.progetti:
         raise SystemExit('Indica --progetti')
-    uscita = QUI.parent / 'rientro-casa'
+    # Windows accetta il nome con altre maiuscole, i confronti qui sotto no: si usa quello vero.
+    presenti = [p.name for p in a.destinazione.iterdir() if p.is_dir()] if a.destinazione.is_dir() else []
+    veri = {p.casefold(): p for p in presenti}
+    a.progetti = list(dict.fromkeys(n if n in presenti else veri.get(n.casefold(), n) for n in a.progetti))
+    uscita, origine = QUI.parent / 'rientro-casa', snapshot(a.snapshot)
+    # Si controllano tutti i nomi prima di copiarne uno: un errore a meta' lascerebbe il lavoro in sospeso.
+    problemi = []
     for nome in map(nome_valido, a.progetti):
-        src, dst = a.destinazione / nome, uscita / nome
-        if not src.is_dir():
-            raise SystemExit(f'Non trovato: {src}')
-        if dst.exists():
-            raise SystemExit(f'{dst} esiste gia\': rinominala, non la sovrascrivo.')
-        uscita.mkdir(exist_ok=True)
-        copia_albero(src, dst)
-        print(f'  {nome}: copiato in {dst}')
-    print('Sul PC di partenza, da sync-dev:\n  .\\Rientro-Sviluppo.ps1 -Azione Anteprima '
-          f'-CartellaLavoro "{uscita}" -Progetti ' + ', '.join(f"'{p}'" for p in a.progetti))
+        if not (a.destinazione / nome).is_dir():
+            problemi.append(f'Non trovato: {a.destinazione / nome}')
+        if (uscita / nome).exists():
+            problemi.append(f'{uscita / nome} esiste gia\': rinominala, non la sovrascrivo.')
+        if nome in SALTA and not (origine and (origine / nome).is_dir()):
+            problemi.append(f'{nome}: il kit ne porta solo una parte e qui manca lo snapshot per completarlo. '
+                            'Riportalo con git push da qui e git pull di la\'.')
+        elif nome in SALTA and kit_piu_vecchio(a.destinazione, nome, origine):
+            problemi.append(f'{nome}: il kit e\' piu\' vecchio dello snapshot e il rientro annullerebbe le modifiche '
+                            'fatte fra i due. Riportalo con git push da qui e git pull di la\'.')
+    if problemi:
+        raise SystemExit('Non ho copiato niente.\n  ' + '\n  '.join(problemi))
+    uscita.mkdir(exist_ok=True)
+    for nome in a.progetti:
+        copia_albero(a.destinazione / nome, uscita / nome,
+                     rimetti_esclusi(origine / nome, SALTA[nome]) if nome in SALTA else None)
+        print(f'  {nome}: copiato in {uscita / nome}')
+    # Di la' il disco ha un'altra lettera: il comando cerca la cartella su tutti i dischi.
+    disco = uscita.resolve()
+    while not os.path.ismount(disco):
+        disco = disco.parent
+    dentro = uscita.resolve().relative_to(disco).as_posix().replace('/', '\\').replace("'", "''")
+    # Tutti i progetti gia' riportati, non solo questi: dopo Importa quelli rimasti fuori non rientrano piu'.
+    tutti = sorted(p.name for p in uscita.iterdir() if p.is_dir() and p.name in presenti)
+    # Senza la cartella il comando si ferma: un valore vuoto farebbe confrontare lo snapshot con se stesso.
+    comando = ('$c = Get-PSDrive -PSProvider FileSystem | '
+               f"ForEach-Object {{ $_.Root + '{dentro}' }} | Where-Object {{ Test-Path -LiteralPath $_ }} | "
+               "Select-Object -First 1; if (-not $c) { throw 'rientro-casa non trovata: collega il disco' }; "
+               '.\\Rientro-Sviluppo.ps1 -Azione Anteprima -CartellaLavoro $c -Progetti '
+               + ', '.join("'" + p.replace("'", "''") + "'" for p in tutti))
+    scrivi(uscita / 'COMANDO-RIENTRO.txt', comando + '\n')
+    print(f'Sul PC di partenza, da sync-dev, lancia questo comando. E\' salvato in {uscita / "COMANDO-RIENTRO.txt"}\n  {comando}\n'
+          'Mostra soltanto che cosa cambierebbe: i file arrivano rilanciandolo con Importa al posto di Anteprima.')
 
 
 def main():
@@ -725,8 +807,6 @@ def main():
             p.error('esporta richiede --kit')
         a.radice = a.radice or QUI.parents[2]
         return esporta(a)
-    if a.azione == 'riporta':
-        return riporta(a)
     if a.azione == 'gancio':
         return gancio(a.destinazione)
     if a.azione == 'verifica' and not kit:
@@ -739,7 +819,7 @@ def main():
         print(f'Account      Claude {m["account"]["claude"]}, Codex {m["account"]["codex"]}\nRepo noti    {len(m["repo"])}')
         print('Nessuna modifica. Per procedere: installa')
         return 0
-    return {'installa': installa, 'copia': copia, 'verifica': verifica}[a.azione](a, m)
+    return {'installa': installa, 'copia': copia, 'verifica': verifica, 'riporta': riporta}[a.azione](a, m)
 
 
 if __name__ == '__main__':

@@ -17,7 +17,6 @@ spec = importlib.util.spec_from_file_location('postazione', FILE)
 pos = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pos)
 ESEGUI = pos.esegui
-ESEGUI = pos.esegui
 
 
 class PostazioneTests(unittest.TestCase):
@@ -77,9 +76,124 @@ class PostazioneTests(unittest.TestCase):
         self.assertEqual((dest / 'windows-status/a.txt').read_text(), 'lavoro')
         self.assertTrue((dest / 'windows-status/vuota').is_dir())
 
+    def prepara_snapshot(self):
+        """Lo snapshot completo sul disco, con quello che il kit lascia fuori."""
+        s = self.t / 'disco/backup-sviluppo/2026-01-01/10-00-00'
+        for nome, extra in (('windows-status', 'snapshots/pc/software.json'),
+                            ('template-claude-developing', '_notes/archivio/x.md')):
+            for r in ('a.txt', '.env', 'cancellato.txt', extra):
+                (s / nome / r).parent.mkdir(parents=True, exist_ok=True)
+                (s / nome / r).write_text('base', encoding='utf-8')
+        return s
+
+    def test_il_rientro_non_cancella_cio_che_il_kit_non_porta(self):
+        kit, s = self.esporta(), self.prepara_snapshot()
+        with mock.patch.object(pos, 'QUI', kit), contextlib.redirect_stdout(io.StringIO()):
+            pos.estrai_base(self.t / 'casa-nuova')
+            pos.riporta(argparse.Namespace(destinazione=self.t / 'casa-nuova', progetti=list(pos.BASE), snapshot=None))
+        for nome in pos.BASE:
+            tornati = {p.relative_to(self.t / 'disco/rientro-casa' / nome).as_posix()
+                       for p in (self.t / 'disco/rientro-casa' / nome).rglob('*') if p.is_file()}
+            base = {p.relative_to(s / nome).as_posix() for p in (s / nome).rglob('*') if p.is_file()}
+            # Cio' che manca perche' tolto davvero resta tolto; tutto il resto torna.
+            self.assertEqual(base - tornati, {'cancellato.txt'})
+            self.assertEqual((self.t / 'disco/rientro-casa' / nome / 'a.txt').read_text(), 'ciao')
+
+    def test_riporta_controlla_tutto_prima_di_copiare(self):
+        (self.radice / 'uno').mkdir()
+        with mock.patch.object(pos, 'QUI', self.t / 'disco/kit'):
+            with self.assertRaises(SystemExit) as e:
+                pos.riporta(argparse.Namespace(destinazione=self.radice, progetti=['uno', 'duee', 'windows-status'], snapshot=None))
+        self.assertIn('duee', str(e.exception))
+        self.assertIn('git push', str(e.exception))
+        self.assertFalse((self.t / 'disco/rientro-casa').exists())
+
+    @unittest.skipUnless(pos.WIN, 'il comando e\' per PowerShell')
+    def test_il_comando_del_rientro_trova_il_disco_da_solo(self):
+        (self.radice / 'uno').mkdir()
+        (self.t / 'disco').mkdir()
+        with mock.patch.object(pos, 'QUI', self.t / 'disco/kit'), contextlib.redirect_stdout(io.StringIO()):
+            pos.riporta(argparse.Namespace(destinazione=self.radice, progetti=['uno'], snapshot=None))
+        comando = (self.t / 'disco/rientro-casa/COMANDO-RIENTRO.txt').read_text(encoding='utf-8')
+        (self.t / 'Rientro-Sviluppo.ps1').write_text(
+            'param($Azione, $CartellaLavoro, [string[]]$Progetti) "$Azione|$(Test-Path -LiteralPath $CartellaLavoro\\uno)|$Progetti"')
+        def lancia():
+            return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', comando],
+                                  cwd=self.t, capture_output=True, text=True)
+        r = lancia()
+        self.assertEqual(r.stdout.strip(), 'Anteprima|True|uno', r.stderr)
+        (self.t / 'disco/rientro-casa').rename(self.t / 'disco/altrove')
+        r = lancia()
+        self.assertEqual(r.stdout.strip(), '')
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_il_comando_elenca_anche_i_progetti_riportati_prima(self):
+        for n in ('uno', 'due'):
+            (self.radice / n).mkdir()
+        (self.t / 'disco/rientro-casa/vecchio.copia').mkdir(parents=True)
+        with mock.patch.object(pos, 'QUI', self.t / 'disco/kit'), contextlib.redirect_stdout(io.StringIO()):
+            for n in ('uno', 'due'):
+                pos.riporta(argparse.Namespace(destinazione=self.radice, progetti=[n], snapshot=None))
+        self.assertTrue((self.t / 'disco/rientro-casa/COMANDO-RIENTRO.txt').read_text().rstrip().endswith("-Progetti 'due', 'uno'"))
+
+    def test_il_nome_con_altre_maiuscole_resta_protetto(self):
+        kit = self.esporta()
+        self.prepara_snapshot()
+        with mock.patch.object(pos, 'QUI', kit), contextlib.redirect_stdout(io.StringIO()):
+            pos.riporta(argparse.Namespace(destinazione=self.radice, progetti=['Windows-Status'], snapshot=None))
+        self.assertTrue((self.t / 'disco/rientro-casa/windows-status/snapshots/pc/software.json').is_file())
+
+    def test_un_kit_piu_vecchio_dello_snapshot_non_rientra(self):
+        kit, s = self.esporta(), self.prepara_snapshot()
+        s.parent.rename(s.parents[1] / '2999-01-01')
+        with mock.patch.object(pos, 'QUI', kit), self.assertRaises(SystemExit) as e:
+            pos.riporta(argparse.Namespace(destinazione=self.radice, progetti=['windows-status'], snapshot=None))
+        self.assertIn('vecchio', str(e.exception))
+
+    def test_ricreare_il_kit_non_ne_ringiovanisce_la_data(self):
+        kit, dest, s = self.esporta(), self.t / 'casa-nuova', self.prepara_snapshot()
+        archivio = kit / 'progetti/windows-status.zip'
+        pos.os.utime(archivio, (0, 0))
+        with mock.patch.object(pos, 'QUI', kit), contextlib.redirect_stdout(io.StringIO()):
+            pos.estrai_base(dest)
+            pos.os.utime(archivio)
+            self.assertTrue(pos.kit_piu_vecchio(dest, 'windows-status', s))
+            self.assertFalse(pos.kit_piu_vecchio(self.radice, 'windows-status', s))
+
+    @unittest.skipUnless((FILE.parents[3] / 'sync-dev/Config-sync-dev.ps1').is_file(), 'serve sync-dev accanto')
+    def test_cio_che_il_kit_scarta_lo_scarta_anche_il_backup(self):
+        """Una cartella esclusa solo di qui risulterebbe cancellata al ritorno."""
+        testo = (FILE.parents[3] / 'sync-dev/Config-sync-dev.ps1').read_text(encoding='utf-8-sig')
+        esclusi = set(re.findall(r"'([^']+)'", re.search(r'\$ExcludeDirs\s*=\s*@\((.*?)\n\)', testo, re.S)[1]))
+        self.assertEqual(pos.RIGENERABILI - esclusi, set())
+
+    def test_percorsi_lunghi_e_copia_che_fallisce(self):
+        s = self.t / 'disco/backup-sviluppo/2026-01-01/10-00-00'
+        fondo = pos.lungo(s / 'lungo' / ('a' * 120) / ('b' * 120))
+        fondo.mkdir(parents=True)
+        (fondo / 'c.txt').write_text('x')
+        for nome in ('altro', 'rotto'):
+            (s / nome).mkdir()
+        vero = pos.copia_albero
+        a = argparse.Namespace(destinazione=self.t / 'dest', progetti=['rotto', 'lungo', 'altro'], tutti=False, snapshot=s)
+
+        def cade(src, dst):
+            if src.name == 'rotto':
+                raise OSError('guasto di prova')
+            vero(src, dst)
+        self.addCleanup(lambda: pos.shutil.rmtree(pos.lungo(self.t / 'dest'), ignore_errors=True))
+        self.addCleanup(lambda: pos.shutil.rmtree(pos.lungo(s), ignore_errors=True))
+        uscita = io.StringIO()
+        with mock.patch.object(pos, 'copia_albero', cade), contextlib.redirect_stdout(uscita):
+            pos.copia(a, {'repo': {}})
+        self.assertIn('rotto: copia NON riuscita', uscita.getvalue())
+        self.assertTrue(pos.lungo(self.t / 'dest/lungo' / ('a' * 120) / ('b' * 120) / 'c.txt').is_file())
+        self.assertTrue((self.t / 'dest/altro').is_dir())
+
     def test_riporta_non_sovrascrive(self):
         kit = self.esporta()
-        a = argparse.Namespace(destinazione=self.radice, progetti=['windows-status'])
+        self.prepara_snapshot()
+        a = argparse.Namespace(destinazione=self.radice, progetti=['windows-status'], snapshot=None)
         with mock.patch.object(pos, 'QUI', kit):
             pos.riporta(a)
             self.assertTrue((self.t / 'disco/rientro-casa/windows-status/a.txt').exists())
@@ -271,6 +385,28 @@ class PostazioneTests(unittest.TestCase):
     def test_questo_progetto_cerca_i_segreti(self):
         """chiudi esegue solo i controlli in tools/: senza questa copia li salta senza dirlo."""
         self.assertTrue((FILE.parents[2] / 'tools/presidio-segreti.py').is_file())
+
+    def test_un_gitleaks_che_non_controlla_ferma(self):
+        """Il pacchetto di Debian e Ubuntu esce con 1 senza cercare: non deve valere come pulito."""
+        s = importlib.util.spec_from_file_location('presidio', FILE.parents[2] / 'tools/presidio-segreti.py')
+        presidio = importlib.util.module_from_spec(s)
+        s.loader.exec_module(presidio)
+        vecchio = self.t / presidio.PRIVATO / 'gitleaks-stage.json'
+        vecchio.parent.mkdir(parents=True)
+        vecchio.write_text('[]')
+        with mock.patch.object(presidio.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 1, b'', b'')):
+            with self.assertRaises(SystemExit) as e:
+                presidio.gitleaks(self.t, False, 'gitleaks')
+        self.assertIn('8.19', str(e.exception))
+        for uscita, atteso in ((1, 2), (0, 0)):
+            with mock.patch.object(presidio, 'trova_gitleaks', lambda *a: 'gitleaks'), \
+                    mock.patch.object(presidio.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, uscita)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(presidio.main(['--programma']), atteso)
+
+    def test_il_menu_passa_la_cartella_dei_progetti(self):
+        """Kc e Kr lavorano dove sta questo repository, non sempre in C:/sviluppo."""
+        self.assertIn("'--destinazione', (Split-Path -Parent $base)", (FILE.parents[2] / 'Avvia.ps1').read_text(encoding='utf-8-sig'))
 
     def test_settings_con_commenti(self):
         testo = '{\n // nota\n "a": "http://x", /* b */ "c": [1, 2,],\n}'

@@ -73,8 +73,8 @@ $voci = @(
 function Invoke-Kit($azione, [switch]$ConProgetti) {
     $kit = Read-Host 'Cartella del kit (es. J:\kit-postazione)'
     $motore = Join-Path $kit 'postazione.py'
-    if (-not (Test-Path -LiteralPath $motore)) { Write-Host "Qui non c'è un kit: $kit" -ForegroundColor Red; return }
-    $argomenti = @($azione)
+    if (-not (Test-Path -LiteralPath $motore)) { Write-Host "Qui non c'è un kit: $kit. Si ricrea con la voce K sullo stesso disco. Se i progetti stanno già sul disco, per il ritorno il kit non serve: vedi docs/22, Il ritorno." -ForegroundColor Red; return }
+    $argomenti = @($azione, '--destinazione', (Split-Path -Parent $base))
     if ($ConProgetti) {
         $nomi = @((Read-Host 'Nomi dei progetti, separati da virgola') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if (-not $nomi) { Write-Host 'Nessun progetto indicato.'; return }
