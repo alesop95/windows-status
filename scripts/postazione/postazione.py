@@ -611,8 +611,11 @@ def avvisi_progetti(radice):
                 avvisi.append(f'{p.name}: .mcp.json contiene un server mai compilato, che fallisce a ogni avvio')
             if persi:
                 avvisi.append(f'{p.name}: .mcp.json cita percorsi assenti qui: ' + ', '.join(persi))
-        if (p / 'tools/chiudi-sessione.ps1').is_file() and not (
-                (p / 'tools/presidio-segreti.py').is_file() or (p / (hook or '.githooks') / 'pre-commit.d/segreti').is_file()):
+        # chiudi cerca solo in tools/, il passo del pre-commit anche fra i modelli. Chi non ha chiudi conta lo stesso;
+        # nella sorgente dei modelli chiudi li cerca anche li'.
+        if p.name != BASE[1] and not ((p / 'tools/presidio-segreti.py').is_file()
+                or (p / (hook or '.githooks') / 'pre-commit.d/segreti').is_file()
+                and (p / '.claude/templates/tools/presidio-segreti.py').is_file()):
             senza_presidio.append(p.name)
     if senza_presidio:
         avvisi.append('nessun controllo di password e chiavi prima del commit, si risolve allineando al template: '

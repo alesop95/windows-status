@@ -12,6 +12,20 @@ Il proprietario ha osservato che sulla macchina di partenza i controlli funziona
 
 Su richiesta del proprietario ogni errore di questi giorni ha ora un controllo che lo fa emergere: tabella in `docs/22`. Le voci audio Realtek e DTS sono protette nella catena.
 
+## 2026-12-25 - Perché il controllo di password e chiavi non partiva
+
+**Template:** L-032, L-033
+
+Il proprietario ha attivato il gancio e fatto i due commit, b199faa e 60f38e8. Ha chiesto come sia possibile che dopo mesi di template password e chiavi non fossero controllate. Letto nella storia: il template nasce il 2026-06-17 e lo strumento il 2026-12-09, quindi prima non c'era. Dopo, `chiudi` nei progetti lo cerca solo in `tools/` e la passata lo consegna fra i modelli senza istanziarlo. La spiegazione data prima, cioè un'impostazione del PC che non viaggia con le cartelle, vale per il controllo delle identità e non per questo. Riprodotto su repository finti: il gancio della macchina lascia passare una chiave finta, con la correzione scritta in L-032 la ferma.
+
+Misura: 39 cartelle con git, una non leggibile, 32 senza nessuna via per cui il controllo parta. `Kv` ne vedeva 23, perché guardava soltanto i progetti con `chiudi`; ora li nomina tutti, con una prova.
+
+Cercati i segreti nelle storie git con gitleaks 8.30.1 e le regole per forma, in sola lettura e con i valori coperti: 37 progetti su 39, 4371 commit, esclusi due con git incompleto. Nessuna chiave viva che non fosse già nota. I riscontri letti sono chiavi web di Firebase, una già trattata a luglio, segnaposto, dati di prova e una password predefinita per un database locale. Non letti uno per uno quelli nei file di prova di un progetto e nel codice di terzi di un fork.
+
+La raccolta delle lezioni del template da questo PC non legge nessun progetto, perché il suo registro ha i percorsi della macchina di partenza: L-033.
+
+Schede rilette: dev-testing.md: verificata, nessun cambio. roadmap.md: verificata, nessun cambio.
+
 ## 2026-12-25 - Allineamento al template 11ebe94, pacchetti decisi e prove agganciate a chiudi
 
 **Template:** L-026, L-027, L-028, L-029, L-030, L-031

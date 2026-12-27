@@ -4,13 +4,13 @@
 
 ## Stato
 
-Branch attivo: `fix/valori-macchina-destinazione`. Commit di riferimento: d402c2a, locale, nessun push eseguito. Data: 2026-12-25. Albero unico: la copia sul disco esterno, che si legge come E:; quella in `C:/sviluppo` è stata eliminata.
+Branch attivo: `fix/valori-macchina-destinazione`. Commit di riferimento: 60f38e8, locale, nessun push eseguito. Data: 2026-12-25. Albero unico: la copia sul disco esterno, che si legge come E:; quella in `C:/sviluppo` è stata eliminata.
 
 Il progetto prepara e controlla una postazione qualunque, non una macchina precisa: utente, disco e cartelle si ricavano dalla destinazione. Portatile in allestimento: debloat e snellimento applicati e verificati dopo il riavvio; sei account installati senza login; design system privato installato. Allineato al template 11ebe94 del 2026-12-23. Le prove del progetto girano a ogni `chiudi`.
 
 ## Punto di ripresa
 
-Il proprietario conferma i due commit preparati, attiva il gancio globale con la voce `Kg`, lancia il passo CONTROLLO, fa i login e crea la chiave SSH; poi il push. Lo stato della postazione si legge con la voce `Kv`. Dopo: allineamento degli altri progetti, che è ciò che porta anche a loro il controllo di password e chiavi.
+Gancio globale attivo e due commit fatti. Prima si corregge nel template il controllo di password e chiavi, lezioni L-032 e L-033. Il proprietario lancia il passo CONTROLLO, fa i login e crea la chiave SSH; poi il push. Lo stato della postazione si legge con la voce `Kv`. Dopo: allineamento degli altri progetti, che è ciò che porta anche a loro il controllo di password e chiavi.
 
 ## Stato di verifica delle schede
 

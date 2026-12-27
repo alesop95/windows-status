@@ -182,6 +182,12 @@ class PostazioneTests(unittest.TestCase):
             self.assertIn('allineando al template: windows-status', testo)
             (p / 'tools/presidio-segreti.py').write_text('')
             self.assertNotIn('nessun controllo di password', '\n'.join(pos.avvisi_progetti(self.radice)))
+            # Un progetto mai allineato non ha chiudi: resta scoperto e va nominato. La sola copia fra i modelli non gira.
+            q = self.radice / 'mai-allineato'
+            (q / '.git').mkdir(parents=True)
+            (q / '.claude/templates/tools').mkdir(parents=True)
+            (q / '.claude/templates/tools/presidio-segreti.py').write_text('')
+            self.assertIn('allineando al template: mai-allineato', '\n'.join(pos.avvisi_progetti(self.radice)))
 
     def test_avvisi_su_copie_git_rotte(self):
         def git(p, *a):

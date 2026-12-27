@@ -131,3 +131,21 @@ Primo: `verifica-milestone.py` ricava l'inventario da `git status`, che elenca a
 ## L-031 - 2026-12-25 - Una correzione si prova nel modo in cui la lancia l'utente
 
 Un parametro con un valore predefinito ricavato da `$PSScriptRoot` funzionava dal menu e nelle prove, che chiamano lo script con `&` o ne estraggono le funzioni, e fermava lo script lanciato con `-File`, che è la forma scritta nella documentazione. In Windows PowerShell 5.1 quella variabile è vuota mentre si valutano i parametri: il valore si calcola nel corpo. Per ogni script una prova lancia il comando esatto che il documento consegna, almeno nel modo che non modifica niente. Le correzioni si revisionano come il codice che correggono: qui la seconda revisione ha trovato una regressione introdotta dalla prima.
+
+## L-032 - 2026-12-25 - Il controllo di password e chiavi arriva nei progetti ma non viene eseguito
+
+**Priorità alta.** `presidio-segreti.py` esiste dal 2026-12-09 (a66e7d8): prima di quella data nessun commit di nessun progetto è stato guardato per password e chiavi. Dopo, è rimasto spento quasi ovunque per quattro ragioni che si sommano, tutte lette nel codice a 11ebe94 e le ultime due riprodotte su repository finti. La passata lo consegna in `.claude/templates/tools`, mentre `chiudi` in un progetto istanziato cerca solo in `tools` e `scripts`, quindi lo salta e chiude con «Controlli verdi». `allinea-dal-template.py` aggiorna in `tools/` soltanto ciò che c'è già e non lo istanzia mai. Il passo `.githooks/pre-commit.d/segreti` esce con 0 se manca il file o Python. Il gancio globale esegue con la copia del template il controllo delle identità ma non quello dei segreti: con una chiave GitHub finta in stage, in un progetto senza `.githooks`, esce con 0. Censimento del 2026-12-25 su una copia dei progetti: 32 su 38 leggibili non hanno nessuna via per cui il controllo parta.
+
+Correzione provata, da applicare in `gancio-globale/hooks/pre-commit` subito dopo la riga `[ "$esito" = "0" ] || exit $esito`; copre anche i repository mai allineati:
+
+```sh
+segreti="$(dirname "$strumento")/presidio-segreti.py"
+[ -f "$segreti" ] || { echo "pre-commit: controllo di password e chiavi assente ($segreti). Commit fermato."; exit 1; }
+"$py" "$segreti" --radice "$root" --stage || exit 1
+```
+
+Nello stesso file il ciclo dei passi salta anche `*/segreti`, già fatto. Esiti sui repository finti: chiave in stage, uscita 1; stage pulito, uscita 0; strumento assente, uscita 1 con il motivo. Restano da fare nel template: in `chiudi-sessione.ps1` e `.sh` un elenco chiuso di controlli di sicurezza, segreti e identità, cercati anche in `.claude/templates/tools` e che fermano la chiusura se assenti; il passo `segreti` che esce con 1 invece che con 0 quando non può guardare; il rapporto di gitleaks scritto fuori dal repository quando `_notes` non è ignorata da git, perché oggi lo strumento crea quella cartella come file nuovo. Prima di accenderlo ovunque vanno riscritti due esempi dei modelli che il controllo prende per segreti, `llm-local/tools/rileva-endpoint.py` riga 276 e `prove-che-misurano/tools/verifica-ambiente-test.py` riga 90, impronte `db7c7befdb62755a` e `4592569d06612256`: altrimenti il primo commit di ogni progetto allineato si ferma lì. Prova di accettazione: un progetto finto appena allineato e uno mai allineato, ciascuno con una chiave generata sul momento, devono rifiutare il commit. La norma è che un controllo di sicurezza si dichiara attivo solo dopo averlo visto rifiutare, in un progetto istanziato e non nel template, dove le cartelle di ricerca sono altre.
+
+## L-033 - 2026-12-25 - La raccolta delle lezioni non trova i progetti su una macchina diversa
+
+`lezioni-template.py raccogli` legge i progetti dai percorsi assoluti di `_notes/allineamento/registro.json`. Sul portatile quei percorsi non esistono: 45 progetti locali su 45 non letti e «lezioni aperte verso il template: 0», mentre le stesse cartelle stanno accanto al template con le loro lezioni aperte. Un progetto che manca al percorso registrato va cercato per nome accanto al template e sotto le radici di `radici.txt`, verificando che sia un progetto istanziato, e l'avviso di apertura non presenta uno zero quando non ha letto nessuno. Finché non è corretto, da una macchina diversa le lezioni si leggono aprendo a mano `.claude/memory/lezioni-template.md` del progetto.

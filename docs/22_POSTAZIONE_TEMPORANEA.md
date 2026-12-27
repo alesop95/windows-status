@@ -90,7 +90,7 @@ I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni pro
 | Che cosa è successo | Che cosa lo impedisce |
 |---|---|
 | gitleaks mancava e nessun installatore lo conteneva | elenco unico `programmi.json`; verifica `Kv` |
-| `chiudi` non cercava password e chiavi e diceva «Controlli verdi» | copia dello strumento in `tools/`, una prova che la pretende, avviso di `Kv` sugli altri progetti |
+| `chiudi` non cercava password e chiavi e diceva «Controlli verdi» | copia dello strumento in `tools/`, una prova che la pretende, avviso di `Kv` su ogni altro progetto scoperto, anche se non ha `chiudi`; la causa sta nel template, lezione L-032 |
 | `.mcp.json` conteneva ancora il server segnaposto, che falliva a ogni avvio | avviso di `Kv` |
 | un programma assente faceva cadere lo script a metà | l'assenza è un esito, con una prova |
 | il controllo delle identità non era stato portato | passo 3 del kit, voce `Kg`, riga di `Kv` |
