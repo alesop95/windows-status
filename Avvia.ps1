@@ -61,7 +61,7 @@ $voci = @(
   @{ N='14s';Titolo='Crash dei terminali: sessioni recuperate';      Tipo='sola lettura';  Azione={ & (Join-Path $scripts 'Riapri-Sessione.ps1') -Recupero (Read-Host 'Cartella del recupero') } }
   @{ N='K'; Titolo='ALTRO PC: crea il kit per portare tutto (Windows o Linux)'; Tipo='sola lettura'; Azione={ & python -B (Join-Path $scripts 'postazione\postazione.py') esporta --kit (Read-Host 'Cartella del kit (es. J:\kit-postazione)') } }
   @{ N='Kv';Titolo='PC NUOVO: controlla che cosa manca (anche senza kit)'; Tipo='sola lettura'; Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') verifica } }
-  @{ N='Kd';Titolo='PC NUOVO: caratteri, design e app Craft aggiornate';  Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') documenti } }
+  @{ N='Kd';Titolo='PC NUOVO: caratteri, design, launcher e app Craft';  Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') documenti } }
   @{ N='Kp';Titolo='PC NUOVO: installa i programmi di base mancanti';  Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') programmi } }
   @{ N='Kg';Titolo='PC NUOVO: controllo delle identità su ogni commit'; Tipo='MODIFICA';       Azione={ & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'postazione\avvia.ps1') gancio } }
   @{ N='Kc';Titolo='ALTRO PC: copia qui altri progetti dal disco';   Tipo='sola lettura';   Azione={ Invoke-Kit 'copia' -ConProgetti } }

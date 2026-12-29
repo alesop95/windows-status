@@ -1,5 +1,17 @@
 # Work-log
 
+## 29/12/2026 - Kd installa la suite ArtCraft come sul PC di partenza, non copie portabili
+
+**Template:** L-043
+
+Decisione del proprietario, riferita dalla sessione del porting: tutto dal terminale, come comportamento predefinito su un'altra macchina, chiedendo sempre prima. Su questo PC quella sessione ha installato ArtCraft Launcher 0.21.3 e 21 MSI su 21 con codice 0; riscontrato da qui nel registro di Windows, stessi nomi della fotografia del 23/12, e con `trova_cli`, tutte in Program Files. Le copie portabili non ci sono più.
+
+`postazione.py documenti` su Windows chiama ora `suite_windows`: launcher con la sua finestra e la sua licenza, poi le applicazioni mancanti o portabili con gli MSI, da un solo processo con privilegi (`installa-msi.ps1`, nuovo, portato anche dal kit). Domanda con nome, versione, peso e indirizzo prima di scaricare; domanda a parte per quelle di altri autori; ufficiale senza firma valida scartata, di altri autori senza firma valida con un'altra domanda; impronta verificata due volte; se l'autorizzazione di Windows scade i file scaricati restano e si riprova. `Kv` ha due righe nuove, launcher e forma delle applicazioni. Il ramo Linux non cambia.
+
+Prove: 54 nel file della postazione. Sul codice di f048610 cadevano 9 delle prime 50, compresa quella che descrive l'errore. La revisione ha trovato tre problemi importanti, tutti corretti con una prova: la cartella di `TemporaryDirectory` avrebbe reso illeggibili all'utente gli esiti scritti con i privilegi (stesso meccanismo di L-038), le impronte si ricalcolavano dopo il controllo delle firme, e un installatore sparito fermava gli altri e cancellava gli esiti. Prove vere su questo PC: `Kd` e `Kv` dal terminale, tre MSI scaricati con la funzione di `Kd`, impronte e firme lette (SoundCraft e MailCraft valide, NoteCraft no). Non provata l'installazione intera da un PC vuoto con `Kd`, né con un amministratore diverso dall'utente, né su Linux.
+
+Riletti contro la modifica: STACK.md: verificata, nessun cambio; current-work.md: verificata, nessun cambio; deployment.md: verificata, nessun cambio; design-and-security.md: verificata, nessun cambio; dev-testing.md: verificata, nessun cambio; roadmap.md: verificata, nessun cambio.
+
 ## 29/12/2026 - Allineamento al template 67de5f7, valori privati tolti anche da qui
 
 **Template:** L-042

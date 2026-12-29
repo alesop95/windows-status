@@ -6,7 +6,7 @@
   installa  sulla macchina nuova: progetti, agenti, comandi, VS Code, chiave SSH
   pacchetti installa i pacchetti Python dei controlli; anche dal repository
   gancio    controllo delle identita' su ogni commit del PC; anche dal repository
-  documenti design predefinito, caratteri e applicazioni Craft all'ultima versione; anche dal repository
+  documenti design predefinito, caratteri e applicazioni Craft; anche dal repository
   copia     porta altri progetti dallo snapshot del disco alla cartella locale
   verifica  un esito per riga, sola lettura; funziona anche dal repository, senza kit
   riporta   ricopia i progetti lavorati in una cartella nuova del disco
@@ -15,6 +15,7 @@ Le credenziali non si esportano mai: ogni account rifa' il proprio login.
 """
 import argparse
 import datetime
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -142,7 +143,7 @@ def esporta(a):
     if conf.exists():
         shutil.rmtree(conf)
     conf.mkdir(parents=True)
-    for nome in ('postazione.py', 'avvia.ps1', 'avvia.sh', 'INSTALLA.cmd', 'LEGGIMI.txt', 'programmi.json'):
+    for nome in ('postazione.py', 'avvia.ps1', 'avvia.sh', 'INSTALLA.cmd', 'installa-msi.ps1', 'LEGGIMI.txt', 'programmi.json'):
         shutil.copy2(QUI / nome, kit / nome)
 
     grezze = vscode_utente() / 'settings.json'
@@ -616,21 +617,171 @@ def strumento_craft(dest):
     spec = importlib.util.spec_from_file_location('craft_apps_template', file)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    # Cosi' il suo rilascio() accetta anche i repository di altri autori.
+    mod.API = mod.API.replace('{org}/', '')
     return mod
+
+
+def fonte_craft(mod, app):
+    """(repository, prefisso dei file di rilascio)."""
+    return (mod.DI_TERZI[app][0], app) if app in mod.DI_TERZI else (f'{mod.ORG}/{mod.APPS[app][0]}', mod.APPS[app][1])
 
 
 def ultimo_craft(mod, app):
     """(versione, peso) dell'ultimo rilascio su GitHub; (None, None) senza rete o a quota esaurita."""
+    repo, prefisso = fonte_craft(mod, app)
     try:
-        r = mod.rilascio(mod.APPS[app][0])
+        r = mod.rilascio(repo)
     except (SystemExit, OSError, ValueError):
         return None, None
     v, s = r.get('tag_name', '').lstrip('v'), mod.sistema()
-    return v, mod.peso_asset(r, mod.APPS[app][1], v, s, mod.architettura(s), mod.canale_predefinito(s))
+    return v, mod.peso_asset(r, prefisso, v, s, mod.architettura(s), 'msi' if WIN else mod.canale_predefinito(s))
+
+
+def programma_registrato(nome):
+    """C'e' fra i programmi installati di Windows, per tutti o per il solo utente?"""
+    import winreg
+    for radice in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for vista in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                k = winreg.OpenKey(radice, r'Software\Microsoft\Windows\CurrentVersion\Uninstall', 0, winreg.KEY_READ | vista)
+            except OSError:
+                continue
+            with k:
+                for i in range(winreg.QueryInfoKey(k)[0]):
+                    try:
+                        with winreg.OpenKey(k, winreg.EnumKey(k, i)) as voce:
+                            if winreg.QueryValueEx(voce, 'DisplayName')[0] == nome:
+                                return True
+                    except OSError:
+                        pass
+    return False
+
+
+def suite_craft(mod):
+    """(tutte, mancanti, portabili) delle applicazioni che il launcher ArtCraft dava sul PC di partenza."""
+    tutte = [a for a in (*mod.APPS, *mod.DI_TERZI) if a != 'launcher']
+    dove = {a: mod.trova_cli(a, mod.sistema()) for a in tutte}
+    return (tutte, [a for a in tutte if not dove[a]],
+            [a for a in tutte if dove[a] and mod.cartella_portatile() in Path(dove[a]).parents])
+
+
+def scarica_msi(mod, app, cartella):
+    """L'installatore, con l'impronta pubblicata nel rilascio gia' verificata; None se non arriva."""
+    repo, prefisso = fonte_craft(mod, app)
+    s = mod.sistema()
+    print(f'  scarico {app}')
+    try:
+        r = mod.rilascio(repo)
+        nome = mod.nome_asset(prefisso, r['tag_name'].lstrip('v'), s, mod.architettura(s), 'msi')
+        url = next(x['browser_download_url'] for x in r['assets'] if x['name'] == nome)
+        return mod.scarica(url, cartella / nome, mod.somme(r)[nome])
+    except (SystemExit, OSError, KeyError, StopIteration) as e:
+        print(f'  {app}: non scaricata, {e!r}')
+        return None
+
+
+def suite_windows(mod):
+    """Il launcher e tutte le applicazioni con i loro installatori, come sul PC di partenza. Poi le aggiorna il launcher."""
+    tutte, mancanti, portabili = suite_craft(mod)
+    esito, domande = 0, {False: [], True: []}
+    for app in ([] if programma_registrato('ArtCraft Launcher') else ['launcher']) + [a for a in tutte if a in mancanti + portabili]:
+        ultima, peso = ultimo_craft(mod, app)
+        if not ultima:
+            print(f'  {app}: GitHub non ha dato la versione piu\' recente, riprova piu\' tardi')
+            esito = 1
+        elif peso == '-':
+            print(f'  {app}: nessun installatore per questo PC')
+        else:
+            domande[app in mod.DI_TERZI].append((app, ultima, peso))
+    scelte = []
+    for terzi, voci in domande.items():
+        if not voci:
+            continue
+        righe = ''.join(f'\n    {a} {v}, {peso}, github.com/{fonte_craft(mod, a)[0]}' for a, v, peso in voci)
+        totale = sum(int(peso.split()[0]) for _, _, peso in voci)
+        if conferma(('Applicazioni di altri autori, che il launcher offre insieme alle sue' if terzi else 'Suite ArtCraft')
+                    + f': scarico e installo in Windows, {totale} MB in tutto?{righe}\n  Le applicazioni si installano senza mostrare '
+                      'la licenza, che sta nel repository; il launcher la mostra.'):
+            scelte += [a for a, _, _ in voci]
+        else:
+            esito = 1
+            if voci[0][0] == 'launcher':
+                break
+    if not scelte:
+        if not esito and not any(domande.values()):
+            print(f'  suite ArtCraft a posto: launcher e {len(tutte)} applicazioni')
+        return esito
+    # Non TemporaryDirectory: i suoi permessi nascondono all'utente cio' che scrive il processo con i privilegi.
+    t = Path(tempfile.gettempdir()) / f'craft-{os.getpid()}'
+    t.mkdir()
+    try:
+        if 'launcher' in scelte:
+            scelte.remove('launcher')
+            file = scarica_msi(mod, 'launcher', t)
+            # Senza /qn: la licenza la legge e la accetta chi usa il PC.
+            if not file or esegui('msiexec', '/i', file).returncode not in (0, 3010):
+                print('  ArtCraft Launcher non installato: mi fermo qui, le applicazioni vengono dopo di lui.')
+                return 1
+        file = {a: f for a in scelte if (f := scarica_msi(mod, a, t))}
+        esito = esito or int(len(file) < len(scelte))
+        return installa_msi(mod, file, t) or esito
+    finally:
+        shutil.rmtree(t, ignore_errors=True)
+
+
+def installa_msi(mod, file, cartella):
+    """{applicazione: installatore}: controlla le firme e installa con una sola richiesta di Windows."""
+    # Una volta sola, prima delle firme: un file scambiato dopo non deve portarsi dietro un'impronta nuova.
+    impronte = {}
+    for f in file.values():
+        with open(f, 'rb') as dati:
+            impronte[f.name] = hashlib.file_digest(dati, 'sha256').hexdigest()
+
+    def script(*opzioni):
+        scrivi_json(cartella / 'elenco.json', [{'nome': f.name, 'sha256': impronte[f.name]} for f in file.values()])
+        # Lanciato da PowerShell 7, quello di Windows ne erediterebbe i moduli e non saprebbe leggere le firme.
+        pulito = {k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
+        return esegui('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', QUI / 'installa-msi.ps1',
+                      '-Cartella', cartella, *opzioni, env=pulito).returncode
+    esito = 0
+    if file:
+        script('-Firme')
+    firme = leggi(cartella / 'firme.json') if (cartella / 'firme.json').is_file() else {}
+    dubbie = {a: firme.get(f.name, 'non letta') for a, f in file.items() if firme.get(f.name) != 'Valid'}
+    for a in [a for a in dubbie if a not in mod.DI_TERZI]:
+        print(f'  {file.pop(a).name}: firma non valida ({dubbie.pop(a)}), non la installo')
+        esito = 1
+    if dubbie and not conferma('Senza una firma valida, quindi Windows non sa dire chi le ha fatte: '
+                               + ', '.join(f'{file[a].name} ({s})' for a, s in dubbie.items()) + '. Le installo lo stesso?'):
+        for a in dubbie:
+            del file[a]
+        esito = 1
+    if not file:
+        return esito
+    print('  Adesso Windows chiede una conferma sola per tutte.')
+    while script() == 5:
+        if not conferma('Windows non ha dato l\'autorizzazione. I file sono gia\' scaricati: riprovo?'):
+            return 1
+    fatti = leggi(cartella / 'esito.json') if (cartella / 'esito.json').is_file() else {}
+    for f in file.values():
+        r = fatti.get(f.name, 'nessun esito')
+        if r in (0, 3010):
+            print(f'  ok      {f.name}')
+            continue
+        esito = 1
+        print(f'  FALLITA {f.name}: ' + (f'Windows Installer ha restituito {r}' if isinstance(r, int) else r))
+        registro = f.with_name(f.name + '.log')
+        if registro.is_file():
+            print(f'          registro: {shutil.copy(registro, tempfile.gettempdir())}')
+    print('  Se ArtCraft Launcher e\' aperto chiudilo e riaprilo: solo allora vede le applicazioni nuove.')
+    if mod.cartella_portatile().is_dir():
+        print(f'  Le copie portabili in {mod.cartella_portatile()} non servono piu\': puoi cancellarle.')
+    return esito
 
 
 def documenti(dest, tutte=False):
-    """Cio' che serve a produrre documenti con il design system. Rilanciarlo aggiorna le applicazioni."""
+    """Cio' che serve a produrre documenti con il design system. Su Linux rilanciarlo aggiorna le applicazioni."""
     if dentro_un_app():
         print('  Da qui finirebbe nella copia privata di un\'app: lancia lo stesso comando da un terminale.')
         return 1
@@ -659,11 +810,13 @@ def documenti(dest, tutte=False):
     if not mod:
         print('  strumento delle applicazioni Craft assente nel template')
         return 1
+    if WIN:
+        return suite_windows(mod) or esito
     da_fare = {}
     for app in [a for a in mod.APPS if a != 'launcher'] if tutte else [p['app'] for p in leggi(QUI / 'programmi.json')['craft']]:
         loc, dove = mod.versione_installata(app, mod.sistema())
         if dove and mod.cartella_portatile() not in Path(dove).parents:
-            print(f'  {app} {loc}: installata dal launcher ArtCraft, si aggiorna da li\'')
+            print(f'  {app} {loc}: non e\' fra le copie portabili, si aggiorna da dove e\' stata installata')
             continue
         ultima, peso = ultimo_craft(mod, app)
         if not ultima:
@@ -760,7 +913,7 @@ def installa(a, m):
         scrivi(CASA / '.config/template-claude-path.txt', f'{(dest / BASE[1]).as_posix()}\n')
         if gancio(dest):
             print('  ATTENZIONE: il controllo delle identita\' sui commit non e\' attivo, leggi sopra')
-    if conferma('4/7 Preparo i documenti: design predefinito, caratteri e applicazioni Craft all\'ultima versione?'):
+    if conferma('4/7 Preparo i documenti: design predefinito, caratteri e applicazioni Craft?'):
         if documenti(dest):
             print('  ATTENZIONE: qualcosa per i documenti manca ancora, leggi sopra')
     if conferma('5/7 Installo estensioni e impostazioni di VS Code?'):
@@ -907,6 +1060,13 @@ def verifica(a, m):
             come = 'voce Kd' if not dove or craft.cartella_portatile() in Path(dove).parents else 'dal launcher ArtCraft'
             riga(bool(loc), f'applicazione {p["app"]}' + (f' {loc}' if loc else f': {p["serve"]}. Voce Kd') + (
                 '' if not loc or loc == ultima else f': c\'e\' la {ultima}, {come}' if ultima else ': ultima versione non letta'))
+    if craft and WIN:
+        launcher = programma_registrato('ArtCraft Launcher')
+        riga(launcher, 'ArtCraft Launcher, che aggiorna le applicazioni Craft' + ('' if launcher else ': voce Kd'))
+        tutte, mancanti, portabili = suite_craft(craft)
+        difetti = (['mancano ' + ', '.join(mancanti)] if mancanti else []) + (
+            ['copie portabili invece di quelle di Windows: ' + ', '.join(portabili)] if portabili else [])
+        riga(not difetti, 'applicazioni della suite ArtCraft: ' + ('; '.join(difetti) + '. Voce Kd' if difetti else f'{len(tutte)} su {len(tutte)}'))
     presidio = a.destinazione / BASE[0] / 'tools/presidio-segreti.py'
     r = esegui(sys.executable, presidio, '--programma', cattura=True) if presidio.is_file() else None
     riga(bool(r) and r.returncode == 0, 'chiudi cerca password e chiavi prima del commit')
@@ -954,7 +1114,7 @@ def verifica(a, m):
         for p in assenti:
             print(f'  {p["comando"]}: {p["serve"]}. {come_installare(p)}')
     altre = [x for x in craft.APPS if x != 'launcher' and x not in {p['app'] for p in programmi['craft']}
-             and not craft.trova_cli(x, craft.sistema())] if craft else []
+             and not craft.trova_cli(x, craft.sistema())] if craft and not WIN else []
     if altre:
         print('\nAltre applicazioni Craft assenti (tutte insieme con: avvia documenti --tutti):\n  ' + ', '.join(altre))
     if not (CASA / '.craft-apps/stili-per-identita.json').is_file():
@@ -1051,7 +1211,7 @@ def main():
     p.add_argument('--destinazione', type=Path, help='cartella dei progetti su questo PC')
     p.add_argument('--snapshot', type=Path, help='cartella da cui copiare i progetti')
     p.add_argument('--progetti', nargs='+')
-    p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti; documenti: tutte le applicazioni Craft')
+    p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti; documenti: su Linux tutte le applicazioni Craft, su Windows lo sono sempre')
     a = p.parse_args()
     kit = (QUI / 'conf/macchina.json').exists()
     # Dal repository i progetti sono quelli accanto a lui, dal kit quelli della cartella locale.

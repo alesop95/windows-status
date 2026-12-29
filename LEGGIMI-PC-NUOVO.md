@@ -62,7 +62,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | 10 | Controllo residui e confronto delle due fotografie | `9c` | 5 min | si, sola lettura |
 | 11 | Reinstallare i programmi della macchina vecchia | `5` | variabile | serve `software_winget.json` |
 | 12 | Baseline di sicurezza: prima il report, poi applicarlo | `3` poi `4` | 15 min | guidato |
-| 13 | Programmi per gli agenti (`Kp`), caratteri e applicazioni Craft per i documenti (`Kd`), poi identità git, chiavi SSH, accesso di `gh`, Claude e Codex, dotfiles | `Kp`, `Kd` | 20 min, più lo scaricamento | solo `Kp` e `Kd`, il resto no per scelta |
+| 13 | Programmi per gli agenti (`Kp`), caratteri e suite ArtCraft per i documenti (`Kd`, circa 2,2 GB), poi identità git, chiavi SSH, accesso di `gh`, Claude e Codex, dotfiles | `Kp`, `Kd` | 20 min, più lo scaricamento | solo `Kp` e `Kd`, il resto no per scelta |
 | 14 | Ripristinare gli strumenti dei progetti clonati, per ora `retrogame-mod-pok-dev` con `tools\ripristina-ambiente.ps1` | - | 10 min | si, per progetto, vedi `docs/09` sezione 8 |
 | 15 | **Verifica finale**: programmi, controllo dei segreti, account, GitHub, percorsi dei progetti | `Kv`; `Kg` per il controllo dei commit | 2 min | sì; il PC non è pronto finché una riga resta `[ ]`, salvo il caso qui sotto |
 

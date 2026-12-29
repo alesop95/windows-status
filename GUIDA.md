@@ -26,7 +26,7 @@ Molte voci danno molto di più da **amministratore**: senza, allo snapshot manca
 | portare la macchina alle best practice di sicurezza | voce `3` (solo report), poi `4` (applicazione guidata) |
 | **preparare un PC nuovo** | `LEGGIMI-PC-NUOVO.md`, poi voce `P` |
 | **lavorare da un altro PC, Windows o Linux, come da questo** | voce `K` qui; là doppio clic su `INSTALLA.cmd` nel kit (Linux: `bash avvia.sh`); poi `Kv`, `Kc`, `Kr`. Passi in `docs/22` |
-| **sapere se un PC nuovo è pronto** | voce `Kv`, anche senza kit: un esito per riga, con il comando per ciò che manca. Voce `Kp` per installare i programmi di base mancanti, `Kd` per ciò che serve a produrre documenti: caratteri, design predefinito e applicazioni Craft all'ultima versione |
+| **sapere se un PC nuovo è pronto** | voce `Kv`, anche senza kit: un esito per riga, con il comando per ciò che manca. Voce `Kp` per installare i programmi di base mancanti, `Kd` per ciò che serve a produrre documenti: caratteri, design predefinito e suite ArtCraft con il suo launcher, chiedendo prima di scaricare |
 | preparare la chiavetta per un PC senza rete | voce `11`, dalla macchina **vecchia** |
 | censire una macchina che non ha questo progetto | voce `10` qui, oppure `scripts\censimento\` copiato là |
 | accendere il monitoraggio continuo del parco | voce `12` sull'hub, e il passo `MONITORAGGIO` sui PC |
@@ -76,7 +76,7 @@ Questa tabella è generata da `Avvia.ps1`: se una voce c'è lì, è qui.
 | `14s` | Crash dei terminali: sessioni recuperate | sola lettura | `Riapri-Sessione.ps1` |
 | `K` | ALTRO PC: crea il kit per portare tutto (Windows o Linux) | sola lettura | `postazione\postazione.py` |
 | `Kv` | PC NUOVO: controlla che cosa manca (anche senza kit) | sola lettura | `postazione\avvia.ps1` |
-| `Kd` | PC NUOVO: caratteri, design e app Craft aggiornate | **MODIFICA** | `postazione\avvia.ps1` |
+| `Kd` | PC NUOVO: caratteri, design, launcher e app Craft | **MODIFICA** | `postazione\avvia.ps1` |
 | `Kp` | PC NUOVO: installa i programmi di base mancanti | **MODIFICA** | `postazione\avvia.ps1` |
 | `Kg` | PC NUOVO: controllo delle identità su ogni commit | **MODIFICA** | `postazione\avvia.ps1` |
 | `Kc` | ALTRO PC: copia qui altri progetti dal disco | sola lettura | (interno al menu) |

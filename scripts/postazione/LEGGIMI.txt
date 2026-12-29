@@ -38,7 +38,7 @@ PER LAVORARE
 DOPO, DAL MENU DEL PROGETTO (.\Avvia.ps1, solo Windows)
   Kv  controlla che cosa manca (funziona anche senza questo kit)
   Kp  installa i programmi di base mancanti
-  Kd  caratteri, design e applicazioni Craft all'ultima versione, per i documenti
+  Kd  caratteri, design, launcher ArtCraft e le sue applicazioni, per i documenti
   Kg  attiva il controllo delle identità su ogni commit del PC
   Kc  copia qui altri progetti
   Kr  riporta sul disco i progetti lavorati, prima di tornare

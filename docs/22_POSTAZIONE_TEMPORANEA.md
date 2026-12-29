@@ -95,7 +95,13 @@ Per produrre un documento con il design system servono tre cose oltre al design 
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postazione/avvia.ps1 documenti
 ```
 
-Le applicazioni si scaricano da GitHub nell'ultima versione pubblicata, dopo un `SI` che mostra nome, versione e peso, e l'impronta di ogni file viene verificata. Lo fa `craft-apps.py` del template. Rilanciare la stessa voce aggiorna quelle vecchie, e `Kv` dice quando ce n'è una più recente. Quelle richieste sono elencate sotto `craft` in `programmi.json`; con `--tutti` in fondo al comando si installano tutte le altre della suite. Un'applicazione messa dal launcher ArtCraft si aggiorna dal launcher e non viene toccata.
+Su Windows la voce rifà la suite com'era sul PC di partenza: prima ArtCraft Launcher, poi tutte le applicazioni che il launcher offre, con i loro installatori e mai con le copie portabili. Prima di scaricare mostra nome, versione, peso e indirizzo di ognuna e aspetta un `SI`; quelle di altri autori hanno una domanda a parte. Il 29/12/2026 erano 21 applicazioni per circa 2,2 GB. L'impronta pubblicata di ogni file si verifica dopo lo scaricamento e di nuovo prima di installare. Un'applicazione ufficiale senza firma valida non si installa; per una di altri autori la voce lo dice e chiede ancora, e il 29/12 erano due, SolidCraft e NoteCraft.
+
+Il launcher apre la sua finestra, dove si legge e si accetta la licenza. Le applicazioni si installano senza finestre e quindi senza mostrare la licenza, che sta nel repository di ognuna: Windows chiede l'autorizzazione una volta per tutte. Alla fine il launcher, se è aperto, va chiuso e riaperto, perché tiene l'elenco vecchio. Da lì in poi gli aggiornamenti li fa lui, e la voce rilanciata installa soltanto ciò che manca. `Kv` segnala il launcher assente, le applicazioni mancanti e le copie portabili al posto di quelle di Windows.
+
+Il 29/12, sul portatile personale, i 21 installatori sono andati a buon fine con lo stesso comando, `msiexec` con `ALLUSERS=1` da un solo processo con privilegi: 14 applicazioni in `C:/Program Files/ArtCraft`, 7 in una cartella propria di `C:/Program Files`, con i nomi registrati del PC di partenza. Quella prova ha usato uno script a parte; la voce `Kd` è stata provata su scaricamento, impronte e firme, non ancora su un'installazione intera da un PC vuoto.
+
+Su Linux restano le copie portabili dell'ultima versione, scaricate da `craft-apps.py` del template: quelle elencate sotto `craft` in `programmi.json`, o tutte le ufficiali con `--tutti` in fondo al comando. Lì rilanciare la voce aggiorna quelle vecchie.
 
 I caratteri si leggono dal file di stile di ogni design system presente e non sono scritti qui. I file stanno nella cartella `fonts` del pacchetto, fra le note private del template, quindi viaggiano con il kit; si installano per il solo utente, senza amministratore. Se un design system nomina un carattere che il pacchetto non contiene, `Kv` lo dice: si aggiunge il file a quella cartella e si rilancia `Kd`.
 
@@ -110,7 +116,8 @@ La voce si lancia da un terminale: dentro un'app dello Store i file finirebbero 
 | gitleaks mancava e nessun installatore lo conteneva | elenco unico `programmi.json`; verifica `Kv` |
 | `chiudi` non cercava password e chiavi e diceva «Controlli verdi» | copia dello strumento in `tools/`, una prova che la pretende, avviso di `Kv` su ogni altro progetto scoperto, anche se non ha `chiudi`; la causa sta nel template, lezione L-032 |
 | i pacchetti Python installati dall'app non esistevano per il terminale, e `chiudi` si fermava | elenco `python` in `programmi.json`; `Kv` distingue la copia privata dell'app |
-| applicazioni Craft, caratteri e design predefinito mancavano, e `Kv` non lo diceva | passo 4 del kit, voce `Kd`, sei righe di `Kv`; prove |
+| applicazioni Craft, caratteri e design predefinito mancavano, e `Kv` non lo diceva | passo 4 del kit, voce `Kd`, righe di `Kv`; prove |
+| le applicazioni Craft erano copie portabili, senza launcher, diverse dal PC di partenza, e `Kv` dava tutto a posto | `Kd` usa launcher e installatori; `Kv` pretende la stessa forma; prove; lezione L-043 |
 | `.mcp.json` conteneva ancora il server segnaposto, che falliva a ogni avvio | avviso di `Kv` |
 | un programma assente faceva cadere lo script a metà | l'assenza è un esito, con una prova |
 | il controllo delle identità non era stato portato | passo 3 del kit, voce `Kg`, riga di `Kv` |

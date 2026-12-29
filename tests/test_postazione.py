@@ -1,12 +1,14 @@
 """Prove del kit di postazione: nessun segreto esce, niente viene sovrascritto."""
 import argparse
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 from pathlib import Path
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -55,6 +57,7 @@ class PostazioneTests(unittest.TestCase):
     def test_il_kit_non_porta_credenziali_ne_hook(self):
         kit = self.esporta()
         self.assertEqual(json.loads((kit / 'conf/claude1/settings.json').read_text()), {'model': 'opus'})
+        self.assertTrue((kit / 'installa-msi.ps1').is_file())
         nomi = {p.name for p in kit.rglob('*')}
         self.assertNotIn('.credentials.json', nomi)
         with zipfile.ZipFile(kit / 'progetti/windows-status.zip') as z:
@@ -343,6 +346,8 @@ class PostazioneTests(unittest.TestCase):
         tool.write_text(f"""
 from pathlib import Path
 APPS = {{a: (a, a, a) for a in ('wordcraft', 'deckcraft', 'pdfcraft', 'altra', 'launcher')}}
+DI_TERZI = {{'terza': ('altri/terza', 'Terza')}}
+ORG, API = 'org', 'https://api.github.com/repos/{{org}}/{{repo}}/releases/latest'
 INSTALLATE, ULTIMA = {installate!r}, {ultima!r}
 def sistema(): return 'windows'
 def architettura(s): return 'x64'
@@ -350,10 +355,17 @@ def canale_predefinito(s): return 'portable'
 def cartella_portatile(): return Path({str(self.t / 'CraftApps')!r})
 def versione_installata(a, s): return INSTALLATE.get(a, (None, None))
 def trova_cli(a, s): return INSTALLATE.get(a, (None, None))[1]
+def nome_asset(prefisso, versione, sistema, arch, canale): return f'{{prefisso}}-{{versione}}.{{canale}}'
 def rilascio(repo):
     if not ULTIMA: raise SystemExit('quota')
-    return {{'tag_name': 'v' + ULTIMA}}
-def peso_asset(*a): return '9 MB'
+    nome = f'{{repo.split("/")[-1]}}-{{ULTIMA}}.msi'
+    return {{'tag_name': 'v' + ULTIMA, 'assets': [{{'name': nome, 'browser_download_url': API.format(org=ORG, repo=repo) + '#' + nome}}]}}
+def peso_asset(r, prefisso, *a): return '-' if prefisso == SENZA_FILE else '9 MB'
+SENZA_FILE = None
+def somme(r): return {{a['name']: 'impronta di ' + a['name'] for a in r['assets']}}
+def scarica(url, file, atteso):
+    file.write_text(url + ' ' + atteso)
+    return file
 """, encoding='utf-8')
         return tool
 
@@ -370,7 +382,7 @@ def peso_asset(*a): return '9 MB'
         self.assertIn('[x] applicazione wordcraft 2.0.0\n', testo)
         self.assertIn("[x] applicazione deckcraft 1.0.0: c'e' la 2.0.0, voce Kd", testo)
         self.assertIn('[ ] applicazione pdfcraft', testo)
-        self.assertRegex(testo, r'Altre applicazioni Craft assenti.*\n  altra\n')
+        self.assertIn('[ ] applicazioni della suite ArtCraft: mancano pdfcraft, altra, terza; copie portabili', testo)
         (self.casa / '.design-systems/predefinito.txt').write_text('uno\n')
         with mock.patch.object(pos, 'caratteri_presenti', lambda: ['Prova Slab Bold', 'Assente']):
             testo = self.verifica_dal_repository()[1]
@@ -385,6 +397,23 @@ def peso_asset(*a): return '9 MB'
         self.assertIn('[?] applicazione wordcraft', testo)
         self.assertIn('[x] applicazione deckcraft 1.0.0: ultima versione non letta', testo)
 
+    def test_la_verifica_pretende_la_suite_come_sul_pc_di_partenza(self):
+        """Il 29/12 le applicazioni erano copie portabili, senza launcher, e Kv dava tutto a posto."""
+        tutte = ('wordcraft', 'deckcraft', 'pdfcraft', 'altra', 'terza')
+        portatile, vera = str(self.t / 'CraftApps/a/a-cli.exe'), 'C:/Program Files/a/a-cli.exe'
+        for dove, launcher, atteso in (
+                (portatile, True, '[ ] applicazioni della suite ArtCraft: copie portabili invece di quelle di Windows: ' + ', '.join(tutte)),
+                (vera, False, '[ ] ArtCraft Launcher'),
+                (vera, True, '[x] applicazioni della suite ArtCraft: 5 su 5')):
+            shutil.rmtree(self.casa / '.design-systems', ignore_errors=True)
+            shutil.rmtree(self.radice / pos.BASE[1], ignore_errors=True)
+            self.prepara_documenti({a: ('2.0.0', dove) for a in tutte})
+            with mock.patch.object(pos, 'programma_registrato', lambda n: launcher), \
+                    mock.patch.object(pos, 'caratteri_presenti', lambda: []):
+                testo = self.verifica_dal_repository()[1]
+            self.assertIn(atteso, testo)
+            self.assertIn(f'[{"x" if launcher else " "}] ArtCraft Launcher', testo)
+
     def test_un_carattere_rovinato_o_un_solo_stile_non_ingannano(self):
         self.prepara_documenti({'wordcraft': ('1.0.0', 'C:/Program Files/w/w.exe')})
         (self.radice / 'template-claude-developing/_notes/design-systems/uno/fonts/rotto.ttf').write_bytes(b'\0' * 9)
@@ -394,18 +423,38 @@ def peso_asset(*a): return '9 MB'
         self.assertIn('[ ] carattere Prova Slab: voce Kd', testo)
         self.assertIn("wordcraft 1.0.0: c'e' la 2.0.0, dal launcher ArtCraft", testo)
 
-    def documenti(self, tutte=False, si=True, app=False):
-        lanci, messi, uscita = [], [], io.StringIO()
-        with mock.patch.object(pos, 'dentro_un_app', lambda: app), mock.patch.object(pos, 'WIN', True), \
+    def documenti(self, tutte=False, si=True, app=False, win=False, launcher=True, firme='Valid', codice_msi=0, uac=(0,), domanda=None, parziale=None):
+        """Restituisce esito, comandi lanciati, caratteri messi e testo; `si` puo' essere una risposta per domanda."""
+        self.installati = []
+        lanci, messi, uscita, risposte, uac = [], [], io.StringIO(), iter(si if isinstance(si, tuple) else ()), list(uac)
+
+        def esegui(*a, **k):
+            lanci.append(a)
+            if a[0] != 'powershell':
+                return mock.Mock(returncode=0)
+            cartella = Path(a[a.index('-Cartella') + 1])
+            voci = json.loads((cartella / 'elenco.json').read_text(encoding='utf-8'))
+            if '-Firme' in a:
+                pos.scrivi_json(cartella / 'firme.json', {v['nome']: 'Valid' if 'terza' not in v['nome'] else firme for v in voci}
+                                if isinstance(firme, str) else firme)
+                return mock.Mock(returncode=0)
+            esito = uac.pop(0)
+            if parziale:
+                pos.scrivi_json(cartella / 'esito.json', {parziale: 0})
+            if not esito:
+                self.installati = voci
+                pos.scrivi_json(cartella / 'esito.json', {v['nome']: codice_msi for v in voci})
+            return mock.Mock(returncode=esito)
+        with mock.patch.object(pos, 'dentro_un_app', lambda: app), mock.patch.object(pos, 'WIN', win), \
+                mock.patch.object(pos, 'programma_registrato', lambda n: launcher), \
                 mock.patch.object(pos, 'caratteri_presenti', lambda: ['Assente']), \
                 mock.patch.object(pos, 'installa_carattere', messi.append), \
-                mock.patch.object(pos, 'conferma', lambda d: uscita.write(d) and si), \
-                mock.patch.object(pos, 'esegui', lambda *a, **k: lanci.append(a) or mock.Mock(returncode=0)), \
-                contextlib.redirect_stdout(uscita):
+                mock.patch.object(pos, 'conferma', domanda or (lambda d: uscita.write(d + '\n') and (next(risposte) if isinstance(si, tuple) else si))), \
+                mock.patch.object(pos, 'esegui', esegui), contextlib.redirect_stdout(uscita):
             codice = pos.documenti(self.radice, tutte)
-        return codice, lanci, [f.name for f in messi], uscita.getvalue()
+        return codice, [x for x in lanci if x[0] != 'fc-cache'], [f.name for f in messi], uscita.getvalue()
 
-    def test_documenti_installa_i_mancanti_e_aggiorna_i_vecchi(self):
+    def test_documenti_su_linux_installa_i_mancanti_e_aggiorna_i_vecchi(self):
         self.prepara_documenti({'wordcraft': ('2.0.0', str(self.t / 'CraftApps/w/w.exe')), 'deckcraft': ('1.0.0', str(self.t / 'CraftApps/d/d.exe'))})
         codice, lanci, messi, testo = self.documenti()
         self.assertEqual((codice, messi), (0, ['prova.ttf']))
@@ -415,6 +464,90 @@ def peso_asset(*a): return '9 MB'
         self.assertIn('deckcraft 2.0.0 (9 MB)', testo)
         self.assertEqual(self.documenti(tutte=True)[1][0][5:], ('deckcraft', 'pdfcraft', 'altra'))
 
+    def test_documenti_su_windows_rifa_la_suite_del_pc_di_partenza(self):
+        """Launcher, poi tutte le applicazioni con i loro installatori: una copia portabile non basta."""
+        self.prepara_documenti({'wordcraft': ('2.0.0', str(self.t / 'CraftApps/w/w.exe')), 'deckcraft': ('1.0.0', 'C:/Program Files/d/d.exe')})
+        codice, lanci, _, testo = self.documenti(win=True, launcher=False)
+        self.assertEqual(codice, 0)
+        self.assertEqual(lanci[0][:2], ('msiexec', '/i'))
+        self.assertIn('launcher-2.0.0.msi', str(lanci[0][2]))
+        self.assertEqual([v['nome'] for v in self.installati], [a + '-2.0.0.msi' for a in ('wordcraft', 'pdfcraft', 'altra', 'terza')])
+        self.assertNotIn('/qn', lanci[0])
+        impronta = hashlib.sha256(b'https://api.github.com/repos/altri/terza/releases/latest#terza-2.0.0.msi impronta di terza-2.0.0.msi').hexdigest()
+        self.assertEqual(self.installati[-1]['sha256'], impronta)
+        self.assertIn('wordcraft 2.0.0, 9 MB, github.com/org/wordcraft', testo)
+        self.assertIn('terza 2.0.0, 9 MB, github.com/altri/terza', testo)
+        self.assertIn('36 MB in tutto', testo)
+        self.assertNotIn(sys.executable, [x[0] for x in lanci])
+
+    def test_documenti_su_windows_chiede_prima_di_ogni_cosa(self):
+        self.prepara_documenti({})
+        codice, lanci, _, _ = self.documenti(win=True, launcher=False, si=False)
+        self.assertEqual((codice, lanci), (1, []))
+        # Si' alle ufficiali, no a quelle di altri autori.
+        self.documenti(win=True, si=(True, False))
+        self.assertNotIn('terza-2.0.0.msi', [v['nome'] for v in self.installati])
+        # Senza firma valida si chiede ancora; un'applicazione ufficiale senza firma non si installa affatto.
+        testo = self.documenti(win=True, si=(True, True, False), firme='NotSigned')[3]
+        self.assertIn('terza-2.0.0.msi (NotSigned)', testo)
+        self.assertNotIn('terza-2.0.0.msi', [v['nome'] for v in self.installati])
+        codice, _, _, testo = self.documenti(win=True, si=(True, False), firme={})
+        self.assertEqual((codice, self.installati), (1, []))
+        self.assertIn('wordcraft-2.0.0.msi: firma non valida', testo)
+
+    def test_documenti_su_windows_non_segue_un_file_cambiato_dopo_la_firma(self):
+        self.prepara_documenti({})
+        def scambia(d):
+            if 'Senza una firma valida' in d:
+                next(Path(tempfile.gettempdir()).glob(f'craft-{os.getpid()}/terza*.msi')).write_text('scambiato')
+            return True
+        self.documenti(win=True, firme='NotSigned', domanda=scambia)
+        self.assertEqual(len(self.installati), 5)
+        self.assertNotEqual(self.installati[-1]['sha256'], hashlib.sha256(b'scambiato').hexdigest())
+
+    def test_documenti_su_windows_senza_launcher_non_offre_quelle_di_altri(self):
+        self.prepara_documenti({})
+        codice, lanci, _, testo = self.documenti(win=True, launcher=False, si=(False, True))
+        self.assertEqual((codice, lanci), (1, []))
+        self.assertNotIn('altri autori', testo)
+
+    @unittest.skipUnless(os.name == 'nt', 'permessi di Windows')
+    def test_la_cartella_degli_installatori_resta_leggibile_all_utente(self):
+        """I file scritti con i privilegi sono di Administrators: con i permessi di TemporaryDirectory l'utente non li legge."""
+        self.prepara_documenti({})
+        permessi = []
+        vera = pos.installa_msi
+        with mock.patch.object(pos, 'installa_msi', lambda m, f, c: permessi.append(
+                ESEGUI('icacls', c, cattura=True).stdout) or vera(m, f, c)):
+            self.documenti(win=True)
+        self.assertNotIn('OWNER RIGHTS', permessi[0])
+        self.assertIn('(I)', permessi[0])
+        self.assertFalse(list(Path(tempfile.gettempdir()).glob(f'craft-{os.getpid()}')))
+
+    def test_documenti_su_windows_non_perde_i_file_se_l_autorizzazione_scade(self):
+        self.prepara_documenti({})
+        codice, lanci, _, _ = self.documenti(win=True, uac=(5, 0))
+        self.assertEqual((codice, len(self.installati)), (0, 5))
+        self.assertEqual(self.documenti(win=True, uac=(5,), si=(True, True, False))[0], 1)
+        self.assertEqual(self.installati, [])
+
+    def test_documenti_su_windows_legge_gli_esiti_di_un_installazione_interrotta(self):
+        self.prepara_documenti({})
+        testo = self.documenti(win=True, uac=(1,), parziale='wordcraft-2.0.0.msi')[3]
+        self.assertIn('ok      wordcraft-2.0.0.msi', testo)
+        self.assertIn('FALLITA pdfcraft-2.0.0.msi: nessun esito', testo)
+
+    def test_documenti_su_windows_dice_che_cosa_non_si_e_installato(self):
+        tool = self.prepara_documenti({})
+        codice, _, _, testo = self.documenti(win=True, codice_msi=1603)
+        self.assertEqual(codice, 1)
+        self.assertIn('wordcraft-2.0.0.msi: Windows Installer ha restituito 1603', testo)
+        self.assertEqual(self.documenti(win=True, codice_msi=3010)[0], 0)
+        tool.write_text(tool.read_text(encoding='utf-8').replace('SENZA_FILE = None', "SENZA_FILE = 'altra'"), encoding='utf-8')
+        testo = self.documenti(win=True)[3]
+        self.assertIn('altra: nessun installatore per questo PC', testo)
+        self.assertNotIn('altra-2.0.0.msi', [v['nome'] for v in self.installati])
+
     def test_documenti_non_scarica_senza_conferma_ne_da_un_app(self):
         self.prepara_documenti({})
         codice, lanci, messi, _ = self.documenti(app=True)
@@ -423,8 +556,36 @@ def peso_asset(*a): return '9 MB'
 
     def test_documenti_lascia_al_launcher_le_sue_applicazioni(self):
         """Una copia portatile accanto non verrebbe mai usata: vince quella in Program Files."""
-        self.prepara_documenti({a: ('1.0.0', 'C:/Program Files/x/x.exe') for a in ('wordcraft', 'deckcraft', 'pdfcraft')})
-        self.assertEqual(self.documenti()[:2], (0, []))
+        self.prepara_documenti({a: ('1.0.0', 'C:/Program Files/x/x.exe') for a in ('wordcraft', 'deckcraft', 'pdfcraft', 'altra', 'terza')})
+        for win in (False, True):
+            self.assertEqual(self.documenti(win=win)[:2], (0, []))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Installer')
+    def test_l_installatore_vero_rifiuta_un_impronta_diversa(self):
+        """Lo script gira gia' con i privilegi: un file cambiato dopo lo scaricamento non deve arrivare a msiexec."""
+        (self.t / 'con spazi').mkdir()
+        file = self.t / 'con spazi/finto.msi'
+        file.write_bytes(b'non un msi')
+        script = FILE.with_name('installa-msi.ps1')
+        for impronta, atteso in (('0' * 64, 'impronta diversa'), (hashlib.sha256(b'non un msi').hexdigest(), 1620)):
+            pos.scrivi_json(file.parent / 'elenco.json', [{'nome': file.name, 'sha256': impronta}])
+            r = ESEGUI('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Cartella', file.parent, '-Elevato', cattura=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(pos.leggi(file.parent / 'esito.json'), {'finto.msi': atteso})
+        # Un file tolto dall'antivirus non ferma gli altri e non cancella gli esiti.
+        for opzione, esiti in (('-Elevato', 'esito.json'), ('-Firme', 'firme.json')):
+            pos.scrivi_json(file.parent / 'elenco.json', [{'nome': 'sparito.msi', 'sha256': impronta}, {'nome': file.name, 'sha256': '0' * 64}])
+            r = ESEGUI('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Cartella', file.parent, opzione, cattura=True)
+            letti = pos.leggi(file.parent / esiti)
+            self.assertEqual((r.returncode, list(letti)), (0, ['sparito.msi', file.name]), r.stderr)
+            self.assertNotIn(letti['sparito.msi'], ('Valid', 0))
+        r = ESEGUI('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Cartella', file.parent, '-Firme', cattura=True)
+        self.assertNotEqual(pos.leggi(file.parent / 'firme.json').get('finto.msi', 'Valid'), 'Valid', r.stderr)
+
+    @unittest.skipUnless(os.name == 'nt', 'registro di Windows')
+    def test_i_programmi_installati_si_riconoscono_nel_registro(self):
+        self.assertFalse(pos.programma_registrato('Programma che non esiste'))
+        self.assertTrue(pos.programma_registrato('Git'))
 
     def test_con_due_design_il_predefinito_non_si_indovina(self):
         self.prepara_documenti({})

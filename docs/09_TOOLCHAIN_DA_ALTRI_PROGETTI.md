@@ -4,7 +4,7 @@
 
 ## 29/12/2026 - Applicazioni Craft: tutte sul PC di partenza, nessuna su quello nuovo
 
-La fotografia del 23/12 del PC di partenza elenca 21 applicazioni della suite ArtCraft, contro le tre registrate nella tabella della sezione 2, che è ferma a ottobre. Sul portatile personale il 29/12 erano zero, e nessun controllo lo diceva. Nella stessa condizione erano i caratteri nominati dal design system, che sul PC di partenza arrivano da TinyTeX, e il design predefinito dei documenti. Dal 29/12 le voci `Kv` e `Kd` li controllano e li installano su qualunque PC, e le applicazioni si prendono sempre all'ultimo rilascio: il numero di versione non si scrive in nessun elenco. Procedura in `docs/22`, sezione sui documenti. **Template:** L-040.
+La fotografia del 23/12 del PC di partenza elenca 21 applicazioni della suite ArtCraft, contro le tre registrate nella tabella della sezione 2, che è ferma a ottobre. Sul portatile personale il 29/12 erano zero, e nessun controllo lo diceva. Nella stessa condizione erano i caratteri nominati dal design system, che sul PC di partenza arrivano da TinyTeX, e il design predefinito dei documenti. Dal 29/12 le voci `Kv` e `Kd` li controllano e li installano su qualunque PC, e le applicazioni si prendono sempre all'ultimo rilascio: il numero di versione non si scrive in nessun elenco. Nella prima stesura erano copie portabili; dallo stesso giorno su Windows si installano launcher e MSI, come sul PC di partenza. Procedura in `docs/22`, sezione sui documenti. **Template:** L-040, L-043.
 
 ## 04/12/2026 - gitleaks: installato, una configurazione per progetto e nessuna globale
 
