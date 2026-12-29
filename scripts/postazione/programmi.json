@@ -9,6 +9,11 @@
     { "comando": "gh", "winget": "GitHub.cli", "serve": "GitHub da terminale" },
     { "comando": "wt", "winget": "Microsoft.WindowsTerminal", "serve": "terminale", "solo_windows": true }
   ],
+  "python": [
+    { "modulo": "markdown_it", "pacchetto": "markdown-it-py", "serve": "controllo dei file Markdown in chiudi" },
+    { "modulo": "pytest", "pacchetto": "pytest", "serve": "prove del template" },
+    { "modulo": "ruff", "pacchetto": "ruff", "serve": "controllo degli strumenti Python del template" }
+  ],
   "facoltativi": [
     { "comando": "ffmpeg", "winget": "Gyan.FFmpeg", "serve": "audio, video e trascrizioni" },
     { "comando": "deno", "winget": "DenoLand.Deno", "serve": "retrogame-mod-pok-dev, per yt-dlp" },

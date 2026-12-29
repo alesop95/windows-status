@@ -1,5 +1,17 @@
 # Work-log
 
+## 29/12/2026 - Pacchetti Python nella preparazione, allineamento rimandato di un passo
+
+**Template:** L-039
+
+Il ramo è su GitHub dal 29/12, commit 8f62a80, primo push da questo PC: HEAD e remoto coincidono. `gh` è entrato con l'account personale.
+
+Nel progetto del template i pacchetti Python installati dall'app risultavano presenti e il terminale del proprietario non li trovava. `programmi.json` ora elenca markdown-it-py, pytest e ruff sotto `python`; la voce `Kp` li installa dopo un `SI`, `Kv` li verifica. Il caso si riconosce dal percorso reale del file, che passa dalla copia privata dell'app: lì la verifica segna `[?]` e chiede di ripeterla da un terminale. Difetto trovato rileggendo e corretto: alla prima installazione la cartella dei pacchetti dell'utente non è ancora fra quelle cercate, e l'esito sarebbe stato «non installati». L'installazione vera su una macchina senza pacchetti e il ramo Linux non sono stati provati.
+
+L'allineamento al template è stato provato a vuoto contro 0dabc1a: due conflitti, `tools/presidio-segreti.py` e `tools/Test-Anonymization.py`, il resto si aggiorna senza perdite. Si applica dopo il commit di là che è ancora da confermare, perché tocca lo stesso controllo di anonimizzazione.
+
+Riletti contro la modifica: STACK.md: verificata, nessun cambio; current-work.md: verificata, nessun cambio; deployment.md: verificata, nessun cambio; design-and-security.md: verificata, nessun cambio; dev-testing.md: verificata, nessun cambio; roadmap.md: verificata, nessun cambio.
+
 ## 27/12/2026 - Il percorso per una macchina nuova provato da capo
 
 **Template:** L-034, L-035, L-036, L-037, L-038

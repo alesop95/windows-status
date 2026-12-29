@@ -4,6 +4,7 @@
   esporta   sulla macchina di partenza: scrive il kit in una cartella
   piano     (default) dice che cosa farebbe l'installazione, senza modificare
   installa  sulla macchina nuova: progetti, agenti, comandi, VS Code, chiave SSH
+  pacchetti installa i pacchetti Python dei controlli; anche dal repository
   gancio    controllo delle identita' su ogni commit del PC; anche dal repository
   copia     porta altri progetti dallo snapshot del disco alla cartella locale
   verifica  un esito per riga, sola lettura; funziona anche dal repository, senza kit
@@ -13,11 +14,14 @@ Le credenziali non si esportano mai: ogni account rifa' il proprio login.
 """
 import argparse
 import datetime
+import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import site
 import subprocess
 import sys
 import zipfile
@@ -600,6 +604,32 @@ def come_installare(p):
     return f'winget install -e --id {p["winget"]}' if WIN else p.get('linux', 'si installa dal gestore di pacchetti')
 
 
+def pacchetti_python():
+    """(voce, stato): '' presente, 'assente', oppure 'app' se si vede la copia privata di un'app di Windows.
+
+    Un'app dello Store scrive AppData in una copia sua: da dentro non si sa che cosa trova il terminale.
+    """
+    importlib.invalidate_caches()
+    for p in leggi(QUI / 'programmi.json')['python']:
+        s = importlib.util.find_spec(p['modulo'])
+        vero = Path(s.origin).resolve() if s and s.origin else None
+        yield p, 'assente' if not s else 'app' if vero and 'LocalCache' in vero.parts else ''
+
+
+def installa_pacchetti():
+    mancano = [p['pacchetto'] for p, stato in pacchetti_python() if stato]
+    if not mancano or not conferma(f'Installo i pacchetti Python {", ".join(mancano)}?'):
+        return 0
+    r = esegui(sys.executable, '-m', 'pip', 'install', '--user', *mancano)
+    # Alla prima installazione la cartella non esisteva all'avvio, quindi Python non la cerca ancora.
+    sys.path.append(site.getusersitepackages())
+    restano = [p['pacchetto'] for p, stato in pacchetti_python() if stato]
+    if r.returncode or restano:
+        print('NON INSTALLATI: ' + ', '.join(restano or mancano) + '. Si ripete da un terminale aperto fuori dalle app.')
+        return 1
+    return 0
+
+
 RIFIUTO = 'safe.directory'
 ALTRUI = ('git rifiuta le cartelle perche\' risultano di un altro utente, come su un disco esterno o exFAT. '
           'I progetti non sono rotti: si copiano sul disco interno e si rilancia')
@@ -664,6 +694,11 @@ def verifica(a, m):
             riga(c, f'programma {p["comando"]}' + ('' if c else f': {p["serve"]}. {come_installare(p)}'))
     for c in ('npm', 'claude', 'codex', 'ssh'):
         riga(bool(shutil.which(c)), f'programma {c}')
+    for p, stato in pacchetti_python():
+        if stato == 'app':
+            print(f'  [?] pacchetto Python {p["pacchetto"]}: qui si vede la copia privata dell\'app; lancia Kv da un terminale')
+        else:
+            riga(not stato, f'pacchetto Python {p["pacchetto"]}' + (stato and f': {p["serve"]}. Da un terminale, voce Kp'))
     for nome in BASE:
         r = esegui('git', '-C', a.destinazione / nome, 'log', '-1', '--format=%h %s', cattura=True)
         riga(r.returncode == 0, f'{nome}: ' + (r.stdout.strip() or (ALTRUI if RIFIUTO in r.stderr else 'assente, o git manca')))
@@ -799,7 +834,7 @@ def riporta(a, m=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('azione', nargs='?', default='piano',
-                   choices=['esporta', 'piano', 'installa', 'copia', 'gancio', 'verifica', 'riporta'])
+                   choices=['esporta', 'piano', 'installa', 'copia', 'pacchetti', 'gancio', 'verifica', 'riporta'])
     p.add_argument('--kit', type=Path, help='esporta: cartella del kit')
     p.add_argument('--radice', type=Path, help='esporta: cartella dei progetti')
     p.add_argument('--destinazione', type=Path, help='cartella dei progetti su questo PC')
@@ -816,6 +851,8 @@ def main():
             p.error('esporta richiede --kit')
         a.radice = a.radice or QUI.parents[2]
         return esporta(a)
+    if a.azione == 'pacchetti':
+        return installa_pacchetti()
     if a.azione == 'gancio':
         return gancio(a.destinazione)
     if a.azione == 'verifica' and not kit:

@@ -81,6 +81,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postazione/avvia.ps1
 
 Con `programmi` al posto di `verifica`, voce `Kp`, installa prima i programmi di base mancanti, dopo un `SI`. L'elenco è uno solo, `scripts/postazione/programmi.json`: lo leggono l'installazione, la verifica e il kit. Un programma nuovo si aggiunge lì, fra i `base` se senza di lui la postazione non funziona, fra i `facoltativi` se serve a un progetto solo.
 
+La stessa voce installa i pacchetti Python che i controlli richiedono, elencati sotto `python` nello stesso file. Va lanciata da un terminale aperto fuori dalle app: un'app dello Store, come quella di Claude, tiene una copia sua di AppData, quindi un pacchetto installato da lì risulta presente nell'app e assente nel terminale. Lanciata dall'app, la verifica riconosce la copia privata dal percorso reale del file, segna `[?]` e chiede di ripeterla da un terminale.
+
 La verifica dà tre livelli. Le righe `[x]` e `[ ]` decidono se il PC è pronto. I facoltativi assenti si elencano con lo scopo e il comando, e non contano come difetto. Gli avvisi sui progetti dicono che cosa un progetto copiato si aspetta e qui non c'è: controlli di git che puntano a una cartella inesistente, percorsi assenti in `.mcp.json`, progetti in cui `chiudi` non cerca password e chiavi. Si correggono nel progetto interessato. Dal repository non si confrontano le estensioni di VS Code, perché il loro elenco sta nel kit, e si vedono solo gli account già presenti sul PC.
 
 I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni progetto allineato, password e chiavi comprese, dipendono da un'impostazione del PC, cioè un hook globale di git: non sta nelle cartelle dei progetti e quindi non viaggia con loro. La attiva il passo 3 del kit, oppure la voce `Kg` senza kit. L'elenco del PC nasce da due file privati che il kit porta con sé. `_notes/identita-macchina.txt` di questo progetto dice quali repository sono di lavoro, con le righe `ambito:`, e quali identificativi di lavoro non devono finire negli altri, con le righe `lavoro:`. `_notes/allineamento/identita-personali.txt` del template elenca quelli personali, cercati nei soli repository di lavoro. Senza il primo file la voce non si attiva, perché il controllo rifiuterebbe ogni commit dei progetti personali. Un hook globale diverso già presente non viene toccato.
@@ -91,6 +93,7 @@ I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni pro
 |---|---|
 | gitleaks mancava e nessun installatore lo conteneva | elenco unico `programmi.json`; verifica `Kv` |
 | `chiudi` non cercava password e chiavi e diceva «Controlli verdi» | copia dello strumento in `tools/`, una prova che la pretende, avviso di `Kv` su ogni altro progetto scoperto, anche se non ha `chiudi`; la causa sta nel template, lezione L-032 |
+| i pacchetti Python installati dall'app non esistevano per il terminale, e `chiudi` si fermava | elenco `python` in `programmi.json`; `Kv` distingue la copia privata dell'app |
 | `.mcp.json` conteneva ancora il server segnaposto, che falliva a ogni avvio | avviso di `Kv` |
 | un programma assente faceva cadere lo script a metà | l'assenza è un esito, con una prova |
 | il controllo delle identità non era stato portato | passo 3 del kit, voce `Kg`, riga di `Kv` |

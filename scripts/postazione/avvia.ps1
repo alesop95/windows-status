@@ -39,6 +39,7 @@ if ($Argomenti[0] -in 'installa', 'programmi') {
         $restano = @(Get-Mancanti)
         if ($restano.Count -gt 0) { Write-Host "NON INSTALLATI: $($restano -join ', ')" -ForegroundColor Red }
     }
+    $pacchetti = $true
     if ($Argomenti[0] -eq 'programmi') { $Argomenti = @('verifica') }
     # Il profilo di PowerShell contiene i comandi brevi: senza questa politica non si carica.
     if ("$(Get-ExecutionPolicy -Scope CurrentUser)" -in @('Undefined', 'Restricted', 'AllSigned')) {
@@ -51,5 +52,6 @@ if (-not (Test-Python)) {
     throw "Python 3.11 o successivo non trovato. Mancano: $(@(Get-Mancanti) -join ', '). Si installano con: avvia.ps1 programmi. Se li hai appena installati, riapri il terminale."
 }
 $ErrorActionPreference = 'Continue'
+if ($pacchetti) { & python.exe -X utf8 -B (Join-Path $PSScriptRoot 'postazione.py') pacchetti }
 & python.exe -X utf8 -B (Join-Path $PSScriptRoot 'postazione.py') @Argomenti
 exit $LASTEXITCODE

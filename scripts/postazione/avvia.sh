@@ -37,6 +37,8 @@ if [ "$1" = installa ]; then
         rm -r "$tmp"
     fi
     command -v gitleaks >/dev/null || echo "gitleaks assente: chiudi ferma i commit finche' non c'e'. Serve la 8.19 o successiva, da https://github.com/gitleaks/gitleaks/releases in ~/.local/bin: il pacchetto di Debian e Ubuntu e' piu' vecchio e non funziona."
+    # Alcune distribuzioni rifiutano pip fuori da un ambiente separato: si dice e si prosegue.
+    python3 -B "$qui/postazione.py" pacchetti || echo "Pacchetti Python: installali dal gestore della distribuzione."
     command -v code >/dev/null || echo "VS Code assente: https://code.visualstudio.com/docs/setup/linux (il resto procede)."
 fi
 exec python3 -B "$qui/postazione.py" "$@"

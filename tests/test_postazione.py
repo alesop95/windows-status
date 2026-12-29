@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -281,6 +282,36 @@ class PostazioneTests(unittest.TestCase):
             self.assertIn('[x] GitHub risponde', testo)
             self.assertIn(atteso, testo)
             self.assertEqual('gh auth login' in testo, codice == 1)
+
+    def test_pacchetti_python_assenti_o_visti_solo_da_un_app(self):
+        vero = self.t / 'Roaming/x/__init__.py'
+        app = self.t / 'Packages/App/LocalCache/Roaming/x/__init__.py'
+        for origine, stato, atteso in ((vero, '', '[x] pacchetto Python ruff'), (None, 'assente', '[ ] pacchetto Python ruff'),
+                                       (app, 'app', '[?] pacchetto Python ruff')):
+            spec = origine and mock.Mock(origin=str(origine))
+            with mock.patch.object(pos.importlib.util, 'find_spec', lambda m: spec):
+                self.assertEqual({s for _, s in pos.pacchetti_python()}, {stato})
+                self.assertIn(atteso, self.verifica_dal_repository()[1])
+                # Un'installazione che lascia il pacchetto dov'era non e' riuscita, anche se pip dice 0.
+                finto = mock.Mock(return_value=mock.Mock(returncode=0))
+                with mock.patch.object(pos, 'esegui', finto), mock.patch.object(pos, 'conferma', lambda d: True), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(pos.installa_pacchetti(), 1 if stato else 0)
+                self.assertEqual(finto.called, bool(stato))
+
+    def test_primo_pacchetto_su_un_pc_vergine(self):
+        """La cartella dei pacchetti dell'utente nasce con l'installazione: va trovata senza riaprire Python."""
+        nuova = self.t / 'utente'
+        modulo = [{'modulo': 'pacchetto_di_prova_xyz', 'pacchetto': 'xyz', 'serve': 'prova'}]
+
+        def pip(*a, **k):
+            nuova.mkdir()
+            (nuova / 'pacchetto_di_prova_xyz.py').write_text('')
+            return mock.Mock(returncode=0)
+        with mock.patch.object(pos, 'esegui', pip), mock.patch.object(pos, 'conferma', lambda d: True), \
+                mock.patch.object(pos, 'leggi', lambda p: {'python': modulo}), mock.patch.object(sys, 'path', list(sys.path)), \
+                mock.patch.object(pos.site, 'getusersitepackages', lambda: str(nuova)):
+            self.assertEqual(pos.installa_pacchetti(), 0)
 
     def test_verifica_su_linux_e_su_cartella_assente(self):
         self.assertNotIn('winget', self.verifica_dal_repository(assenti=('gitleaks', 'ffmpeg'), win=False)[1])
