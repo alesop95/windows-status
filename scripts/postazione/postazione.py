@@ -466,31 +466,91 @@ def configura_account(m, dest):
             scrivi(p, adatta(p.read_text(encoding='utf-8-sig'), m, dest))
 
 
+RIGHE_ELENCO = {'ambito:': r'ambito:\s*\S', 'lavoro:': r'lavoro:\s*\S', 'voce personale': r'(?!#|ambito:|lavoro:)\S'}
+INDIRIZZO, ELENCO = '.config/template-claude-path.txt', '.config/identita-personali.txt'
+
+
+def righe_elenco(testo, che):
+    return [r.strip() for r in testo.splitlines() if re.match(r'\s*' + RIGHE_ELENCO[che], r, re.I)]
+
+
+def template_in_uso():
+    """Il template da cui il gancio del PC prende i controlli, o None se il percorso scritto non esiste."""
+    # utf-8 e non utf-8-sig, qui e per l'elenco: l'hook non toglie il BOM, e chi lo togliesse direbbe a posto cio' che lui non vede.
+    file = CASA / INDIRIZZO
+    scritto = file.read_text(encoding='utf-8').strip() if file.is_file() else ''
+    return Path(scritto) if scritto and (Path(scritto) / '.claude/templates').is_dir() else None
+
+
+def gitleaks_adatto():
+    """Prima della 8.19 il comando `git` non c'e': il gancio fermerebbe ogni commit."""
+    return esegui('gitleaks', 'git', '--help', cattura=True).returncode == 0
+
+
+def difetti_gancio(dest):
+    """Perche' i commit di questo PC non sono controllati come vuole il template; vuoto se lo sono."""
+    modelli = dest / BASE[1] / '.claude/templates/gancio-globale/hooks'
+    if not modelli.is_dir():
+        return [f'template assente in {dest / BASE[1]}']
+    # Dalla cartella dell'utente: dentro un progetto risponderebbe il suo hook, non quello del PC.
+    r = esegui('git', '-C', CASA, 'config', '--get', 'core.hooksPath', cattura=True)
+    cartella = Path(r.stdout.strip()).expanduser() if r.returncode == 0 and r.stdout.strip() else None
+    if not cartella or not (cartella / 'pre-commit').is_file():
+        return ['non attivo']
+    difetti = [f'{m.name} di una versione diversa dal template' for m in sorted(modelli.glob('*'))
+               if not (cartella / m.name).is_file() or (cartella / m.name).read_bytes() != m.read_bytes()]
+    elenco = CASA / ELENCO
+    testo = elenco.read_text(encoding='utf-8') if elenco.is_file() else ''
+    difetti += [f'manca «{che}» in {elenco}' for che in RIGHE_ELENCO if not righe_elenco(testo, che)]
+    tpl = template_in_uso()
+    if not tpl:
+        difetti.append(f'il percorso del template in {CASA / INDIRIZZO} non esiste')
+    elif not os.path.samefile(tpl, dest / BASE[1]):
+        difetti.append(f'usa un altro template, {tpl}')
+    if not gitleaks_adatto():
+        difetti.append('serve gitleaks 8.19 o successivo')
+    return difetti
+
+
 def gancio(dest):
     """Il pre-commit globale e' un'impostazione del PC: non viaggia con le cartelle dei progetti."""
     tpl = dest / BASE[1]
     modelli = tpl / '.claude/templates/gancio-globale/hooks'
-    elenco, sorgente = CASA / '.config/identita-personali.txt', tpl / '_notes/allineamento/identita-personali.txt'
+    elenco, sorgente = CASA / ELENCO, tpl / '_notes/allineamento/identita-personali.txt'
     macchina = dest / BASE[0] / '_notes/identita-macchina.txt'
     if not (modelli / 'pre-commit').is_file():
         print(f'  gancio non trovato nel template: {modelli}')
         return 1
     # Senza elenco il gancio rifiuterebbe ogni commit del PC. Senza le righe `ambito:` cercherebbe
     # l'identita' personale anche nei progetti personali, e li rifiuterebbe tutti lo stesso. Senza voci
-    # personali direbbe pulito nei progetti di lavoro. Vale anche per un elenco gia' presente.
-    fonti = [elenco] if elenco.exists() else [macchina, sorgente]
-    testo = '\n'.join(f.read_text(encoding='utf-8-sig') if f.is_file() else '' for f in fonti)
-    for che, forma in (('una riga «ambito:»', r'ambito:\s*\S'), ('una riga «lavoro:»', r'lavoro:\s*\S'),
-                       ('una voce personale', r'(?!#|ambito:|lavoro:)\S')):
-        if not re.search(r'(?mi)^[ \t]*' + forma, testo):
-            print(f'  manca {che} in: {", ".join(map(str, fonti))}. Il controllo non e\' stato attivato')
-            return 1
+    # personali direbbe pulito nei progetti di lavoro. A un elenco gia' presente si aggiunge cio' che manca.
+    m, s = (f.read_text(encoding='utf-8-sig') if f.is_file() else '' for f in (macchina, sorgente))
+    attuale_elenco = elenco.read_text(encoding='utf-8') if elenco.is_file() else ''
+    testo = attuale_elenco.lstrip('\ufeff') or f'{m}\n{s}'
+    for che in RIGHE_ELENCO:
+        if not righe_elenco(testo, che):
+            nuove = righe_elenco(s if che == 'voce personale' else m, che)
+            if not nuove:
+                print(f'  manca «{che}» in: {elenco if attuale_elenco else ""} {macchina} {sorgente}.\n'
+                      '  Il controllo non e\' stato attivato: le righe da scrivere sono in docs/22, Kg le unisce da se\'')
+                return 1
+            testo = '\n'.join([testo.rstrip('\n'), *nuove, ''])
+    if not gitleaks_adatto():
+        print('  serve gitleaks 8.19 o successivo, altrimenti ogni commit si ferma: voce Kp, poi un terminale nuovo.'
+              ' Il controllo di prima non e\' cambiato')
+        return 1
     r = esegui('git', 'config', '--global', '--get', 'core.hooksPath', cattura=True)
     attuale, voluto = r.stdout.strip(), CASA / '.githooks'
     if attuale and Path(attuale).expanduser() != voluto:
         print(f'  core.hooksPath globale vale gia\' {attuale}: non lo cambio')
         return 1
-    if not elenco.exists():
+    usato = template_in_uso()
+    if usato and not os.path.samefile(usato, tpl) and not conferma(
+            f'I commit di questo PC sono controllati con il template in {usato}. Passo a {tpl}?\n'
+            '  Se quella cartella sta su un disco che si stacca, senza il disco nessun commit passa'):
+        return 1
+    if testo != attuale_elenco:
+        copia_di_riserva(elenco)
         scrivi(elenco, testo)
     voluto.mkdir(exist_ok=True)
     for da in modelli.iterdir():
@@ -499,11 +559,12 @@ def gancio(dest):
             copia_di_riserva(a)
             shutil.copyfile(da, a)
         a.chmod(0o755)
-    scrivi(CASA / '.config/template-claude-path.txt', f'{tpl.as_posix()}\n')
+    scrivi(CASA / INDIRIZZO, f'{tpl.as_posix()}\n')
     if not attuale and esegui('git', 'config', '--global', 'core.hooksPath', voluto.as_posix()).returncode:
         print('  git non ha accettato l\'impostazione')
         return 1
     print('  controlli attivi su ogni commit di questo PC: identita\', e i passi .githooks di ogni progetto allineato')
+    print(f'  li prende da {tpl}: se la cartella si sposta o il disco cambia lettera, si rilancia questa voce')
     print('  si annulla con: git config --global --unset core.hooksPath')
     return 0
 
@@ -910,7 +971,7 @@ def installa(a, m):
     if conferma('3/7 Creo le radici degli account, i comandi brevi, le preferenze e il controllo dei commit?'):
         (agenti_windows if WIN else agenti_linux)(m, dest)
         configura_account(m, dest)
-        scrivi(CASA / '.config/template-claude-path.txt', f'{(dest / BASE[1]).as_posix()}\n')
+        scrivi(CASA / INDIRIZZO, f'{(dest / BASE[1]).as_posix()}\n')
         if gancio(dest):
             print('  ATTENZIONE: il controllo delle identita\' sui commit non e\' attivo, leggi sopra')
     if conferma('4/7 Preparo i documenti: design predefinito, caratteri e applicazioni Craft?'):
@@ -1070,13 +1131,9 @@ def verifica(a, m):
     presidio = a.destinazione / BASE[0] / 'tools/presidio-segreti.py'
     r = esegui(sys.executable, presidio, '--programma', cattura=True) if presidio.is_file() else None
     riga(bool(r) and r.returncode == 0, 'chiudi cerca password e chiavi prima del commit')
-    indirizzo = CASA / '.config/template-claude-path.txt'
-    riga(indirizzo.is_file() and (Path(indirizzo.read_text(encoding='utf-8-sig').strip()) / '.claude/templates').is_dir(),
-         'gli strumenti degli account trovano il template (~/.config/template-claude-path.txt)')
-    r = esegui('git', '-C', a.destinazione / BASE[0], 'config', '--get', 'core.hooksPath', cattura=True)
-    attivo = bool(r) and r.returncode == 0 and (Path(r.stdout.strip()).expanduser() / 'pre-commit').is_file()
-    riga(attivo and (CASA / '.config/identita-personali.txt').is_file(),
-         'controllo delle identita\' su ogni commit del PC' + ('' if attivo else ': postazione.py gancio'))
+    riga(bool(template_in_uso()), f'gli strumenti degli account trovano il template (~/{INDIRIZZO})')
+    difetti = difetti_gancio(a.destinazione)
+    riga(not difetti, 'controllo delle identita\' su ogni commit del PC' + (': ' + '; '.join(difetti) + '. Si corregge con la voce Kg' if difetti else ''))
     for tipo, file in (('claude', '.credentials.json'), ('codex', 'auth.json')):
         if not m['account'][tipo]:
             riga(False, f'nessun account {tipo} su questo PC')

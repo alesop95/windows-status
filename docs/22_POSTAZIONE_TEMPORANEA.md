@@ -85,7 +85,17 @@ La stessa voce installa i pacchetti Python che i controlli richiedono, elencati 
 
 La verifica dà tre livelli. Le righe `[x]` e `[ ]` decidono se il PC è pronto. I facoltativi assenti si elencano con lo scopo e il comando, e non contano come difetto. Gli avvisi sui progetti dicono che cosa un progetto copiato si aspetta e qui non c'è: controlli di git che puntano a una cartella inesistente, percorsi assenti in `.mcp.json`, progetti in cui `chiudi` non cerca password e chiavi. Si correggono nel progetto interessato. Dal repository non si confrontano le estensioni di VS Code, perché il loro elenco sta nel kit, e si vedono solo gli account già presenti sul PC.
 
-I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni progetto allineato, password e chiavi comprese, dipendono da un'impostazione del PC, cioè un hook globale di git: non sta nelle cartelle dei progetti e quindi non viaggia con loro. La attiva il passo 3 del kit, oppure la voce `Kg` senza kit. L'elenco del PC nasce da due file privati che il kit porta con sé. `_notes/identita-macchina.txt` di questo progetto dice quali repository sono di lavoro, con le righe `ambito:`, e quali identificativi di lavoro non devono finire negli altri, con le righe `lavoro:`. `_notes/allineamento/identita-personali.txt` del template elenca quelli personali, cercati nei soli repository di lavoro. Senza il primo file la voce non si attiva, perché il controllo rifiuterebbe ogni commit dei progetti personali. Un hook globale diverso già presente non viene toccato.
+I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni progetto allineato, password e chiavi comprese, dipendono da un'impostazione del PC, cioè un hook globale di git: non sta nelle cartelle dei progetti e quindi non viaggia con loro. La attiva il passo 3 del kit, oppure la voce `Kg` senza kit. L'elenco del PC, `~/.config/identita-personali.txt`, nasce da due file privati che il kit porta con sé e che `git pull` non porta. `_notes/identita-macchina.txt` di questo progetto dice quali repository sono di lavoro, con le righe `ambito:`, e quali identificativi di lavoro non devono finire negli altri, con le righe `lavoro:`. `_notes/allineamento/identita-personali.txt` del template elenca quelli personali, cercati nei soli repository di lavoro. Un PC che ha già un elenco lo conserva: la voce aggiunge soltanto le righe che mancano, dopo averne salvato una copia. Se non le trova da nessuna parte non attiva niente, perché il controllo rifiuterebbe ogni commit dei progetti personali. Un hook globale diverso già presente non viene toccato.
+
+`_notes/identita-macchina.txt` si scrive così, con i valori veri al posto di quelli fra parentesi angolari. Un `ambito:` è un frammento del remoto o dell'indirizzo git che si trova solo nei repository di lavoro.
+
+```text
+ambito: <parte del remoto o della posta di lavoro>
+lavoro: @<dominio di lavoro>
+lavoro: <organizzazione GitHub di lavoro>
+```
+
+Il controllo dipende dal PC su cui si sviluppa, per tre ragioni che la voce `Kg` e la verifica `Kv` guardano da sole. L'hook è una copia, che invecchia quando il template cambia: `Kv` la confronta con il modello byte per byte. I controlli si leggono dalla cartella del template scritta in `~/.config/template-claude-path.txt`: se sta su un disco esterno e il disco è staccato o ha cambiato lettera, ogni commit si ferma, quindi `Kg` chiede prima di sostituire un percorso ancora valido. E senza gitleaks 8.19 o successivo l'hook ferma ogni commit: `Kg` lo prova prima e, se manca, lascia l'hook di prima. `Kg` si lancia quindi dalla copia del progetto su cui si lavora in quel PC, e si rilancia dopo ogni aggiornamento del template che tocca l'hook.
 
 ## Gli strumenti dei documenti
 
@@ -121,6 +131,7 @@ La voce si lancia da un terminale: dentro un'app dello Store i file finirebbero 
 | `.mcp.json` conteneva ancora il server segnaposto, che falliva a ogni avvio | avviso di `Kv` |
 | un programma assente faceva cadere lo script a metà | l'assenza è un esito, con una prova |
 | il controllo delle identità non era stato portato | passo 3 del kit, voce `Kg`, riga di `Kv` |
+| `Kv` dava `[x]` con un hook vecchio o un elenco incompleto, e `Kg` avrebbe spostato i controlli sul disco esterno senza chiedere | `Kv` confronta hook, elenco, percorso e gitleaks; `Kg` completa l'elenco e chiede; prove; lezione L-044 |
 | `Kg` avrebbe installato il solo elenco del template, e ogni commit dei progetti personali sarebbe stato rifiutato | pretende `_notes/identita-macchina.txt` con le righe `ambito:` e `lavoro:`, una prova |
 | la ripresa della catena dopo il riavvio saltava quattro passi, oppure rifaceva la fotografia iniziale | voce `9b`, una prova che confronta i passi |
 | le voci protette coprivano i servizi e non le attività, gli avvii e le app | nomi e cartelle nel filtro, una prova |
@@ -166,7 +177,7 @@ Questo progetto e il template viaggiano nel kit senza snapshot, archivi privati 
 
 Se il kit è stato cancellato, la voce `K` lo ricrea sullo stesso disco; la data che conta per il controllo resta quella del kit da cui il PC è stato installato, conservata accanto ai progetti. Se invece i progetti si trovano già sul disco, perché si è lavorato lì sopra, il kit non serve: si passa la loro cartella a `-CartellaLavoro`.
 
-Il controllo globale dei commit vale su ogni PC, anche su quello di partenza, e si aggiorna a mano perché non viaggia con i progetti. Al ritorno, in quest'ordine: `git pull` del template e di questo progetto; gitleaks 8.19 o successivo, altrimenti ogni commit si ferma; i due elenchi privati delle identità descritti sopra; poi la voce `Kg`. Si controlla che `~/.githooks/pre-commit` sia uguale al modello `gancio-globale/hooks/pre-commit` del template.
+Il controllo globale dei commit vale su ogni PC, anche su quello di partenza, e si aggiorna a mano perché non viaggia con i progetti. Al ritorno, in quest'ordine: `git pull` del template e di questo progetto; gitleaks 8.19 o successivo, altrimenti ogni commit si ferma; `_notes/identita-macchina.txt` ripreso dal disco, perché git non lo porta; poi la voce `Kg`, lanciata dalla copia del progetto sul PC e non da quella sul disco. `Kv` conferma che l'hook è uguale al modello del template e che non manca niente.
 
 Finito il periodo, sulla macchina temporanea si esce da ogni account, compreso `gh auth logout`, e su GitHub si toglie la sua chiave.
 

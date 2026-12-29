@@ -672,6 +672,8 @@ def scarica(url, file, atteso):
         comandi = []
 
         def git(*a, **k):
+            if a[0] == 'gitleaks':
+                return mock.Mock(returncode=0)
             comandi.append(a)
             return mock.Mock(stdout=self.attuale, returncode=0)
         self.attuale = ''
@@ -691,7 +693,9 @@ def scarica(url, file, atteso):
             (tpl / '_notes/allineamento/identita-personali.txt').write_text('voce')
             (self.casa / '.config').mkdir(exist_ok=True)
             (self.casa / '.config/identita-personali.txt').write_text('voce')
+            (self.radice / 'windows-status/_notes/identita-macchina.txt').rename(self.t / 'altrove.txt')
             self.assertEqual(pos.gancio(self.radice), 1)
+            (self.t / 'altrove.txt').rename(self.radice / 'windows-status/_notes/identita-macchina.txt')
             (self.casa / '.config/identita-personali.txt').unlink()
             self.assertEqual(comandi, [])
             self.attuale = 'C:/altro'
@@ -705,6 +709,98 @@ def scarica(url, file, atteso):
         self.assertEqual([p.read_text() for p in (self.casa / '.githooks').glob('commit-msg?*')], ['vecchio'])
         self.assertEqual(comandi[-1][-1], (self.casa / '.githooks').as_posix())
         self.assertEqual((self.casa / '.config/identita-personali.txt').read_text(), 'ambito: azienda\nlavoro: @azienda.example\n\nvoce')
+
+    def prepara_gancio(self, base, elenco=None):
+        """Un PC con template, elenchi privati e, se `elenco` c'e', un gancio di prima gia' attivo."""
+        tpl = base / pos.BASE[1]
+        for nome in ('pre-commit', 'commit-msg'):
+            pos.scrivi(tpl / '.claude/templates/gancio-globale/hooks' / nome, f'nuovo {nome}')
+        pos.scrivi(tpl / '_notes/allineamento/identita-personali.txt', '# personali\npersona.example\n')
+        pos.scrivi(base / pos.BASE[0] / '_notes/identita-macchina.txt', '# lavoro\nambito: azienda\nlavoro: @azienda.example\n')
+        if elenco is not None:
+            pos.scrivi(self.casa / '.config/identita-personali.txt', elenco)
+            pos.scrivi(self.casa / '.config/template-claude-path.txt', f'{tpl.as_posix()}\n')
+            pos.scrivi(self.casa / '.githooks/pre-commit', 'vecchio')
+        return tpl
+
+    def lancia_gancio(self, base, gitleaks=0, si=True, attuale=None):
+        def esegui(*a, **k):
+            if a[0] == 'gitleaks':
+                return mock.Mock(returncode=gitleaks)
+            return mock.Mock(returncode=0, stdout=str(self.casa / '.githooks') if attuale is None else attuale)
+        uscita = io.StringIO()
+        with mock.patch.object(pos, 'esegui', esegui), mock.patch.object(pos, 'conferma', lambda d: uscita.write(d) and si), \
+                contextlib.redirect_stdout(uscita):
+            return pos.gancio(base), pos.difetti_gancio(base), uscita.getvalue()
+
+    def test_gancio_completa_l_elenco_di_un_pc_che_lo_aveva_gia(self):
+        """Il PC di partenza ha un elenco di prima di «ambito:» e «lavoro:»: si aggiungono solo le righe che mancano."""
+        self.prepara_gancio(self.radice, elenco='sha256:abc')
+        codice, difetti, _ = self.lancia_gancio(self.radice)
+        self.assertEqual((codice, difetti), (0, []))
+        elenco = self.casa / '.config/identita-personali.txt'
+        self.assertEqual(elenco.read_text(), 'sha256:abc\nambito: azienda\nlavoro: @azienda.example\n')
+        self.assertEqual(elenco.with_name(elenco.name + '.prima-della-postazione').read_text(), 'sha256:abc')
+        self.lancia_gancio(self.radice)
+        self.assertEqual(elenco.read_text().count('ambito:'), 1)
+
+    def test_gancio_non_si_attiva_senza_un_gitleaks_che_funziona(self):
+        """Il gancio nuovo ferma ogni commit se gitleaks manca o non conosce il comando `git`: quello di prima resta."""
+        self.prepara_gancio(self.radice, elenco='voce')
+        for codice_gitleaks in (127, 1):
+            codice, difetti, testo = self.lancia_gancio(self.radice, gitleaks=codice_gitleaks)
+            self.assertEqual(codice, 1)
+            self.assertIn('8.19', testo)
+            self.assertIn('8.19', ' '.join(difetti))
+        self.assertEqual((self.casa / '.githooks/pre-commit').read_text(), 'vecchio')
+        self.assertEqual((self.casa / '.config/identita-personali.txt').read_text(), 'voce')
+
+    def test_gancio_non_cambia_template_senza_chiedere(self):
+        """Lanciato dalla copia su un disco esterno, legherebbe ogni commit del PC a quel disco."""
+        self.prepara_gancio(self.radice, elenco='voce')
+        disco = self.t / 'disco esterno'
+        self.prepara_gancio(disco)
+        indirizzo = self.casa / '.config/template-claude-path.txt'
+        prima = indirizzo.read_text()
+        codice, difetti, testo = self.lancia_gancio(disco, si=False)
+        self.assertEqual((codice, indirizzo.read_text()), (1, prima))
+        self.assertIn(str(disco / pos.BASE[1]), testo)
+        self.assertEqual((self.casa / '.githooks/pre-commit').read_text(), 'vecchio')
+        self.assertIn('usa un altro template', ' '.join(difetti))
+        self.assertEqual(self.lancia_gancio(disco)[:2], (0, []))
+        # Un percorso che non esiste piu', per esempio per una lettera cambiata, si corregge senza domande.
+        indirizzo.write_text('Q:/non/esiste\n')
+        self.assertEqual(self.lancia_gancio(self.radice, si=False)[:2], (0, []))
+
+    def test_gancio_legge_i_file_come_li_legge_l_hook(self):
+        """L'hook non toglie il segno BOM che PowerShell 5.1 mette in testa: la prima riga dell'elenco si perde."""
+        self.prepara_gancio(self.radice, elenco='\ufeffambito: azienda\nlavoro: @azienda.example\nvoce\n')
+        indirizzo = self.casa / '.config/template-claude-path.txt'
+        indirizzo.write_text('\ufeff' + indirizzo.read_text(), encoding='utf-8')
+        with mock.patch.object(pos, 'esegui', lambda *a, **k: mock.Mock(returncode=0, stdout=str(self.casa / '.githooks'))):
+            difetti = ' '.join(pos.difetti_gancio(self.radice))
+        self.assertIn('«ambito:»', difetti)
+        self.assertIn('percorso del template', difetti)
+        self.assertEqual(self.lancia_gancio(self.radice)[:2], (0, []))
+        self.assertEqual((self.casa / '.config/identita-personali.txt').read_bytes(), b'ambito: azienda\nlavoro: @azienda.example\nvoce\n')
+
+    def test_difetti_gancio_senza_template_accanto_e_con_hook_del_progetto(self):
+        """L'hook proprio di un progetto non e' quello del PC, e senza template si dice invece di cadere."""
+        altrove = self.t / 'altrove'
+        self.prepara_gancio(altrove, elenco='ambito: a\nlavoro: b\nvoce')
+        chiesti = []
+        with mock.patch.object(pos, 'esegui', lambda *a, **k: chiesti.append(a) or mock.Mock(returncode=0, stdout=str(self.casa / '.githooks'))):
+            self.assertIn('template assente', ' '.join(pos.difetti_gancio(self.t / 'vuota')))
+            pos.difetti_gancio(altrove)
+        self.assertEqual(chiesti[0][:3], ('git', '-C', self.casa))
+
+    def test_la_verifica_non_si_fida_di_un_gancio_vecchio(self):
+        """Sul PC di partenza Kv dava [x] con un gancio di una versione precedente o con un elenco incompleto."""
+        self.prepara_gancio(self.radice, elenco='voce')
+        with mock.patch.object(pos, 'esegui', lambda *a, **k: mock.Mock(
+                returncode=0, stderr='', stdout=str(self.casa / '.githooks') if 'core.hooksPath' in a else '')):
+            testo = self.verifica_dal_repository()[1]
+        self.assertRegex(testo, r"\[ \] controllo delle identita' su ogni commit del PC: .*pre-commit.*versione.*«ambito:».*voce Kg")
 
     def test_questo_progetto_cerca_i_segreti(self):
         """chiudi esegue solo i controlli in tools/: senza questa copia li salta senza dirlo."""

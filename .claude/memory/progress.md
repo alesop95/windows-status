@@ -1,5 +1,17 @@
 # Work-log
 
+## 29/12/2026 - Il controllo dei commit si adatta al PC su cui si sviluppa
+
+**Template:** L-044
+
+Richiesta del proprietario: un messaggio per ripartire sul PC di partenza e, se serve, la gestione degli hook sul PC di destinazione, perché dipende da dove si sviluppa. Il ramo `fix/valori-macchina-destinazione` è stato portato in `main` dal proprietario, d32e125, verificato su GitHub e in locale.
+
+Difetto riprodotto: con un hook globale vuoto e un elenco senza `ambito:` e `lavoro:`, `Kv` segnava `[x]`. È la condizione attesa sul PC di partenza, dove l'hook è di una versione precedente. Ora `difetti_gancio` confronta l'hook con il modello del template byte per byte e controlla elenco, percorso del template e gitleaks. `Kg` aggiunge a un elenco esistente le sole righe che mancano, prova gitleaks prima di sostituire l'hook, e chiede prima di passare a un altro template, perché lanciata dalla copia su un disco esterno legherebbe a quel disco ogni commit del PC.
+
+La revisione ha trovato tre problemi importanti, corretti con due prove: `Kv` cadeva senza template accanto al progetto; un elenco con il BOM di PowerShell 5.1 risultava a posto mentre l'hook ne perdeva la prima riga; l'impostazione si leggeva da dentro il progetto, dove vince l'hook proprio. Prove: 60 nel file della postazione. Su questo PC `difetti_gancio` non trova niente. Non provato su un PC con l'hook vecchio vero: succede al ritorno. Decisione del proprietario riferita dalla chat del template: la passata di allineamento degli altri progetti si fa sul PC di partenza.
+
+Riletti contro la modifica: STACK.md: verificata, nessun cambio; current-work.md: verificata, nessun cambio; deployment.md: verificata, nessun cambio; design-and-security.md: verificata, nessun cambio; dev-testing.md: verificata, nessun cambio; roadmap.md: verificata, nessun cambio.
+
 ## 29/12/2026 - Kd installa la suite ArtCraft come sul PC di partenza, non copie portabili
 
 **Template:** L-043
