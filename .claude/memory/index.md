@@ -4,13 +4,13 @@
 
 ## Stato
 
-Branch attivo: `fix/valori-macchina-destinazione`. Commit di riferimento: 8f62a80, pubblicato sul ramo. Data: 2026-12-29. Albero unico: la copia sul disco esterno, che si legge come E:; quella in `C:/sviluppo` è stata eliminata.
+Branch attivo: `fix/valori-macchina-destinazione`. Commit di riferimento: 2f987c1, pubblicato sul ramo. Data: 2026-12-29. Albero unico: la copia sul disco esterno, che si legge come E:; quella in `C:/sviluppo` è stata eliminata.
 
 Il progetto prepara e controlla una postazione qualunque, non una macchina precisa: utente, disco e cartelle si ricavano dalla destinazione. Portatile in allestimento: debloat e snellimento applicati e verificati dopo il riavvio; sei account installati senza login; design system privato installato. Allineato al template 11ebe94 del 2026-12-23. Le prove del progetto girano a ogni `chiudi`.
 
 ## Punto di ripresa
 
-Gancio globale attivo. Percorso per una macchina nuova rivisto e corretto il 27/12. Corretto anche il rientro in `sync-dev`, da committare là e da portare per primo sul PC di partenza. Una sessione nel template ha attuato le lezioni da L-018 a L-036: quattro commit pubblicati, l'ultimo da confermare; L-037, L-038 e L-039 sono nuove. Dopo quel commit si allinea questo progetto, con due conflitti da risolvere a mano. Il proprietario lancia il passo CONTROLLO e fa i login dei sei account. Lo stato della postazione si legge con la voce `Kv`. Dopo: allineamento degli altri progetti, che è ciò che porta anche a loro il controllo di password e chiavi.
+Gancio globale attivo. Percorso per una macchina nuova rivisto e corretto il 27/12. Corretto anche il rientro in `sync-dev`, da committare là e da portare per primo sul PC di partenza. Una sessione nel template ha attuato le lezioni da L-018 a L-036: cinque commit pubblicati, fino a 6918c66; L-037, L-038 e L-039 sono nuove. Un'altra sessione toglie dal template i valori che non vanno pubblicati; quando il suo commit è pubblicato si allinea questo progetto, con due conflitti da risolvere a mano. Caratteri, design predefinito e 18 applicazioni Craft installati su questo PC con la voce nuova `Kd` e provati con un documento; ciò che manca ancora, con priorità, sta nella voce del 29/12 di `progress.md`. Il proprietario lancia il passo CONTROLLO e fa i login dei sei account. Lo stato della postazione si legge con la voce `Kv`. Dopo: allineamento degli altri progetti, che è ciò che porta anche a loro il controllo di password e chiavi.
 
 ## Stato di verifica delle schede
 

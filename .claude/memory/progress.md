@@ -1,5 +1,39 @@
 # Work-log
 
+## 29/12/2026 - Che cosa manca su questo PC, e gli strumenti dei documenti su qualunque PC
+
+**Template:** L-040, L-041
+
+Il proprietario temeva che il trasferimento non fosse completo e ha chiesto che `windows-status` porti su qualunque PC la versione più aggiornata della suite ArtCraft, perché i design system la usano. Confronto fatto fra la fotografia del PC di partenza del 23/12 (`software_registro.csv`, 191 voci) e questo PC misurato oggi. Le copie degli snapshot non registrano pacchetti npm globali, caratteri e profili: per quelle parti il confronto è parziale.
+
+Priorità alta, senza queste i documenti non escono come devono: WordCraft, DeckCraft e PdfCraft (di là 21 applicazioni Craft, qui zero); i caratteri dei titoli e del testo del design system privato; `predefinito.txt` nel magazzino.
+
+Priorità media: nessun programma di backup, di là c'era Veeam; il login dei sei account da terminale; `~/.craft-apps` con lo stile dei progetti di lavoro, che si può prendere solo dal PC di partenza; TinyTeX per `my-cv` e `harmony-book`, con il loro `scripts/setup-tex.ps1`; i plugin dichiarati dal progetto nei tre account Claude e nei tre Codex, con `installa-plugin.py`; EffectCraft e Java per `my-wedding-day`; .NET SDK e Deno per `retrogame-mod-pok-dev`.
+
+Priorità bassa, solo se servono: le altre applicazioni Craft, Pandoc, Tesseract, ffmpeg, uv, Terraform, Google Cloud CLI, Docker, e i programmi personali VeraCrypt, FreeFileSync, TeraCopy, PuTTY, Ente Auth, DB Browser, MySQL Workbench, XAMPP. Non si portano i programmi di lavoro e quelli legati all'hardware di là.
+
+`postazione.py` e `programmi.json` non coprivano nessuna delle voci ad alta priorità. Ora la verifica le segnala, e il comando nuovo `documenti`, voce `Kd` e passo 4 del kit, le installa e le aggiorna su Windows e Linux. Il kit porta anche il design predefinito. Prima e dopo su questo PC: 24 su 30 senza una parola su Craft, 24 su 36 con le sei mancanze elencate. Prove: 43 nel file della postazione, 8 nuove, e verdi anche gli altri tre file. Non provato il ramo Linux.
+
+Pesi letti da GitHub il 29/12: WordCraft 0.22.0 170 MB, DeckCraft 0.21.0 131 MB, PdfCraft 0.23.2 158 MB; tutte e 18 circa 2,3 GB.
+
+Installazione vera, stesso giorno, con il sì del proprietario ai caratteri e a tutte e 18 le applicazioni: `documenti --tutti` da un terminale fuori dall'app. Le 18 rispondono con `craft-apps.py rileva`, all'ultima versione e con impronta verificata, 5,2 GB su disco; delle 21 di partenza restano fuori tre di terzi, SolidCraft, MailCraft e NoteCraft, che dà solo il launcher ArtCraft. La verifica dal terminale segnala ora soltanto i sei login degli account. I caratteri vengono da CTAN e stanno, con le licenze, nel pacchetto privato del template, quindi viaggiano con il kit. Le voci ad alta priorità sono chiuse, e con loro EffectCraft.
+
+Documento di prova con il design predefinito, reso a immagine e guardato: Word e PDF corretti per caratteri, colori, accenti, grassetto, corsivo, tabella e codice. Nelle diapositive caratteri e colori sono giusti, ma tabelle, grassetto, corsivo e blocchi di codice del Markdown escono come testo grezzo (L-041).
+
+Il primo tentativo si era fermato: GitHub concede 60 richieste anonime all'ora, i controlli precedenti le avevano consumate, e `aggiorna` di `craft-apps.py` si interrompeva alla prima applicazione rifiutata. `documenti` usa ora `installa`, che prosegue con le altre. Con `--tutti` conviene non rilanciarlo due volte nella stessa ora.
+
+Riletti contro la modifica: STACK.md: verificata, nessun cambio; current-work.md: verificata, nessun cambio; deployment.md: verificata, nessun cambio; design-and-security.md: verificata, nessun cambio; dev-testing.md: verificata, nessun cambio; roadmap.md: verificata, nessun cambio.
+
+## 29/12/2026 - Il controllo dei commit va anche sul PC di partenza
+
+**Template:** nessuna
+
+Decisione del proprietario, riferita dalla sessione che lavora nel template: il controllo globale dei commit sta anche sulla macchina di partenza, e sempre. I passi sono in docs/22, sezione del ritorno. Su questo PC il controllo è aggiornato: `pre-commit` e `commit-msg` in `~/.githooks` confrontati byte per byte con i modelli del template a 6918c66, uguali.
+
+I due commit del giorno sono 8f62a80 e 2f987c1, entrambi pubblicati sul ramo.
+
+L'allineamento aspetta: una sessione nel template sta togliendo dai file distribuiti i valori che non devono stare in un repository pubblico. In questo progetto gli stessi valori sono già nel ramo principale, in cinque file distribuiti dal template; non sono credenziali. Allineare dopo evita di riportarli e di rifare il giro.
+
 ## 29/12/2026 - Pacchetti Python nella preparazione, allineamento rimandato di un passo
 
 **Template:** L-039

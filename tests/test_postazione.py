@@ -5,7 +5,9 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -41,6 +43,10 @@ class PostazioneTests(unittest.TestCase):
             p = mock.patch.object(pos, nome, valore)
             p.start()
             self.addCleanup(p.stop)
+        ambiente = mock.patch.dict(os.environ)
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+        os.environ.pop('DESIGN_SYSTEMS_DEPOSITO', None)
 
     def esporta(self):
         pos.esporta(argparse.Namespace(kit=self.t / 'disco/kit', radice=self.radice))
@@ -319,6 +325,121 @@ class PostazioneTests(unittest.TestCase):
         codice, testo = self.verifica_dal_repository()
         self.assertEqual(codice, 1)
         self.assertIn('non esiste ancora', testo)
+
+    def prepara_documenti(self, installate, ultima='2.0.0'):
+        """Magazzino con un design inventato, un carattere finto nel pacchetto e uno strumento Craft finto."""
+        design = self.casa / '.design-systems/uno'
+        design.mkdir(parents=True)
+        (design / 'SKILL.md').write_text('')
+        (design / 'craft-stile.json').write_text('{"font_titoli": "Prova Slab", "font_testo": "Assente", "nome": "uno"}')
+        fonti = self.radice / 'template-claude-developing/_notes/design-systems/uno/fonts'
+        fonti.mkdir(parents=True)
+        nome = 'Prova Slab Bold'.encode('utf-16-be')
+        (fonti / 'prova.ttf').write_bytes(
+            struct.pack('>IHHHH', 0x10000, 1, 0, 0, 0) + struct.pack('>4sIII', b'name', 0, 28, 0)
+            + struct.pack('>3H', 0, 1, 18) + struct.pack('>6H', 3, 1, 0x409, 4, len(nome), 0) + nome)
+        tool = self.radice / 'template-claude-developing/.claude/templates/craft-apps/tools/craft-apps.py'
+        tool.parent.mkdir(parents=True)
+        tool.write_text(f"""
+from pathlib import Path
+APPS = {{a: (a, a, a) for a in ('wordcraft', 'deckcraft', 'pdfcraft', 'altra', 'launcher')}}
+INSTALLATE, ULTIMA = {installate!r}, {ultima!r}
+def sistema(): return 'windows'
+def architettura(s): return 'x64'
+def canale_predefinito(s): return 'portable'
+def cartella_portatile(): return Path({str(self.t / 'CraftApps')!r})
+def versione_installata(a, s): return INSTALLATE.get(a, (None, None))
+def trova_cli(a, s): return INSTALLATE.get(a, (None, None))[1]
+def rilascio(repo):
+    if not ULTIMA: raise SystemExit('quota')
+    return {{'tag_name': 'v' + ULTIMA}}
+def peso_asset(*a): return '9 MB'
+""", encoding='utf-8')
+        return tool
+
+    def test_la_verifica_segnala_cio_che_serve_ai_documenti(self):
+        """Il 29/12 mancavano applicazioni, caratteri e design predefinito, e Kv non ne diceva niente."""
+        portatile = str(self.t / 'CraftApps/a/a-cli.exe')
+        self.prepara_documenti({'wordcraft': ('2.0.0', portatile), 'deckcraft': ('1.0.0', portatile)})
+        with mock.patch.object(pos, 'caratteri_presenti', lambda: ['Prova', 'Prova Slabby']):
+            codice, testo = self.verifica_dal_repository()
+        self.assertEqual(codice, 1)
+        self.assertIn('[ ] design system predefinito dei documenti: voce Kd', testo)
+        self.assertIn('[ ] carattere Prova Slab: voce Kd', testo)
+        self.assertIn('[ ] carattere Assente: il design system lo chiede e non lo contiene', testo)
+        self.assertIn('[x] applicazione wordcraft 2.0.0\n', testo)
+        self.assertIn("[x] applicazione deckcraft 1.0.0: c'e' la 2.0.0, voce Kd", testo)
+        self.assertIn('[ ] applicazione pdfcraft', testo)
+        self.assertRegex(testo, r'Altre applicazioni Craft assenti.*\n  altra\n')
+        (self.casa / '.design-systems/predefinito.txt').write_text('uno\n')
+        with mock.patch.object(pos, 'caratteri_presenti', lambda: ['Prova Slab Bold', 'Assente']):
+            testo = self.verifica_dal_repository()[1]
+        self.assertIn('[x] design system predefinito', testo)
+        self.assertNotIn('] carattere', testo)
+
+    def test_verifica_senza_rete_e_con_la_copia_privata_di_un_app(self):
+        app = self.t / 'Packages/App/LocalCache/Local/CraftApps/a-cli.exe'
+        self.prepara_documenti({'wordcraft': ('1.0.0', str(app)), 'deckcraft': ('1.0.0', 'C:/x/a.exe')}, ultima=None)
+        with mock.patch.object(pos, 'caratteri_presenti', lambda: []):
+            testo = self.verifica_dal_repository()[1]
+        self.assertIn('[?] applicazione wordcraft', testo)
+        self.assertIn('[x] applicazione deckcraft 1.0.0: ultima versione non letta', testo)
+
+    def test_un_carattere_rovinato_o_un_solo_stile_non_ingannano(self):
+        self.prepara_documenti({'wordcraft': ('1.0.0', 'C:/Program Files/w/w.exe')})
+        (self.radice / 'template-claude-developing/_notes/design-systems/uno/fonts/rotto.ttf').write_bytes(b'\0' * 9)
+        with mock.patch.object(pos, 'caratteri_presenti', lambda: ['Prova Slab Light', 'Assente']):
+            testo = self.verifica_dal_repository()[1]
+        self.assertIn('illeggibile', testo)
+        self.assertIn('[ ] carattere Prova Slab: voce Kd', testo)
+        self.assertIn("wordcraft 1.0.0: c'e' la 2.0.0, dal launcher ArtCraft", testo)
+
+    def documenti(self, tutte=False, si=True, app=False):
+        lanci, messi, uscita = [], [], io.StringIO()
+        with mock.patch.object(pos, 'dentro_un_app', lambda: app), mock.patch.object(pos, 'WIN', True), \
+                mock.patch.object(pos, 'caratteri_presenti', lambda: ['Assente']), \
+                mock.patch.object(pos, 'installa_carattere', messi.append), \
+                mock.patch.object(pos, 'conferma', lambda d: uscita.write(d) and si), \
+                mock.patch.object(pos, 'esegui', lambda *a, **k: lanci.append(a) or mock.Mock(returncode=0)), \
+                contextlib.redirect_stdout(uscita):
+            codice = pos.documenti(self.radice, tutte)
+        return codice, lanci, [f.name for f in messi], uscita.getvalue()
+
+    def test_documenti_installa_i_mancanti_e_aggiorna_i_vecchi(self):
+        self.prepara_documenti({'wordcraft': ('2.0.0', str(self.t / 'CraftApps/w/w.exe')), 'deckcraft': ('1.0.0', str(self.t / 'CraftApps/d/d.exe'))})
+        codice, lanci, messi, testo = self.documenti()
+        self.assertEqual((codice, messi), (0, ['prova.ttf']))
+        self.assertEqual(pos.design_predefinito(), 'uno')
+        self.assertEqual(lanci[0][2:4], ('installa', '--cartella'))
+        self.assertEqual(lanci[0][5:], ('deckcraft', 'pdfcraft'))
+        self.assertIn('deckcraft 2.0.0 (9 MB)', testo)
+        self.assertEqual(self.documenti(tutte=True)[1][0][5:], ('deckcraft', 'pdfcraft', 'altra'))
+
+    def test_documenti_non_scarica_senza_conferma_ne_da_un_app(self):
+        self.prepara_documenti({})
+        codice, lanci, messi, _ = self.documenti(app=True)
+        self.assertEqual((codice, lanci, messi, pos.design_predefinito()), (1, [], [], None))
+        self.assertEqual(self.documenti(si=False)[:2], (1, []))
+
+    def test_documenti_lascia_al_launcher_le_sue_applicazioni(self):
+        """Una copia portatile accanto non verrebbe mai usata: vince quella in Program Files."""
+        self.prepara_documenti({a: ('1.0.0', 'C:/Program Files/x/x.exe') for a in ('wordcraft', 'deckcraft', 'pdfcraft')})
+        self.assertEqual(self.documenti()[:2], (0, []))
+
+    def test_con_due_design_il_predefinito_non_si_indovina(self):
+        self.prepara_documenti({})
+        altro = self.casa / '.design-systems/due'
+        altro.mkdir()
+        (altro / 'SKILL.md').write_text('')
+        self.assertEqual(self.documenti()[0], 1)
+        self.assertIsNone(pos.design_predefinito())
+        (self.casa / '.design-systems/predefinito.txt').write_text('due')
+        self.assertEqual((self.esporta() / 'conf/design-predefinito.txt').read_text(), 'due')
+        self.assertEqual(self.documenti()[0], 0)
+
+    @unittest.skipUnless(os.name == 'nt', 'registro di Windows')
+    def test_i_caratteri_di_windows_si_riconoscono_nel_registro(self):
+        self.assertTrue(pos.della_famiglia('Consolas', pos.caratteri_presenti()))
 
     def test_programma_assente_e_un_esito(self):
         self.assertEqual(ESEGUI('programma-che-non-esiste', cattura=True).returncode, 127)

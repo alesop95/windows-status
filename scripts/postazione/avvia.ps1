@@ -1,6 +1,7 @@
 # avvia.ps1 - prepara un PC Windows e avvia postazione.py. Vedi docs\22.
 #   powershell -ExecutionPolicy Bypass -File .\avvia.ps1            installa
 #   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 programmi  solo i programmi, anche senza kit
+#   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 documenti  caratteri e applicazioni Craft, anche senza kit
 #   powershell -ExecutionPolicy Bypass -File .\avvia.ps1 verifica   anche senza kit
 # Si lancia da un terminale NORMALE: winget chiede l'elevazione quando serve.
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Argomenti)

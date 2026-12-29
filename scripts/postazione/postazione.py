@@ -6,6 +6,7 @@
   installa  sulla macchina nuova: progetti, agenti, comandi, VS Code, chiave SSH
   pacchetti installa i pacchetti Python dei controlli; anche dal repository
   gancio    controllo delle identita' su ogni commit del PC; anche dal repository
+  documenti design predefinito, caratteri e applicazioni Craft all'ultima versione; anche dal repository
   copia     porta altri progetti dallo snapshot del disco alla cartella locale
   verifica  un esito per riga, sola lettura; funziona anche dal repository, senza kit
   riporta   ricopia i progetti lavorati in una cartella nuova del disco
@@ -22,8 +23,10 @@ from pathlib import Path
 import re
 import shutil
 import site
+import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 WIN = os.name == 'nt'
@@ -42,6 +45,9 @@ CREDENZIALI = re.compile(r'^(\.credentials\.json|auth\.json|\.claude\.json|\.env
                          r'|id_(rsa|ecdsa|ed25519)\w*|.*\.(pem|pfx|key))$', re.I)
 SEGRETO = re.compile(r'sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}'
                      r'|-----BEGIN [A-Z ]*PRIVATE KEY|"(?:access|refresh)_?token"\s*:\s*"[^"]+"', re.I)
+REGISTRO_CARATTERI = r'Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+STILI = (r'(\s+(Thin|Hairline|Extra\s?Light|Light|Regular|Book|Medium|Semi\s?Bold|Extra\s?Bold|Bold|Black|Heavy'
+         r'|Italic|Oblique))*')
 INIZIO, FINE = '# >>> postazione agenti >>>', '# <<< postazione agenti <<<'
 
 
@@ -181,6 +187,8 @@ def esporta(a):
         scrivi_json(dst / 'settings.json', scelte)
     if (CASA / '.craft-apps').is_dir():
         shutil.copytree(CASA / '.craft-apps', conf / 'craft-apps')
+    if (magazzino() / 'predefinito.txt').is_file():
+        shutil.copy2(magazzino() / 'predefinito.txt', conf / 'design-predefinito.txt')
     r = esegui('npm', 'ls', '-g', '--depth=0', '--json', cattura=True)
     npm = sorted(json.loads(r.stdout or '{}').get('dependencies', {})) if r else []
 
@@ -499,6 +507,182 @@ def gancio(dest):
     return 0
 
 
+def magazzino():
+    return Path(os.environ.get('DESIGN_SYSTEMS_DEPOSITO') or CASA / '.design-systems')
+
+
+def design_predefinito():
+    """Il design system con cui escono i documenti di un progetto che non ne dichiara uno, o None."""
+    file = magazzino() / 'predefinito.txt'
+    nome = file.read_text(encoding='utf-8-sig').strip() if file.is_file() else ''
+    return nome if nome and (magazzino() / nome).is_dir() else None
+
+
+def nome_carattere(file):
+    """Il nome completo scritto nel carattere (tabella name, voce 4), con cui Windows lo registra."""
+    dati = file.read_bytes()
+    for i in range(struct.unpack_from('>H', dati, 4)[0]):
+        tabella, _, inizio, _ = struct.unpack_from('>4sIII', dati, 12 + 16 * i)
+        if tabella == b'name':
+            _, voci, testi = struct.unpack_from('>3H', dati, inizio)
+            for j in range(voci):
+                sistema, _, _, voce, lungo_, da = struct.unpack_from('>6H', dati, inizio + 6 + 12 * j)
+                if (sistema, voce) == (3, 4):
+                    da += inizio + testi
+                    return dati[da:da + lungo_].decode('utf-16-be')
+    raise ValueError(f'{file.name}: carattere senza nome')
+
+
+def caratteri_presenti():
+    if not WIN:
+        return re.split(r'[,\n]\s*', esegui('fc-list', ':', 'family', cattura=True).stdout)
+    import winreg
+    nomi = []
+    for radice in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(radice, REGISTRO_CARATTERI) as k:
+                for i in range(winreg.QueryInfoKey(k)[1]):
+                    nome, file, _ = winreg.EnumValue(k, i)
+                    # Quelli dell'utente portano il percorso completo: senza il file la voce non vale.
+                    if not os.path.isabs(str(file)) or os.path.exists(file):
+                        nomi += re.sub(r'\s*\((True|Open)Type\)$', '', nome).split(' & ')
+        except FileNotFoundError:
+            pass
+    return nomi
+
+
+def della_famiglia(famiglia, nomi):
+    """«Roboto Slab» non vale per «Roboto»: dopo la famiglia si ammettono solo parole di stile."""
+    forma = re.compile(re.escape(famiglia) + STILI, re.I)
+    return [n for n in nomi if forma.fullmatch(n.strip())]
+
+
+def caratteri_mancanti(dest):
+    """{famiglia: file del pacchetto da installare} per i caratteri che i design system nominano e il PC non ha."""
+    chiesti = {v for f in sorted(magazzino().glob('*/craft-stile.json'))
+               for k, v in leggi(f).items() if k.startswith('font_') and v}
+    if not chiesti:
+        return {}
+    presenti = caratteri_presenti()
+    file = {}
+    for radice in (dest / BASE[1] / '_notes/design-systems', magazzino()):
+        for f in radice.glob('*/fonts/*'):
+            if f.suffix.lower() in ('.ttf', '.otf'):
+                try:
+                    file[nome_carattere(f)] = f
+                except (ValueError, struct.error):
+                    print(f'  carattere illeggibile, lo salto: {f}')
+    mancanti = {}
+    for c in sorted(chiesti):
+        # Su Linux fc-list da' le famiglie e non gli stili: li' basta la famiglia.
+        nuovi = [file[n] for n in della_famiglia(c, file) if n not in presenti] if WIN or not della_famiglia(c, presenti) else []
+        if nuovi or not della_famiglia(c, presenti):
+            mancanti[c] = nuovi
+    return mancanti
+
+
+def installa_carattere(file):
+    """Per il solo utente, senza privilegi di amministratore."""
+    if not WIN:
+        cartella = CASA / '.local/share/fonts'
+        cartella.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, cartella / file.name)
+        return
+    import ctypes
+    import winreg
+    cartella = Path(os.environ['LOCALAPPDATA']) / 'Microsoft/Windows/Fonts'
+    cartella.mkdir(parents=True, exist_ok=True)
+    dst = cartella / file.name
+    shutil.copyfile(file, dst)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REGISTRO_CARATTERI) as k:
+        winreg.SetValueEx(k, f'{nome_carattere(file)} (TrueType)', 0, winreg.REG_SZ, str(dst))
+    # Senza questa chiamata il carattere si vedrebbe solo dal prossimo accesso a Windows.
+    ctypes.windll.gdi32.AddFontResourceW(str(dst))
+
+
+def dentro_un_app():
+    """Un'app dello Store scrive AppData e registro in una copia sua, che il terminale non vede."""
+    if not WIN:
+        return False
+    with tempfile.TemporaryDirectory(dir=os.environ['LOCALAPPDATA']) as t:
+        return 'LocalCache' in Path(t).resolve().parts
+
+
+def strumento_craft(dest):
+    """craft-apps.py del template: e' lui a sapere dove stanno le applicazioni e qual e' l'ultimo rilascio."""
+    file = dest / BASE[1] / '.claude/templates/craft-apps/tools/craft-apps.py'
+    if not file.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location('craft_apps_template', file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def ultimo_craft(mod, app):
+    """(versione, peso) dell'ultimo rilascio su GitHub; (None, None) senza rete o a quota esaurita."""
+    try:
+        r = mod.rilascio(mod.APPS[app][0])
+    except (SystemExit, OSError, ValueError):
+        return None, None
+    v, s = r.get('tag_name', '').lstrip('v'), mod.sistema()
+    return v, mod.peso_asset(r, mod.APPS[app][1], v, s, mod.architettura(s), mod.canale_predefinito(s))
+
+
+def documenti(dest, tutte=False):
+    """Cio' che serve a produrre documenti con il design system. Rilanciarlo aggiorna le applicazioni."""
+    if dentro_un_app():
+        print('  Da qui finirebbe nella copia privata di un\'app: lancia lo stesso comando da un terminale.')
+        return 1
+    esito = 0
+    sistemi = sorted(p.parent.name for p in magazzino().glob('*/SKILL.md'))
+    if not design_predefinito():
+        dal_kit = QUI / 'conf/design-predefinito.txt'
+        nome = dal_kit.read_text(encoding='utf-8-sig').strip() if dal_kit.is_file() else ''
+        nome = nome if nome in sistemi else sistemi[0] if len(sistemi) == 1 else ''
+        if nome:
+            scrivi(magazzino() / 'predefinito.txt', nome + '\n')
+            print(f'  design predefinito: {nome}')
+        else:
+            print(f'  design predefinito non deciso: scrivi in {magazzino() / "predefinito.txt"} uno fra: '
+                  + (', '.join(sistemi) or 'nessun design system presente, arrivano con il kit'))
+            esito = 1
+    for famiglia, file in caratteri_mancanti(dest).items():
+        for f in file:
+            installa_carattere(f)
+        print(f'  carattere {famiglia}: ' + (f'installati {len(file)} file' if file else 'manca, e il design system non lo contiene'))
+        # Un carattere di Windows su Linux non si puo' portare: il documento usa il ripiego.
+        esito = esito or int(WIN and not file)
+    if not WIN:
+        esegui('fc-cache', cattura=True)
+    mod = strumento_craft(dest)
+    if not mod:
+        print('  strumento delle applicazioni Craft assente nel template')
+        return 1
+    da_fare = {}
+    for app in [a for a in mod.APPS if a != 'launcher'] if tutte else [p['app'] for p in leggi(QUI / 'programmi.json')['craft']]:
+        loc, dove = mod.versione_installata(app, mod.sistema())
+        if dove and mod.cartella_portatile() not in Path(dove).parents:
+            print(f'  {app} {loc}: installata dal launcher ArtCraft, si aggiorna da li\'')
+            continue
+        ultima, peso = ultimo_craft(mod, app)
+        if not ultima:
+            print(f'  {app}: GitHub non ha dato la versione piu\' recente, riprova piu\' tardi')
+            esito = 1
+        elif loc != ultima:
+            da_fare[app] = f'{app} {ultima} ({peso})'
+    if da_fare:
+        if not conferma('Scarico da GitHub, con impronta verificata: ' + ', '.join(da_fare.values()) + '?'):
+            return 1
+        # Accanto alle applicazioni: su Linux /tmp sta spesso in memoria, e qui si arriva a 2 GB.
+        mod.cartella_portatile().mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=mod.cartella_portatile()) as t:
+            # installa e non aggiorna: se GitHub ne rifiuta una, le altre si installano lo stesso.
+            r = esegui(sys.executable, mod.__file__, 'installa', '--cartella', t, *da_fare)
+        esito = esito or r.returncode
+    return esito
+
+
 def configura_vscode():
     if not shutil.which('code'):
         print('  comando code assente: installa VS Code e ripeti questo passo')
@@ -553,7 +737,7 @@ def installa(a, m):
     if not (shutil.which('git') and shutil.which('npm')):
         raise SystemExit('Mancano git o npm: lancia avvia.ps1 (Windows) o avvia.sh (Linux), che li installano.')
     print(f'Destinazione: {dest}')
-    if conferma('1/6 Estraggo progetto e template' + (f' e assegno la lettera {lettera(m)}?' if WIN and lettera(m) else '?')):
+    if conferma('1/7 Estraggo progetto e template' + (f' e assegno la lettera {lettera(m)}?' if WIN and lettera(m) else '?')):
         estrai_base(dest)
         if WIN:
             assegna_lettera(dest, m)
@@ -562,7 +746,7 @@ def installa(a, m):
     npm = [x for x in m['npm'] if x not in ('npm', 'corepack', '@openai/codex', '@anthropic-ai/claude-code')]
     npm = [p for c, p in (('claude', '@anthropic-ai/claude-code'), ('codex', '@openai/codex'))
            if not shutil.which(c)] + npm
-    if conferma('2/6 Installo con npm: ' + ', '.join(npm) + '?'):
+    if conferma('2/7 Installo con npm: ' + ', '.join(npm) + '?'):
         prefisso = [] if WIN else ['--prefix', CASA / '.local']
         if esegui('npm', 'install', '-g', *prefisso, *npm).returncode:
             print('  ATTENZIONE: npm ha segnalato un errore, leggi sopra')
@@ -570,18 +754,21 @@ def installa(a, m):
             os.environ['PATH'] += ';' + str(Path(os.environ['APPDATA']) / 'npm')
         else:
             os.environ['PATH'] = f'{CASA / ".local/bin"}:{os.environ["PATH"]}'
-    if conferma('3/6 Creo le radici degli account, i comandi brevi, le preferenze e il controllo dei commit?'):
+    if conferma('3/7 Creo le radici degli account, i comandi brevi, le preferenze e il controllo dei commit?'):
         (agenti_windows if WIN else agenti_linux)(m, dest)
         configura_account(m, dest)
         scrivi(CASA / '.config/template-claude-path.txt', f'{(dest / BASE[1]).as_posix()}\n')
         if gancio(dest):
             print('  ATTENZIONE: il controllo delle identita\' sui commit non e\' attivo, leggi sopra')
-    if conferma('4/6 Installo estensioni e impostazioni di VS Code?'):
+    if conferma('4/7 Preparo i documenti: design predefinito, caratteri e applicazioni Craft all\'ultima versione?'):
+        if documenti(dest):
+            print('  ATTENZIONE: qualcosa per i documenti manca ancora, leggi sopra')
+    if conferma('5/7 Installo estensioni e impostazioni di VS Code?'):
         configura_vscode()
-    if conferma('5/6 Preparo chiave SSH nuova e alias github-personal?'):
+    if conferma('6/7 Preparo chiave SSH nuova e alias github-personal?'):
         configura_ssh()
     if not a.progetti and not a.tutti:
-        a.progetti = input('\n6/6 Altri progetti da portare qui (nomi separati da virgola, vuoto = nessuno): ').split(',')
+        a.progetti = input('\n7/7 Altri progetti da portare qui (nomi separati da virgola, vuoto = nessuno): ').split(',')
     a.progetti = [x.strip() for x in a.progetti or [] if x.strip()]
     copia(a, m)
     print(f'\nPer le richieste di unione, con l\'account GitHub giusto aperto nel browser:\n  {LOGIN_GH}')
@@ -702,6 +889,24 @@ def verifica(a, m):
     for nome in BASE:
         r = esegui('git', '-C', a.destinazione / nome, 'log', '-1', '--format=%h %s', cattura=True)
         riga(r.returncode == 0, f'{nome}: ' + (r.stdout.strip() or (ALTRUI if RIFIUTO in r.stderr else 'assente, o git manca')))
+    riga(bool(design_predefinito()), 'design system predefinito dei documenti' + ('' if design_predefinito() else ': voce Kd'))
+    for famiglia, file in caratteri_mancanti(a.destinazione).items():
+        if WIN or file:
+            riga(False, f'carattere {famiglia}: ' + ('voce Kd' if file else 'il design system lo chiede e non lo contiene'))
+        else:
+            print(f'  [?] carattere {famiglia}: non c\'e\' su Linux, i documenti usano un ripiego')
+    craft = strumento_craft(a.destinazione)
+    if not craft:
+        riga(False, 'applicazioni Craft: strumento assente nel template')
+    for p in programmi['craft'] if craft else ():
+        loc, dove = craft.versione_installata(p['app'], craft.sistema())
+        ultima = ultimo_craft(craft, p['app'])[0]
+        if dove and 'LocalCache' in Path(dove).resolve().parts:
+            print(f'  [?] applicazione {p["app"]}: qui si vede la copia privata dell\'app; lancia Kv da un terminale')
+        else:
+            come = 'voce Kd' if not dove or craft.cartella_portatile() in Path(dove).parents else 'dal launcher ArtCraft'
+            riga(bool(loc), f'applicazione {p["app"]}' + (f' {loc}' if loc else f': {p["serve"]}. Voce Kd') + (
+                '' if not loc or loc == ultima else f': c\'e\' la {ultima}, {come}' if ultima else ': ultima versione non letta'))
     presidio = a.destinazione / BASE[0] / 'tools/presidio-segreti.py'
     r = esegui(sys.executable, presidio, '--programma', cattura=True) if presidio.is_file() else None
     riga(bool(r) and r.returncode == 0, 'chiudi cerca password e chiavi prima del commit')
@@ -748,6 +953,12 @@ def verifica(a, m):
         print('\nFacoltativi assenti, si installano solo se servono:')
         for p in assenti:
             print(f'  {p["comando"]}: {p["serve"]}. {come_installare(p)}')
+    altre = [x for x in craft.APPS if x != 'launcher' and x not in {p['app'] for p in programmi['craft']}
+             and not craft.trova_cli(x, craft.sistema())] if craft else []
+    if altre:
+        print('\nAltre applicazioni Craft assenti (tutte insieme con: avvia documenti --tutti):\n  ' + ', '.join(altre))
+    if not (CASA / '.craft-apps/stili-per-identita.json').is_file():
+        print('\nNessuno stile per i progetti di lavoro (~/.craft-apps): arriva con un kit creato sul PC che lo ha.')
     avvisi = avvisi_progetti(a.destinazione)
     if avvisi:
         print('\nDa guardare nei progetti:')
@@ -834,18 +1045,18 @@ def riporta(a, m=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('azione', nargs='?', default='piano',
-                   choices=['esporta', 'piano', 'installa', 'copia', 'pacchetti', 'gancio', 'verifica', 'riporta'])
+                   choices=['esporta', 'piano', 'installa', 'copia', 'pacchetti', 'gancio', 'documenti', 'verifica', 'riporta'])
     p.add_argument('--kit', type=Path, help='esporta: cartella del kit')
     p.add_argument('--radice', type=Path, help='esporta: cartella dei progetti')
     p.add_argument('--destinazione', type=Path, help='cartella dei progetti su questo PC')
     p.add_argument('--snapshot', type=Path, help='cartella da cui copiare i progetti')
     p.add_argument('--progetti', nargs='+')
-    p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti dello snapshot')
+    p.add_argument('--tutti', action='store_true', help='copia: tutti i progetti; documenti: tutte le applicazioni Craft')
     a = p.parse_args()
     kit = (QUI / 'conf/macchina.json').exists()
     # Dal repository i progetti sono quelli accanto a lui, dal kit quelli della cartella locale.
     a.destinazione = a.destinazione or (
-        DESTINAZIONE if kit or a.azione not in ('verifica', 'gancio') else QUI.parents[2])
+        DESTINAZIONE if kit or a.azione not in ('verifica', 'gancio', 'documenti') else QUI.parents[2])
     if a.azione == 'esporta':
         if not a.kit:
             p.error('esporta richiede --kit')
@@ -855,6 +1066,8 @@ def main():
         return installa_pacchetti()
     if a.azione == 'gancio':
         return gancio(a.destinazione)
+    if a.azione == 'documenti':
+        return documenti(a.destinazione, a.tutti)
     if a.azione == 'verifica' and not kit:
         return verifica(a, macchina_senza_kit())
     if not kit:

@@ -47,7 +47,7 @@ Su Linux, dalla cartella in cui il disco è montato:
 bash kit-postazione/avvia.sh
 ```
 
-Il comando installa ciò che manca e poi procede in sei passi, ciascuno con conferma: progetto e template, programmi npm con Claude Code e Codex, account e comandi brevi, VS Code, chiave SSH, altri progetti. Rilanciarlo non sovrascrive un progetto già presente, e di ogni file di configurazione esistente conserva una copia con suffisso `.prima-della-postazione`.
+Il comando installa ciò che manca e poi procede in sette passi, ciascuno con conferma: progetto e template, programmi npm con Claude Code e Codex, account e comandi brevi, strumenti dei documenti, VS Code, chiave SSH, altri progetti. Rilanciarlo non sovrascrive un progetto già presente, e di ogni file di configurazione esistente conserva una copia con suffisso `.prima-della-postazione`.
 
 I progetti finiscono in `C:\sviluppo` oppure in `~/sviluppo`. Utente e percorsi si ricavano dalla macchina di arrivo. Se sulla macchina di partenza i progetti stavano in radice a un disco, per esempio `E:`, su Windows quella lettera viene fatta puntare alla cartella locale, anche dopo un riavvio, così i percorsi scritti nei progetti restano validi. Se la lettera è già un altro disco non viene toccata: la configurazione degli agenti viene riscritta con i percorsi locali, mentre quelli scritti dentro i singoli progetti restano da correggere.
 
@@ -87,6 +87,22 @@ La verifica dà tre livelli. Le righe `[x]` e `[ ]` decidono se il PC è pronto.
 
 I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni progetto allineato, password e chiavi comprese, dipendono da un'impostazione del PC, cioè un hook globale di git: non sta nelle cartelle dei progetti e quindi non viaggia con loro. La attiva il passo 3 del kit, oppure la voce `Kg` senza kit. L'elenco del PC nasce da due file privati che il kit porta con sé. `_notes/identita-macchina.txt` di questo progetto dice quali repository sono di lavoro, con le righe `ambito:`, e quali identificativi di lavoro non devono finire negli altri, con le righe `lavoro:`. `_notes/allineamento/identita-personali.txt` del template elenca quelli personali, cercati nei soli repository di lavoro. Senza il primo file la voce non si attiva, perché il controllo rifiuterebbe ogni commit dei progetti personali. Un hook globale diverso già presente non viene toccato.
 
+## Gli strumenti dei documenti
+
+Per produrre un documento con il design system servono tre cose oltre al design system stesso: il nome di quello predefinito, i caratteri che nomina e le applicazioni Craft che lo applicano. La voce `Kd` le mette tutte, con o senza kit, e il kit la esegue al passo 4.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postazione/avvia.ps1 documenti
+```
+
+Le applicazioni si scaricano da GitHub nell'ultima versione pubblicata, dopo un `SI` che mostra nome, versione e peso, e l'impronta di ogni file viene verificata. Lo fa `craft-apps.py` del template. Rilanciare la stessa voce aggiorna quelle vecchie, e `Kv` dice quando ce n'è una più recente. Quelle richieste sono elencate sotto `craft` in `programmi.json`; con `--tutti` in fondo al comando si installano tutte le altre della suite. Un'applicazione messa dal launcher ArtCraft si aggiorna dal launcher e non viene toccata.
+
+I caratteri si leggono dal file di stile di ogni design system presente e non sono scritti qui. I file stanno nella cartella `fonts` del pacchetto, fra le note private del template, quindi viaggiano con il kit; si installano per il solo utente, senza amministratore. Se un design system nomina un carattere che il pacchetto non contiene, `Kv` lo dice: si aggiunge il file a quella cartella e si rilancia `Kd`.
+
+Il design predefinito è il nome scritto in `predefinito.txt` nel magazzino. Se ce n'è uno solo lo scrive `Kd`; se sono più di uno vale quello portato dal kit, altrimenti lo sceglie il proprietario. Gli stili dei progetti di lavoro stanno in `~/.craft-apps`, e arrivano soltanto con un kit creato su un PC che li ha.
+
+La voce si lancia da un terminale: dentro un'app dello Store i file finirebbero in una copia che il terminale non vede, e il comando si ferma prima di scrivere.
+
 ## Gli errori della prima macchina, e che cosa li impedisce adesso
 
 | Che cosa è successo | Che cosa lo impedisce |
@@ -94,6 +110,7 @@ I controlli su ogni commit, cioè le identità e i passi `.githooks` di ogni pro
 | gitleaks mancava e nessun installatore lo conteneva | elenco unico `programmi.json`; verifica `Kv` |
 | `chiudi` non cercava password e chiavi e diceva «Controlli verdi» | copia dello strumento in `tools/`, una prova che la pretende, avviso di `Kv` su ogni altro progetto scoperto, anche se non ha `chiudi`; la causa sta nel template, lezione L-032 |
 | i pacchetti Python installati dall'app non esistevano per il terminale, e `chiudi` si fermava | elenco `python` in `programmi.json`; `Kv` distingue la copia privata dell'app |
+| applicazioni Craft, caratteri e design predefinito mancavano, e `Kv` non lo diceva | passo 4 del kit, voce `Kd`, sei righe di `Kv`; prove |
 | `.mcp.json` conteneva ancora il server segnaposto, che falliva a ogni avvio | avviso di `Kv` |
 | un programma assente faceva cadere lo script a metà | l'assenza è un esito, con una prova |
 | il controllo delle identità non era stato portato | passo 3 del kit, voce `Kg`, riga di `Kv` |
@@ -141,6 +158,8 @@ I progetti vanno in `rientro-casa` sul disco, mai sopra lo snapshot: la copia di
 Questo progetto e il template viaggiano nel kit senza snapshot, archivi privati e credenziali. Al ritorno `riporta` li riprende dallo snapshot sul disco, altrimenti il rientro li leggerebbe come cancellati e li toglierebbe dal PC di partenza; senza snapshot si rifiuta e indica git.
 
 Se il kit è stato cancellato, la voce `K` lo ricrea sullo stesso disco; la data che conta per il controllo resta quella del kit da cui il PC è stato installato, conservata accanto ai progetti. Se invece i progetti si trovano già sul disco, perché si è lavorato lì sopra, il kit non serve: si passa la loro cartella a `-CartellaLavoro`.
+
+Il controllo globale dei commit vale su ogni PC, anche su quello di partenza, e si aggiorna a mano perché non viaggia con i progetti. Al ritorno, in quest'ordine: `git pull` del template e di questo progetto; gitleaks 8.19 o successivo, altrimenti ogni commit si ferma; i due elenchi privati delle identità descritti sopra; poi la voce `Kg`. Si controlla che `~/.githooks/pre-commit` sia uguale al modello `gancio-globale/hooks/pre-commit` del template.
 
 Finito il periodo, sulla macchina temporanea si esce da ogni account, compreso `gh auth logout`, e su GitHub si toglie la sua chiave.
 

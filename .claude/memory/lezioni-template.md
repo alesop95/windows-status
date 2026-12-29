@@ -173,3 +173,11 @@ Da Python 3.12.4 tempfile.mkdtemp crea su Windows una cartella accessibile solo 
 ## L-039 - 2026-12-29 - Un pacchetto installato da dentro un'app dello Store non esiste per il terminale
 
 Un'app di Windows impacchettata scrive AppData in una copia sua. I pacchetti Python installati con pip da una sessione dentro l'app risultavano presenti, i controlli erano verdi, e il terminale del proprietario si fermava per la loro assenza. Dall'app lo stato del terminale non si può sapere: lo strumento che verifica un pacchetto confronta il percorso dichiarato con quello reale (`Path(origine).resolve()` passa da `LocalCache`), e in quel caso dice di non sapere invece di dire presente. L'installazione si fa da un terminale aperto fuori dall'app, e un verde si dichiara dal terminale in cui il proprietario lavora. Da valutare nel template: `chiudi` lanciato dall'agente e ogni strumento che chiede un pacchetto. Funzione pronta: `pacchetti_python` in `scripts/postazione/postazione.py` di questo progetto.
+
+## L-040 - 2026-12-29 - Un design system che nomina caratteri deve contenerne i file
+
+Il pacchetto di un design system nominava due caratteri e non li conteneva: sulla macchina di partenza arrivavano da un altro programma, su quella nuova mancavano, e nessuno strumento falliva perché il documento esce con un carattere di ripiego. Un pacchetto che nomina una risorsa esterna la porta con sé, in una cartella fonts con la licenza, oppure dichiara da dove si prende; chi verifica la macchina legge i nomi dal pacchetto e li confronta con i caratteri installati. Vale anche per il design predefinito: tema_progetto.py legge predefinito.txt dal magazzino, ma nessuno strumento lo scriveva, e i documenti uscivano neutri.
+
+## L-041 - 2026-12-29 - Le diapositive dal Markdown perdono tabelle, enfasi e codice
+
+Con craft-documento.py slide e DeckCraft 0.21.0, un Markdown con una tabella, parole in grassetto e un blocco di codice produce diapositive in cui la tabella diventa un elenco di righe con le barre verticali e gli asterischi e gli apici inversi restano visibili. Lo strumento esce con 0. Lo stesso file in Word e PDF è corretto. Trovato guardando l'immagine resa, non dall'esito. Lo strumento passa il testo intero a slide.fromOutline: serve tradurre tabelle, enfasi e codice, oppure rifiutare questi elementi con un messaggio che li nomina.

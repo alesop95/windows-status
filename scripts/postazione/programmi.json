@@ -14,8 +14,15 @@
     { "modulo": "pytest", "pacchetto": "pytest", "serve": "prove del template" },
     { "modulo": "ruff", "pacchetto": "ruff", "serve": "controllo degli strumenti Python del template" }
   ],
+  "craft": [
+    { "app": "wordcraft", "serve": "documenti DOCX e PDF" },
+    { "app": "deckcraft", "serve": "presentazioni" },
+    { "app": "pdfcraft", "serve": "lavoro sui PDF e riconoscimento del testo" }
+  ],
   "facoltativi": [
     { "comando": "ffmpeg", "winget": "Gyan.FFmpeg", "serve": "audio, video e trascrizioni" },
+    { "comando": "pandoc", "winget": "JohnMacFarlane.Pandoc", "serve": "conversione di documenti in testo" },
+    { "comando": "tesseract", "winget": "UB-Mannheim.TesseractOCR", "serve": "riconoscimento del testo nelle immagini" },
     { "comando": "deno", "winget": "DenoLand.Deno", "serve": "retrogame-mod-pok-dev, per yt-dlp" },
     { "comando": "java", "winget": "EclipseAdoptium.Temurin.21.JRE", "serve": "my-wedding-day, emulatori Firebase" },
     { "comando": "dotnet", "winget": "Microsoft.DotNet.SDK.10", "serve": "retrogame-mod-pok-dev, compilazione" },
