@@ -51,7 +51,7 @@ Il comando installa ciò che manca e poi procede in sei passi, ciascuno con conf
 
 I progetti finiscono in `C:\sviluppo` oppure in `~/sviluppo`. Utente e percorsi si ricavano dalla macchina di arrivo. Se sulla macchina di partenza i progetti stavano in radice a un disco, per esempio `E:`, su Windows quella lettera viene fatta puntare alla cartella locale, anche dopo un riavvio, così i percorsi scritti nei progetti restano validi. Se la lettera è già un altro disco non viene toccata: la configurazione degli agenti viene riscritta con i percorsi locali, mentre quelli scritti dentro i singoli progetti restano da correggere.
 
-A mano restano tre cose: aggiungere a GitHub la chiave pubblica che il comando stampa, fare un login per ciascun comando `claude-accountN` e `codex-accountN`, ogni volta in una finestra privata del browser perché altrimenti il login riusa l'account già aperto, controllando con `/status` di essere sull'account giusto, e approvare gli hook di Codex con `/hooks`. Alla fine `avvia.ps1 verifica` oppure `avvia.sh verifica` stampa un esito per riga.
+A mano restano quattro cose: aggiungere a GitHub la chiave pubblica che il comando stampa, che vale per push e pull, fare l'accesso di `gh` con `gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web`, che serve all'agente per le richieste di unione e segue l'account aperto nel browser, fare un login per ciascun comando `claude-accountN` e `codex-accountN`, ogni volta in una finestra privata del browser perché altrimenti il login riusa l'account già aperto, controllando con `/status` di essere sull'account giusto, e approvare gli hook di Codex con `/hooks`. Alla fine `avvia.ps1 verifica` oppure `avvia.sh verifica` stampa un esito per riga.
 
 Altri progetti si aggiungono quando servono. Si copiano dallo snapshot, con le note private, se il disco è collegato; altrimenti si clonano da GitHub.
 
@@ -133,13 +133,13 @@ Su un PC che contiene già dati si aggiunge `-Passi SNAPSHOT,PARACADUTE,DEBLOAT,
 powershell -ExecutionPolicy Bypass -File J:\kit-postazione\avvia.ps1 riporta --progetti my-cv
 ```
 
-I progetti vanno in `rientro-casa` sul disco, mai sopra lo snapshot: la copia di partenza serve intatta per il confronto a tre versioni. Sul PC di partenza, da `sync-dev`, si esegue il comando `Rientro-Sviluppo.ps1 -Azione Anteprima` che viene stampato e salvato in `rientro-casa/COMANDO-RIENTRO.txt`, poi lo stesso con `Importa`; il comando cerca la cartella su tutti i dischi, perché la lettera cambia da un PC all'altro. Nel frattempo gli stessi progetti non si toccano sul PC di partenza, nemmeno con un commit: due storie git divergenti fermano l'importazione. Se il lavoro è stato pubblicato su GitHub e non ci sono file privati cambiati, basta un `git pull`.
+I progetti vanno in `rientro-casa` sul disco, mai sopra lo snapshot: la copia di partenza serve intatta per il confronto a tre versioni. Sul PC di partenza, da `sync-dev`, si esegue il comando `Rientro-Sviluppo.ps1 -Azione Anteprima` che viene stampato e salvato in `rientro-casa/COMANDO-RIENTRO.txt`, poi lo stesso con `Importa`; il comando cerca la cartella su tutti i dischi, perché la lettera cambia da un PC all'altro. Prima di tutto si aggiorna `sync-dev` sul PC di partenza alla versione dal 27/12/2026 in poi: quelle precedenti si fermano se un progetto contiene un percorso oltre 260 caratteri, e dove Windows non li ha attivati non conclude nemmeno il backup. Nel frattempo gli stessi progetti non si toccano sul PC di partenza, nemmeno con un commit: due storie git divergenti fermano l'importazione. Se il lavoro è stato pubblicato su GitHub e non ci sono file privati cambiati, basta un `git pull`.
 
 Questo progetto e il template viaggiano nel kit senza snapshot, archivi privati e credenziali. Al ritorno `riporta` li riprende dallo snapshot sul disco, altrimenti il rientro li leggerebbe come cancellati e li toglierebbe dal PC di partenza; senza snapshot si rifiuta e indica git.
 
 Se il kit è stato cancellato, la voce `K` lo ricrea sullo stesso disco; la data che conta per il controllo resta quella del kit da cui il PC è stato installato, conservata accanto ai progetti. Se invece i progetti si trovano già sul disco, perché si è lavorato lì sopra, il kit non serve: si passa la loro cartella a `-CartellaLavoro`.
 
-Finito il periodo, sulla macchina temporanea si esce da ogni account e su GitHub si toglie la sua chiave.
+Finito il periodo, sulla macchina temporanea si esce da ogni account, compreso `gh auth logout`, e su GitHub si toglie la sua chiave.
 
 ## Differenze su Linux, dichiarate
 

@@ -165,3 +165,7 @@ Due passi della catena lanciavano uno strumento esterno, ne stampavano il codice
 ## L-037 - 2026-12-27 - Gli strumenti su Windows si fermano sui percorsi oltre 260 caratteri
 
 Di serie Windows non apre un percorso oltre 260 caratteri, ma lo elenca: `shutil.copytree` e `shutil.rmtree` partono, lavorano a lungo e cadono a metà. È successo alla copia dei progetti del kit e a `pulisci-scratchpad.py`, che ha lasciato sul disco cartelle di prova con dentro copie di archivi e si è potuto usare solo accorciando prima i percorsi a mano. Chi percorre cartelle altrui aggiunge su Windows il prefisso esteso (`\\?\` più percorso assoluto, esclusi i percorsi di rete) dopo la validazione del percorso, e lo prova con un file oltre il limite. Funzione pronta: `lungo` in `scripts/postazione/postazione.py` di questo progetto.
+
+## L-038 - 2026-12-27 - Una cartella temporanea di Python cambia i permessi dei file che ne escono
+
+Da Python 3.12.4 tempfile.mkdtemp crea su Windows una cartella accessibile solo al proprietario. Un file preparato lì e poi spostato o collegato nella destinazione si tiene quei permessi invece di prendere quelli della cartella di arrivo. Chi scrive in modo atomico prepara il file in una cartella creata con mkdir accanto alla destinazione, e la prova confronta i permessi del file nuovo con quelli di un file vicino. Da cercare: mkdtemp o TemporaryDirectory seguiti da replace, link o move verso il progetto.

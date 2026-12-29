@@ -62,7 +62,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | 10 | Controllo residui e confronto delle due fotografie | `9c` | 5 min | si, sola lettura |
 | 11 | Reinstallare i programmi della macchina vecchia | `5` | variabile | serve `software_winget.json` |
 | 12 | Baseline di sicurezza: prima il report, poi applicarlo | `3` poi `4` | 15 min | guidato |
-| 13 | Programmi per gli agenti (`Kp`), poi identità git, chiavi SSH, Claude e Codex, dotfiles | `Kp` | 20 min | solo `Kp`, il resto no per scelta |
+| 13 | Programmi per gli agenti (`Kp`), poi identità git, chiavi SSH, accesso di `gh`, Claude e Codex, dotfiles | `Kp` | 20 min | solo `Kp`, il resto no per scelta |
 | 14 | Ripristinare gli strumenti dei progetti clonati, per ora `retrogame-mod-pok-dev` con `tools\ripristina-ambiente.ps1` | - | 10 min | si, per progetto, vedi `docs/09` sezione 8 |
 | 15 | **Verifica finale**: programmi, controllo dei segreti, account, GitHub, percorsi dei progetti | `Kv`; `Kg` per il controllo dei commit | 2 min | sì; il PC non è pronto finché una riga resta `[ ]`, salvo il caso qui sotto |
 
@@ -70,7 +70,7 @@ La voce `P` stampa questa sequenza con lo stato di ogni passo, così non si perd
 
 Il passo 13 non è automatizzabile **per costruzione**: il paletto 5 vieta i segreti nel repository, quindi non c'è niente da ripristinare da solo. `docs/03`, `04` e `10` dicono dove sono custoditi e in che ordine rimetterli.
 
-**Se hai soltanto il clone da GitHub**, mancano pezzi che nel repository pubblico non ci sono, e `Kv` li segnala. Il template degli agenti va clonato accanto a `windows-status`, nella cartella `template-claude-developing`, dopo aver messo la chiave SSH: è un repository privato del proprietario. Prima si installa Claude Code con `irm https://claude.ai/install.ps1 | iex` e in un terminale nuovo si prova `claude --version`; poi, dalla cartella `windows-status`, si lancia `.\scripts\Agenti.ps1 installa`, che installa anche Codex. Le note private e i due elenchi delle identità arrivano solo dal kit di `docs/22` (voce `K` sul PC di partenza) o copiandoli a mano. Senza template ed elenchi restano `[ ]` le righe del template, del programma `codex`, degli account, dei comandi brevi, del controllo dei commit e della risposta di GitHub: chi usa solo la catena di pulizia può ignorarle. La strada più breve per una postazione completa è il kit.
+**Se hai soltanto il clone da GitHub**, mancano pezzi che nel repository pubblico non ci sono, e `Kv` li segnala. Il template degli agenti va clonato accanto a `windows-status`, nella cartella `template-claude-developing`, dopo aver messo la chiave SSH, che servirà per il push; il repository è pubblico. Prima si installa Claude Code con `irm https://claude.ai/install.ps1 | iex` e in un terminale nuovo si prova `claude --version`; poi, dalla cartella `windows-status`, si lancia `.\scripts\Agenti.ps1 installa`, che installa anche Codex. Le note private e i due elenchi delle identità arrivano solo dal kit di `docs/22` (voce `K` sul PC di partenza) o copiandoli a mano. Senza template ed elenchi restano `[ ]` le righe del template, del programma `codex`, degli account, dei comandi brevi, del controllo dei commit e della risposta di GitHub: chi usa solo la catena di pulizia può ignorarle. La strada più breve per una postazione completa è il kit.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ## 27/12/2026 - Il percorso per una macchina nuova provato da capo
 
-**Template:** L-034, L-035, L-036, L-037
+**Template:** L-034, L-035, L-036, L-037, L-038
 
 Il proprietario ha confrontato il foglio stampato prima del viaggio con lo stato attuale: il kit di allora è stato cancellato, e chiede solo che il percorso funzioni per le prossime macchine. Il codice che lo crea c'è. Un kit di prova, creato su questo PC in poco meno di due minuti, è stato estratto in una casa finta senza lanciare installatori: stessa revisione e stesso stato git dell'originale, quattro file di prove su quattro verdi dalla copia, controllo di anonimizzazione pulito.
 
@@ -14,7 +14,11 @@ La revisione delle correzioni ha trovato altri dieci difetti, corretti con prove
 
 La verifica finale ha rifatto il giro completo con dati finti e la logica vera di `sync-dev`: il piano del ritorno contiene solo le sette modifiche fatte e nessun conflitto. Ha trovato altri cinque difetti di questo progetto, corretti: RemoveWindowsAI rinuncia con uscita 0 se ci sono aggiornamenti in sospeso, quindi la catena ora li cerca prima; il messaggio di errore non diceva come riprendere; `.ruff_cache` era scartata qui e non dal backup, e al ritorno sarebbe risultata cancellata; ricreare il kit ne azzerava la data; la guida non diceva come installare Claude Code.
 
-Resta aperto un difetto in `sync-dev`, non toccato perché è un altro progetto: `rientro-sviluppo.py` non legge i percorsi oltre 260 caratteri. Basta un file così in un progetto qualsiasi e la base di rientro non si registra per nessuno. Riprodotto con dati finti su un PC con i percorsi lunghi disattivati; i progetti di oggi hanno 24 voci di quel tipo. Finché non è corretto il ritorno si fa con git.
+Restava un difetto in `sync-dev`, corretto lo stesso giorno con il sì del proprietario: `rientro-sviluppo.py` non leggeva i percorsi oltre 260 caratteri, e bastava un file così in un progetto qualsiasi perché la base di rientro non si registrasse per nessuno; i progetti di oggi hanno 24 voci di quel tipo. La prova nuova ha trovato lo stesso difetto più a monte, in `Sicurezza-Backup.ps1`: il conteggio dei file faceva risultare non concluso l'intero backup. Un revisore ha trovato che i file riportati si tenevano i permessi ristretti della cartella temporanea di Python: corretto anche quello (L-038). Le modifiche sono in `sync-dev` su questo disco, non committate. Sul PC di partenza gira un'altra copia di `sync-dev`, con il difetto: va aggiornata per prima, altrimenti dove Windows non ha attivato i percorsi lunghi `Prepara`, `Anteprima` e `Importa` si fermano ancora.
+
+Riletta la scheda che copre `docs/22` dopo questa correzione: roadmap.md: verificata, nessun cambio.
+
+La sera del 27/12 il proprietario ha messo la chiave SSH: `github-personal` risponde con il suo account. Alla domanda se `gh` fosse pronto per le richieste di unione la risposta era no: installato, senza accesso, e `Kv` non lo diceva. `postazione.py verifica` ora ha una riga apposta, con prova, e le guide indicano il comando. Corretta anche una frase di `LEGGIMI-PC-NUOVO.md` che dava per privato il repository del template: è pubblico, come il template stesso dichiara. Schede: STACK.md: verificata, nessun cambio. current-work.md: verificata, nessun cambio. deployment.md: verificata, nessun cambio. design-and-security.md: verificata, nessun cambio. dev-testing.md: verificata, nessun cambio.
 
 WSL non è installato su questo PC. Uno dei revisori ha chiamato `wsl.exe` per saperlo; il proprietario segnala che richiede l'amministratore, quindi le prove su Linux si fanno solo da un terminale che apre lui, e un agente non lancia `wsl.exe` per esplorare.
 

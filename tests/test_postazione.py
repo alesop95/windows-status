@@ -271,6 +271,17 @@ class PostazioneTests(unittest.TestCase):
         self.assertIn('[ ] nessun account codex su questo PC', testo)
         self.assertRegex(testo, r'  ffmpeg: .*--id Gyan\.FFmpeg')
 
+    def test_verifica_distingue_la_chiave_ssh_dall_accesso_di_gh(self):
+        for codice, conto, atteso in ((0, 'io', '[x] gh: accesso'), (1, 'io', '[ ] gh: accesso'), (0, 'altro', 'è altro, la chiave SSH è di io')):
+            finto = lambda *a, **k: mock.Mock(returncode=codice if a[0] == 'gh' else 0, stdout='',
+                                              stderr=f'Logged in to github.com account {conto} (keyring)' if a[0] == 'gh'
+                                              else "Hi io! You've successfully authenticated")
+            with mock.patch.object(pos, 'esegui', finto):
+                testo = self.verifica_dal_repository()[1]
+            self.assertIn('[x] GitHub risponde', testo)
+            self.assertIn(atteso, testo)
+            self.assertEqual('gh auth login' in testo, codice == 1)
+
     def test_verifica_su_linux_e_su_cartella_assente(self):
         self.assertNotIn('winget', self.verifica_dal_repository(assenti=('gitleaks', 'ffmpeg'), win=False)[1])
         self.radice = self.t / 'non-ancora'

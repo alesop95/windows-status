@@ -26,6 +26,7 @@ WIN = os.name == 'nt'
 CASA = Path.home()
 QUI = Path(__file__).resolve().parent
 BASE = ('windows-status', 'template-claude-developing')
+LOGIN_GH = 'gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web'
 DESTINAZIONE = Path(os.environ.get('SystemDrive', 'C:') + '/sviluppo') if WIN else CASA / 'sviluppo'
 CHIAVI = ('model', 'theme', 'effortLevel', 'enabledPlugins', 'extraKnownMarketplaces',
           'autoMemoryEnabled', 'skipWorkflowUsageWarning')
@@ -579,6 +580,7 @@ def installa(a, m):
         a.progetti = input('\n6/6 Altri progetti da portare qui (nomi separati da virgola, vuoto = nessuno): ').split(',')
     a.progetti = [x.strip() for x in a.progetti or [] if x.strip()]
     copia(a, m)
+    print(f'\nPer le richieste di unione, con l\'account GitHub giusto aperto nel browser:\n  {LOGIN_GH}')
     print('\nApri un terminale NUOVO e fai un login per comando, controllando ogni volta con /status:')
     for tipo in m['account']:
         for n in m['account'][tipo]:
@@ -699,6 +701,13 @@ def verifica(a, m):
         print('  [?] estensioni VS Code: si confrontano solo dal kit')
     r = esegui('ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'git@github-personal', cattura=True)
     riga(bool(r) and 'successfully authenticated' in r.stderr, 'GitHub risponde con la chiave personale')
+    # La chiave SSH vale per push e pull; richieste di unione e issue passano da gh, che ha un accesso suo.
+    atteso = re.search(r'Hi ([\w-]+)!', r.stderr)
+    r = esegui('gh', 'auth', 'status', '--active', '--hostname', 'github.com', cattura=True)
+    trovato = re.search(r'account ([\w-]+)', r.stdout + r.stderr) if r.returncode == 0 else None
+    giusto = bool(trovato) and (not atteso or trovato[1].lower() == atteso[1].lower())
+    riga(giusto, 'gh: accesso a GitHub per le richieste di unione' + ('' if giusto else
+         f': è {trovato[1]}, la chiave SSH è di {atteso[1]}' if trovato else f': {LOGIN_GH}'))
     assenti = [p for p in programmi['facoltativi'] if not shutil.which(p['comando'])]
     if assenti:
         print('\nFacoltativi assenti, si installano solo se servono:')

@@ -16,10 +16,13 @@ SUL PC NUOVO, WINDOWS
      finestra privata del browser, controlla l'account con /status.
      Ripeti per claude-account2, claude-account3, codex-account1, 2 e 3.
      In Codex approva anche gli hook con /hooks.
+  6. Per le richieste di unione (PR), con l'account GitHub giusto aperto nel
+     browser:
+     gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web
 
 SUL PC NUOVO, LINUX
   Da questa cartella:   bash avvia.sh
-  Poi i passi da 2 a 5.
+  Poi i passi da 2 a 6.
 
   Se gitleaks manca, prendi la versione 8.19 o successiva da
   https://github.com/gitleaks/gitleaks/releases
