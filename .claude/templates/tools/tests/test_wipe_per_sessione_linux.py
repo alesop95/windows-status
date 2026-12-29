@@ -3,7 +3,7 @@
 test-wipe-per-sessione.ps1 e con gli stessi sei scenari.
 
 Gira solo su Linux o macOS: costruisce due home finte e le radici temporanea e dei log
-MCP finte, avvia un processo vero di nome 'claude' (una copia di sleep) con il suo
+MCP finte, avvia un processo vero di nome 'claude' (una copia di bash) con il suo
 sessions/<pid>.json, e lancia il wipe compilato con BASE_PROVA, TEMP_PROVA e MCP_PROVA,
 cosi' che non tocchi niente di reale. Gli scenari 5 e 6 lanciano il wipe da dentro un
 'claude' finto (una copia di bash), una volta a mano e una volta con il payload di
@@ -129,10 +129,14 @@ class WipePerSessione(unittest.TestCase):
         scrivi(self.mcpr / '-home-u-z' / 'mcp-logs-y' / 'vecchio.txt', 'v', VECCHIO)
         # il processo vivo finto, poi il suo file di sessione e i file recenti
         claude = self.bin / 'claude'
-        shutil.copy(shutil.which('sleep'), claude)
-        p = subprocess.Popen([str(claude), '300'])
+        # Una copia di bash e non di sleep: da Ubuntu 26.04 sleep e' un programma unico con gli altri
+        # comandi di base, che sceglie dal proprio nome e chiamato 'claude' esce subito.
+        shutil.copy(shutil.which('bash'), claude)
+        p = subprocess.Popen([str(claude), '-c', 'read _'], stdin=subprocess.PIPE)
+        self.addCleanup(p.stdin.close)
         self.procs.append(p)
         time.sleep(1.2)
+        self.assertIsNone(p.poll(), "il 'claude' finto non e' rimasto vivo: la prova non misurerebbe niente")
         scrivi(T / 'sessions' / ('%d.json' % p.pid), json.dumps({'pid': p.pid, 'sessionId': A, 'startedAt': int(time.time() * 1000)}))
         scrivi(T / 'plans' / 'nuovo-piano-qui.md', 'n', time.time() + 5)
         scrivi(self.mcpr / '-home-u-p' / 'mcp-logs-x' / 'nuovo.txt', 'n', time.time() + 5)
@@ -251,6 +255,7 @@ class WipePerSessione(unittest.TestCase):
         senza = subprocess.Popen([str(nome), '-c', 'sleep 300; true'], cwd=str(prog), env=dict(os.environ, CLAUDE_CONFIG_DIR=str(W)))
         self.procs.append(senza)
         time.sleep(1.2)
+        self.assertIsNone(senza.poll(), "il 'claude' finto non e' rimasto vivo: la prova non misurerebbe niente")
         dopo = time.time() + 2
         ora = '{"type":"queue-operation","timestamp":"%s"}' % time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
         scrivi(W / 'projects' / slug / (E + '.jsonl'), ora, dopo)

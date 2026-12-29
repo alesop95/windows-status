@@ -1,0 +1,3 @@
+# Configurazione globale di git per le prove: la usa conftest.py al posto di quella della macchina.
+[safe]
+	directory = *

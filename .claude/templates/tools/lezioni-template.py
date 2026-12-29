@@ -30,7 +30,11 @@ quali sue lezioni sono chiuse, senza che il template scriva nel progetto.
 non rende sbagliato il commit, e il suo compito è non far dimenticare una decisione
 già presa, non prenderla al posto di chi scrive. `raccogli` legge l'elenco dei
 progetti dal registro di allinea-tutti.ps1, compresi quelli nelle macchine
-raggiungibili via SSH, ed esce con 0 anche quando trova lezioni aperte.
+raggiungibili via SSH, ed esce con 0 anche quando trova lezioni aperte. Un progetto
+che non sta al percorso registrato, perché il registro viene da un'altra macchina,
+si cerca per nome accanto al template e sotto le radici di
+`_notes/allineamento/radici.txt`. Se nessun progetto si legge, lo dice invece di
+contare zero lezioni.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 REGISTRO = Path(".claude") / "memory" / "lezioni-template.md"
 RECEPITE = Path(".claude") / "templates" / "lezioni-recepite.json"
@@ -210,6 +214,24 @@ def leggi_remoto(prj: str, rel: str) -> str | None:
     return None     # non raggiunto: debito ignoto
 
 
+def ritrova(template: Path, prj: str) -> Path | None:
+    """La cartella di un progetto locale: al percorso registrato, altrimenti per nome accanto al
+    template e sotto le radici della macchina (L-033 di un progetto istanziato, 2026-12-25). Fuori dal
+    percorso registrato vale solo un progetto istanziato, cioè con .claude/PROJECT-SYSTEM.md."""
+    if Path(prj).is_dir():
+        return Path(prj)
+    template = template.resolve()
+    f = template / "_notes" / "allineamento" / "radici.txt"
+    righe = [r.strip() for r in f.read_text(encoding="utf-8-sig").splitlines()] if f.is_file() else []
+    registrato = PureWindowsPath(prj)       # legge anche le barre in avanti
+    interno = registrato.parts[1:] if registrato.anchor else registrato.parts
+    for base in [template.parent, *(Path(r) for r in righe if r and not r.startswith("#"))]:
+        for cartella in (base.joinpath(*interno), base / registrato.name):
+            if (cartella / ".claude" / "PROJECT-SYSTEM.md").is_file() and cartella.resolve() != template:
+                return cartella
+    return None
+
+
 def cmd_raccogli(template: Path, solo_locali: bool = False, compatto: bool = False) -> int:
     reg = template / "_notes" / "allineamento" / "registro.json"
     if not reg.is_file():
@@ -219,23 +241,31 @@ def cmd_raccogli(template: Path, solo_locali: bool = False, compatto: bool = Fal
     if solo_locali:
         progetti = [p for p in progetti if not p.startswith("ssh://")]
     recepite = leggi_recepite(template)
-    totale, con_debito, irraggiungibili, prima_voce = 0, 0, [], []
+    totale, con_debito, letti, irraggiungibili, prima_voce, spostati = 0, 0, 0, [], [], 0
+    viste = set()
     for prj in progetti:
         if prj.startswith("ssh://"):
             testo = leggi_remoto(prj, REGISTRO.as_posix())
             nome = prj.rstrip("/").rsplit("/", 1)[-1]
         else:
-            f = Path(prj) / REGISTRO
-            if not Path(prj).is_dir():
+            nome = PureWindowsPath(prj).name
+            cartella = ritrova(template, prj)
+            if cartella is None:
                 testo = None          # radice sparita: debito ignoto, non debito zero
-            elif f.is_file():
-                testo = f.read_text(encoding="utf-8")
             else:
-                testo = ""            # progetto presente senza registro: debito zero
-            nome = Path(prj).name
+                # Due percorsi registrati su due macchine possono essere la stessa cartella qui.
+                if cartella.resolve() in viste:
+                    continue
+                viste.add(cartella.resolve())
+                spostati += str(cartella) != str(Path(prj))
+                prj = str(cartella)
+                f = cartella / REGISTRO
+                # progetto presente senza registro: debito zero
+                testo = f.read_text(encoding="utf-8") if f.is_file() else ""
         if testo is None:
             irraggiungibili.append(prj)
             continue
+        letti += 1
         chiuse = chiuse_per(recepite, nome)
         aperte = [v for v in leggi_voci(testo) if v["id"] not in chiuse]
         if aperte:
@@ -246,8 +276,10 @@ def cmd_raccogli(template: Path, solo_locali: bool = False, compatto: bool = Fal
                 for v in aperte:
                     print("  %s del %s: %s" % (v["id"], v["data"], v["titolo"]))
             totale += len(aperte)
-    letti = len(progetti) - len(irraggiungibili)
-    print("\nlezioni aperte verso il template: %d in %d progetti su %d letti" % (totale, con_debito, letti))
+    if letti:
+        print("\nlezioni aperte verso il template: %d in %d progetti su %d letti" % (totale, con_debito, letti))
+    if spostati:
+        print("%d progetti letti in una cartella diversa da quella registrata" % spostati)
     if irraggiungibili:
         # Un progetto non letto non ha zero lezioni aperte: ne ha un numero che questo
         # giro non ha potuto contare. Prima queste righe non esistevano e il rapporto si
@@ -255,8 +287,8 @@ def cmd_raccogli(template: Path, solo_locali: bool = False, compatto: bool = Fal
         print("\n%d progetti NON LETTI, il cui debito resta ignoto:" % len(irraggiungibili))
         for prj in irraggiungibili:
             print("  %s" % prj)
-        print("Si rilancia quando tornano raggiungibili: finche' non lo sono, il totale qui")
-        print("sopra e' un minimo e non una misura.")
+        print("Si rilancia quando tornano raggiungibili: finche' non lo sono, il debito letto")
+        print("e' un minimo e non una misura.")
     # Un elenco non e' un'istruzione. All'apertura di sessione serve sapere che cosa fare
     # adesso, con il comando scritto per esteso: senza, il debito resta visibile e fermo.
     if totale:
@@ -274,6 +306,10 @@ def cmd_raccogli(template: Path, solo_locali: bool = False, compatto: bool = Fal
         print("  5. propagarla ai progetti con la passata di allineamento.")
         print("  Se non passa le due domande si chiude lo stesso, dichiarando nel campo `dove` perche' no:")
         print("  una lezione scartata senza motivo scritto torna identica fra un mese.")
+    elif not letti:
+        print("\nNESSUN PROGETTO LETTO: quante lezioni aspettano il template non si sa.")
+    elif irraggiungibili:
+        print("\nNessuna lezione da recepire nei soli progetti letti.")
     else:
         print("\nNessuna lezione da recepire: niente da fare su questo fronte.")
     return 1 if irraggiungibili else 0
@@ -351,6 +387,34 @@ def autotest() -> int:
             cmd_raccogli(tpl)
         out = buf.getvalue()
         caso("il template raccoglie le sole lezioni non recepite", "L-002" in out and "L-001" not in out and "1 in 1 progetti" in out)
+
+        # Il registro di un'altra macchina (L-033): percorsi che qui non esistono.
+        def raccolta(*percorsi):
+            (tpl / "_notes" / "allineamento" / "registro.json").write_text(
+                json.dumps({p: {} for p in percorsi}), encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cmd_raccogli(tpl)
+            return rc, buf.getvalue()
+        altrove = "Q:\\assente\\"
+        rc, out = raccolta(altrove + "progetto-prova")
+        caso("una cartella omonima non istanziata non si legge", rc == 1 and "NON LETTI" in out and "L-002" not in out)
+        caso("senza nessun progetto letto non si dichiara zero",
+             "lezioni aperte verso il template: 0" not in out and "niente da fare" not in out and "NESSUN PROGETTO LETTO" in out)
+        (prj / ".claude" / "PROJECT-SYSTEM.md").write_text("x\n", encoding="utf-8")
+        rc, out = raccolta(altrove + "progetto-prova", "R:\\progetto-prova")
+        caso("un progetto assente al percorso registrato si trova per nome accanto al template",
+             rc == 0 and "L-002" in out and str(prj) in out)
+        caso("due percorsi registrati della stessa cartella contano una volta", "1 in 1 progetti su 1 letti" in out)
+        radice = Path(d) / "radice"
+        sotto = radice / "gruppo" / "annidato" / ".claude"
+        (sotto / "memory").mkdir(parents=True)
+        (sotto / "PROJECT-SYSTEM.md").write_text("x\n", encoding="utf-8")
+        cmd_nuova(sotto.parent, "annidata", "x")
+        (tpl / "_notes" / "allineamento" / "radici.txt").write_text("# radici\n%s\n" % radice, encoding="utf-8")
+        rc, out = raccolta("Q:\\gruppo\\annidato", "Q:\\mai-visto")
+        caso("un progetto si trova sotto una radice della macchina, con la sua sottocartella", "annidata" in out)
+        caso("quelli che mancano restano dichiarati", rc == 1 and "1 progetti NON LETTI" in out and "mai-visto" in out)
     print("\n%d casi superati su %d" % (casi - rossi, casi))
     return 1 if rossi else 0
 

@@ -50,6 +50,12 @@ def inventario(root):
             content = target.read_bytes() if target.is_file() else b"<assente>"
             paths[name] = {"status": status, "sha256": hashlib.sha256(content).hexdigest()}
     head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], capture_output=True)
+    # Dal 2026-12-27 (L-030 di un progetto istanziato): status elenca anche un file riscritto con gli
+    # stessi contenuti e fine riga diversi, per cui git add non produce niente. Contarlo fermava la
+    # chiusura con «stage diverso dal perimetro», dopo le conferme.
+    if head.returncode == 0:
+        diversi = {p.decode("utf-8") for p in git(root, "diff", "--no-renames", "--name-only", "-z", "HEAD").split(b"\0") if p}
+        paths = {n: v for n, v in paths.items() if v["status"] != " M" or n in diversi}
     return {
         "head": head.stdout.decode().strip() if head.returncode == 0 else "PENDING-FIRST-COMMIT",
         "paths": sorted(paths),
@@ -282,17 +288,19 @@ CONTROLLI_STAGE = (
 )
 
 
-# I passi di .githooks/pre-commit.d/ che fermano il commit, con lo strumento che lanciano: cercano
-# in tools/ e poi nella copia dei modelli, come scritto nei passi stessi.
-HOOK_STAGE = (("segreti", "presidio-segreti.py"), ("identita-personali", "test-identita-personali.py"))
+# I controlli di sicurezza: chiudi li cerca anche nella copia dei modelli, dove la passata li consegna,
+# e si ferma se mancano (L-032, 2026-12-25). Sono gli stessi dei passi bloccanti di .githooks/pre-commit.d/.
+SICUREZZA = ("test-identita-personali.py", "presidio-segreti.py")
 
 
 def trova_strumento(root, nome):
     """Le stesse cartelle di chiudi: in un progetto tools/ e scripts/, cioè i soli controlli istanziati;
-    nel bundle del template anche la copia dei modelli. Cercare altrove farebbe girare qui un controllo
+    nel bundle del template, e ovunque per i controlli di sicurezza, anche la copia dei modelli. Cercare altrove farebbe girare qui un controllo
     che la chiusura vera non lancia, e il verde smetterebbe di prevederla nell'altro verso."""
     bundle = (root / ".claude/templates/PACKAGES.md").is_file() and (root / ".claude/PROMPT-nuovo-progetto.md").is_file()
     basi = ["tools", ".claude/templates/tools"] if bundle else ["tools", "scripts"]
+    if nome in SICUREZZA and not bundle:
+        basi.append(".claude/templates/tools")
     for base in basi:
         if (root / base / nome).is_file():
             return root / base / nome
@@ -344,6 +352,8 @@ def prova_chiusura(root, data):
                 os.environ["GIT_INDEX_FILE"] = prima
         for nome, argomenti, serve in CONTROLLI_STAGE:
             strumento = trova_strumento(root, nome)
+            if strumento is None and nome in SICUREZZA:
+                difetti.append(nome + " assente: chiudi si fermerebbe, riallineare il progetto al template")
             if strumento is None or (serve and not (root / serve).exists()):
                 continue
             r = subprocess.run([sys.executable, str(strumento)] + [a.replace("{radice}", str(root)) for a in argomenti],
@@ -351,22 +361,6 @@ def prova_chiusura(root, data):
             if r.returncode:
                 coda = [riga for riga in (r.stdout + r.stderr).splitlines() if riga.strip()][-6:]
                 difetti.append(nome + " fermerebbe il commit:\n      " + "\n      ".join(coda))
-        # I passi bloccanti dell'hook pre-commit del progetto cercano lo strumento anche nella copia
-        # dei modelli, che chiudi non lancia: senza ripeterli qui un verde precedeva un commit che
-        # l'hook rifiuta, per esempio dove manca gitleaks (/code-review del 2026-12-23).
-        for passo, nome in HOOK_STAGE:
-            if not (root / ".githooks/pre-commit.d" / passo).is_file():
-                continue
-            gia = trova_strumento(root, nome)
-            strumento = next((root / c / nome for c in ("tools", ".claude/templates/tools") if (root / c / nome).is_file()), None)
-            if strumento is None or strumento == gia:
-                continue
-            r = subprocess.run([sys.executable, str(strumento), "--radice", str(root), "--stage"],
-                               cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            if r.returncode:
-                coda = [riga for riga in (r.stdout + r.stderr).splitlines() if riga.strip()][-6:]
-                difetti.append("l'hook pre-commit del progetto (passo " + passo + ") fermerebbe il commit:\n      "
-                               + "\n      ".join(coda))
     return difetti
 
 

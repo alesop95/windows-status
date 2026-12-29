@@ -27,6 +27,13 @@ della riga: è la forma da usare sulle macchine di lavoro, dove il dato in chiar
 controllo senza elenco direbbe sempre pulito; in un progetto avvisa ad alta voce e non ferma, così
 una macchina senza elenco non blocca ogni commit, ma lo dice a ogni commit.
 
+Dal 2026-12-29 (L-001 di un progetto istanziato) il controllo del template cerca negli stessi file
+anche i valori dei design system privati, cioe' colori e caratteri letti dal magazzino di macchina e
+da `_notes/design-systems`, e i nomi delle cartelle dei progetti, letti dal registro della passata e
+dalle radici della macchina. Un nome che e' anche una parola comune o un prodotto pubblico si
+dichiara in `_notes/allineamento/nomi-comuni.txt`, in chiaro o come impronta. Senza magazzino il
+controllo si ferma, per la stessa ragione per cui si ferma senza elenco.
+
     python .claude/templates/tools/test-identita-personali.py
     python .claude/templates/tools/test-identita-personali.py --stage
     python .claude/templates/tools/test-identita-personali.py --tracciati
@@ -38,6 +45,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import os
 import re
 import subprocess
 import sys
@@ -67,6 +76,15 @@ NON_CONTROLLATO = 2
 CONSEGNATI = (".claude/", ".agents/", "tools/")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PAROLA = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+NOMI_COMUNI = Path("_notes") / "allineamento" / "nomi-comuni.txt"
+# Un colore con il cancelletto, oppure sei cifre esadecimali nude se mescolano cifre e lettere:
+# senza questa condizione una data o una parola come «accede» sarebbe un colore.
+# shortcut: rgb() e gli otto caratteri con la trasparenza non si riconoscono, aggiungerli se un magazzino li usa.
+COLORE = re.compile(r"(?:#|%23)([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})(?![0-9A-Za-z])"
+                    r"|(?<![0-9A-Za-z#%])(?=[A-Fa-f]*[0-9])(?=[0-9]*[A-Fa-f])([0-9A-Fa-f]{6})(?![0-9A-Za-z])")
+CARATTERE = re.compile(r"""--[\w-]*font[\w-]*\s*:\s*["']?([^"',;}(\s\d.][^"',;}(]*)["',;}]|"font_\w+"\s*:\s*"([^"]+)\"""")
+CARATTERI_DI_SISTEMA = {"arial", "calibri", "cambria", "cascadia mono", "consolas", "courier new", "georgia", "helvetica",
+                        "inherit", "monospace", "sans-serif", "segoe ui", "serif", "system-ui", "times new roman", "verdana"}
 
 
 def impronta(testo: str) -> str:
@@ -151,18 +169,87 @@ def file_del_perimetro(radice: Path) -> list:
     return [f for base in PERIMETRO for f in sorted((radice / base).rglob("*"))]
 
 
-def cerca_template(radice: Path, cercatore: Cercatore) -> list:
-    trovate = []
+def testi_del_perimetro(radice: Path):
     for f in file_del_perimetro(radice):
         rel = f.relative_to(radice)
         if not f.is_file() or FUORI.intersection(rel.parts) or f.name in (QUESTO, AMMESSE.name):
             continue
         try:
-            testo = f.read_text(encoding="utf-8", errors="ignore")
+            yield rel.as_posix(), f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        trovate += [(rel.as_posix(), n) for n, riga in enumerate(testo.splitlines(), 1) if cercatore.trova(riga)]
-    return trovate
+
+
+def cerca_template(radice: Path, cercatore: Cercatore) -> list:
+    return [(rel, n) for rel, testo in testi_del_perimetro(radice)
+            for n, riga in enumerate(testo.splitlines(), 1) if cercatore.trova(riga)]
+
+
+def colori(testo: str):
+    """(colore normalizzato, posizione) per ogni colore che non sia un grigio, il bianco o il nero."""
+    for m in COLORE.finditer(testo):
+        c = (m.group(1) or m.group(2)).lower()
+        c = c if len(c) == 6 else "".join(x * 2 for x in c)
+        if not c[:2] == c[2:4] == c[4:]:
+            yield c, m.start()
+
+
+def valori_del_magazzino(radice: Path) -> tuple:
+    """Colori e caratteri dei design system privati, e quanti file si sono letti: il magazzino di macchina
+    e la sua sorgente locale. Zero file e' un magazzino assente, zero colori puo' essere una scala di grigi."""
+    tinte, caratteri, letti = set(), set(), 0
+    for base in (Path(os.environ.get("DESIGN_SYSTEMS_DEPOSITO") or Path.home() / ".design-systems"),
+                 radice / "_notes" / "design-systems"):
+        for f in base.rglob("*") if base.is_dir() else ():
+            if not f.is_file() or f.stat().st_size > LIMITE_BYTE:
+                continue
+            grezzo = f.read_bytes()
+            if b"\0" in grezzo[:8192]:
+                continue
+            testo = grezzo.decode("utf-8", errors="ignore")
+            letti += 1
+            tinte.update(c for c, _ in colori(testo))
+            caratteri.update((a or b).strip() for a, b in CARATTERE.findall(testo))
+    return tinte, {c for c in caratteri if len(c) > 2 and c.lower() not in CARATTERI_DI_SISTEMA}, letti
+
+
+def righe(f: Path) -> list:
+    testo = f.read_text(encoding="utf-8-sig") if f.is_file() else ""
+    return [r.strip() for r in testo.splitlines() if r.strip() and not r.strip().startswith("#")]
+
+
+def nomi_dei_progetti(radice: Path) -> set:
+    """I nomi delle cartelle dei progetti: dal registro della passata, che conosce anche quelli su altre
+    macchine, e dalle cartelle istanziate accanto al template e sotto le radici di questa macchina."""
+    registro = radice / "_notes" / "allineamento" / "registro.json"
+    percorsi = json.loads(registro.read_text(encoding="utf-8")) if registro.is_file() else {}
+    nomi = {p.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for p in percorsi}
+    for base in [radice.parent, *(Path(r) for r in righe(radice / "_notes" / "allineamento" / "radici.txt"))]:
+        try:
+            nomi.update(d for d in os.listdir(base) if os.path.isfile(base / d / ".claude" / "PROJECT-SYSTEM.md"))
+        except OSError:
+            continue
+    comuni = {c.lower() for c in righe(radice / NOMI_COMUNI)}
+    return {n for n in nomi if n and n != radice.name and not {n.lower(), impronta(n)} & comuni}
+
+
+def cerca_privati(radice: Path, tinte: set, caratteri: set, nomi: set) -> list:
+    """(file, riga, che cosa) per ogni valore di un design system e ogni nome di progetto."""
+    # Un carattere di una parola sola vale fra apici: nudo sarebbe spesso una parola italiana.
+    forme = [(c.lower(), "carattere di un design system privato",
+              re.compile(re.escape(c) if " " in c else "[\"'`]%s[\"'`]" % re.escape(c), re.I)) for c in caratteri]
+    forme += [(n.lower(), "nome di progetto", re.compile(r"(?<![\w-])%s(?![\w-])" % re.escape(n), re.I)) for n in nomi]
+    # Prima la sottostringa, poi l'espressione: con cento nomi le sole espressioni costano minuti a ogni chiusura.
+    segni = tinte | {segno + c[::2] for c in tinte if c[::2] == c[1::2] for segno in ("#", "%23")}
+    trovate = set()
+    for rel, testo in testi_del_perimetro(radice):
+        basso = testo.lower()
+        posizioni = []
+        if any(x in basso for x in segni):
+            posizioni = [(p, "colore di un design system privato") for c, p in colori(testo) if c in tinte]
+        posizioni += [(m.start(), cosa) for voce, cosa, forma in forme if voce in basso for m in forma.finditer(testo)]
+        trovate.update((rel, testo.count("\n", 0, p) + 1, cosa) for p, cosa in posizioni)
+    return sorted(trovate)
 
 
 def cerca_stage(radice: Path, cercatore: Cercatore) -> list:
@@ -210,17 +297,7 @@ def cerca_forme(radice: Path) -> list:
     identita' note: riconosce la forma del dato invece dei colpevoli gia' schedati, quindi ferma
     anche l'indirizzo di un collega, o uno nuovo che nessuno ha pensato di censire."""
     ammesse = forme_ammesse(radice)
-    trovate = []
-    for f in file_del_perimetro(radice):
-        rel = f.relative_to(radice)
-        if not f.is_file() or FUORI.intersection(rel.parts) or f.name in (QUESTO, AMMESSE.name):
-            continue
-        try:
-            testo = f.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        trovate += forme_nel_testo(rel.as_posix(), testo, ammesse, FORME)
-    return trovate
+    return [t for rel, testo in testi_del_perimetro(radice) for t in forme_nel_testo(rel, testo, ammesse, FORME)]
 
 
 def forme_nel_testo(rel: str, testo: str, ammesse: set, forme: list) -> list:
@@ -326,7 +403,7 @@ def controlla(radice: Path, esplicito: str = "", stage: bool = False, tracciati:
         forme = cerca_forme_lavoro(radice, stage)
         for rel, n, nome in forme:
             print("   %s:%d ha la forma di un %s e non e' fra gli esempi ammessi" % (rel, n, nome))
-    verso = ""
+    verso, fermo = "", False
     if stage or tracciati:
         # In un repository di lavoro non deve comparire l'identita' personale; in uno personale
         # non deve comparire quella di lavoro. Il verso lo decide l'ambito, non chi lancia.
@@ -347,6 +424,19 @@ def controlla(radice: Path, esplicito: str = "", stage: bool = False, tracciati:
         trovate = cerca_stage(radice, cercatore)
     else:
         trovate = cerca_template(radice, cercatore)
+        tinte, caratteri, letti = valori_del_magazzino(radice)
+        nomi = nomi_dei_progetti(radice)
+        privati = cerca_privati(radice, tinte, caratteri, nomi)
+        print("valori privati: confrontati %d colori, %d caratteri e %d nomi di progetto" % (len(tinte), len(caratteri), len(nomi)))
+        for rel, n, cosa in privati:
+            print("   %s:%d contiene un %s" % (rel, n, cosa))
+        if privati:
+            print("valori privati: %d righe nei file che il template propaga; mettere un valore neutro o un'impronta. "
+                  "Un nome che e' una parola comune si dichiara in %s" % (len(privati), NOMI_COMUNI.as_posix()))
+        if not letti:
+            print("valori privati: nessun file letto dal magazzino dei design system (DESIGN_SYSTEMS_DEPOSITO, "
+                  "~/.design-systems o _notes/design-systems): il confronto NON e' avvenuto, installare il magazzino")
+        fermo = bool(privati) or not letti
     for rel, n in trovate:
         # L'identificativo non si stampa: questa uscita finisce in log e trascrizioni.
         print("   %s%s contiene un identificativo%s" % (rel, ":%d" % n if n else "", verso or " personale"))
@@ -362,11 +452,15 @@ def controlla(radice: Path, esplicito: str = "", stage: bool = False, tracciati:
     if forme:
         dove_forme = "nel commit in preparazione" if stage else ("fra i file tracciati" if tracciati else "nei file che il template propaga")
         print("identita personali: %d stringhe con la forma di un dato privato %s" % (len(forme), dove_forme))
+    if stage and (forme or trovate) and not ambiti(voci):
+        # L-028 di un progetto istanziato: un elenco senza ambito su una macchina che ospita anche
+        # progetti personali rifiuta ogni loro commit, e il motivo non si vedeva.
+        print("identita personali: l'elenco non ha righe `ambito:`, quindi ogni repository vale come di lavoro; se questo e' personale, aggiungerle all'elenco della macchina")
     if trovate:
         dove = "fra i file tracciati" if tracciati else ("nel commit in preparazione" if stage else "nei file che il template propaga")
         print("identita personali: %d occorrenze %s; toglierle prima di committare" % (len(trovate), dove))
         return 1
-    if forme:
+    if forme or fermo:
         return 1
     print("identita personali: nessuna delle %d voci %s" % (len(voci), "fra i file tracciati" if tracciati else ("nel commit" if stage else "nei file che il template propaga")))
     return 0
@@ -385,7 +479,16 @@ def autotest() -> int:
         print(("ok   " if ok else "ROSSO ") + nome)
 
     with tempfile.TemporaryDirectory() as d:
-        r = Path(d)
+        r = Path(d) / "modello"
+        r.mkdir()
+        # Il magazzino e le cartelle dei progetti sono finti, come l'elenco: niente di vero entra nelle prove.
+        magazzino_vero = os.environ.get("DESIGN_SYSTEMS_DEPOSITO")
+        magazzino = Path(d) / "magazzino"
+        (magazzino / "finto").mkdir(parents=True)
+        (magazzino / "finto" / "styles.css").write_text(
+            ':root{--x-ink:#1A2B3C;--x-filo:#ABC;--x-carta:#FFFFFF;--x-font-testo:"Zeta", Arial;--x-font-codice:Consolas, monospace;--x-font-size:12px;--x-font-weight:400}', encoding="utf-8")
+        (magazzino / "finto" / "craft-stile.json").write_text('{"font_titoli": "Zeta Slab", "colore_titoli": "4D5E6F"}', encoding="utf-8")
+        os.environ["DESIGN_SYSTEMS_DEPOSITO"] = str(magazzino)
         # L'elenco della macchina si sostituisce con uno di prova: le prove non leggono quello vero.
         macchina_vera = ELENCHI[1]
         ELENCHI[1] = r / "macchina" / "identita-personali.txt"
@@ -444,6 +547,53 @@ def autotest() -> int:
         caso("una voce che sta solo nell'elenco della macchina ferma il template, come ferma i progetti", rc == 1 and "identita.md:1" in out)
         (r / ".claude" / "rules" / "identita.md").write_text("pulito\n", encoding="utf-8")
         ELENCHI[1].unlink()
+
+        # valori dei design system privati e nomi dei progetti
+        regola = r / ".claude" / "rules" / "identita.md"
+
+        def con(testo):
+            regola.write_text(testo + "\n", encoding="utf-8")
+            return esegui()
+
+        for nome, testo in (("con il cancelletto", "color:#1a2b3c"), ("abbreviato nel magazzino e intero nel file", "#AABBCC"),
+                            ("nudo, come nei file JSON", '"4D5E6F"'),
+                            ("codificato in un indirizzo data:", "url(\"data:image/svg+xml,fill='%231A2B3C'\")")):
+            rc, out = con("riga uno\n" + testo)
+            caso("un colore del magazzino ferma: " + nome, rc == 1 and "identita.md:2 contiene un colore" in out)
+            caso("il colore non si stampa: " + nome, not any(v in out.lower() for v in ("1a2b3c", "aabbcc", "4d5e6f")))
+        caso("bianco, grigi e caratteri di sistema del magazzino non fermano", con('#fff #FFFFFF #777777 "Consolas" "Arial"')[0] == 0)
+        caso("una dimensione o un peso del magazzino non e' un carattere", con('"400" "12px"')[0] == 0)
+        rc, out = con("titoli in zeta slab")
+        caso("un carattere del magazzino ferma e non si stampa", rc == 1 and "contiene un carattere" in out and "zeta" not in out.lower())
+        caso("un carattere di una parola sola ferma fra apici e non nella prosa",
+             con('font-family:"Zeta"')[0] == 1 and con("la zeta e' una lettera")[0] == 0)
+        vicino = Path(d) / "progetto-vicino" / ".claude"
+        vicino.mkdir(parents=True)
+        caso("una cartella non istanziata non e' un progetto", con("visto in progetto-vicino")[0] == 0)
+        (vicino / "PROJECT-SYSTEM.md").write_text("x\n", encoding="utf-8")
+        rc, out = con("visto in Progetto-Vicino, L-004")
+        caso("il nome di un progetto accanto al template ferma e non si stampa",
+             rc == 1 and "identita.md:1 contiene un nome di progetto" in out and "vicino" not in out.lower())
+        caso("un nome dentro una parola piu' lunga non ferma", con("progetto-vicino-a-noi e il-progetto-vicino")[0] == 0)
+        registro = r / "_notes" / "allineamento" / "registro.json"
+        registro.write_text(json.dumps({"Q:\\gruppo\\lontano(uno)": {}, "ssh://macchina/opt/remoto-due": {}, "Q:\\thesis": {}}), encoding="utf-8")
+        caso("un progetto del solo registro ferma, locale di un'altra macchina o remoto",
+             con("lontano(uno)")[0] == 1 and con("in remoto-due.")[0] == 1)
+        caso("una parola comune non dichiarata ferma, e il messaggio dice dove dichiararla",
+             con("the thesis")[0] == 1 and "nomi-comuni.txt" in esegui()[1])
+        (r / NOMI_COMUNI).write_text("# parole comuni\n%s\nRemoto-Due\n" % impronta("thesis"), encoding="utf-8")
+        caso("dichiarata, in chiaro o come impronta, passa", con("the thesis in remoto-due")[0] == 0)
+        (r / "docs.md").write_text("fuori dal perimetro: lontano(uno) #1A2B3C\n", encoding="utf-8")
+        caso("un file fuori dal perimetro distribuito non conta", con("pulito")[0] == 0)
+        os.environ["DESIGN_SYSTEMS_DEPOSITO"] = str(Path(d) / "manca")
+        rc, out = con("pulito")
+        caso("senza magazzino il controllo si ferma invece di dire pulito", rc == 1 and "NON e' avvenuto" in out)
+        (Path(d) / "grigi").mkdir()
+        (Path(d) / "grigi" / "styles.css").write_text(":root{--x-ink:#222222}", encoding="utf-8")
+        os.environ["DESIGN_SYSTEMS_DEPOSITO"] = str(Path(d) / "grigi")
+        caso("un magazzino di soli grigi e' un magazzino presente", con("pulito")[0] == 0)
+        os.environ["DESIGN_SYSTEMS_DEPOSITO"] = str(magazzino)
+        registro.unlink()
 
         # impronte
         elenco.write_text("%s\n%s\n" % (impronta("persona.privata@posta.example"), impronta("utentepriv")), encoding="utf-8")
@@ -539,6 +689,9 @@ def autotest() -> int:
         rc, out = esegui(str(r / "manca.txt"), stage=True)
         caso("--stage senza elenco ferma invece di avvisare", rc == NON_CONTROLLATO and "NON e' controllato" in out)
     ELENCHI[1] = macchina_vera
+    os.environ.pop("DESIGN_SYSTEMS_DEPOSITO")
+    if magazzino_vero is not None:
+        os.environ["DESIGN_SYSTEMS_DEPOSITO"] = magazzino_vero
     caso("l'impronta è quella del testo in minuscolo", impronta(" Ab@C.d ") == impronta("ab@c.d"))
     print("\n%d casi superati su %d" % (casi - rossi, casi))
     return 1 if rossi else 0
@@ -562,7 +715,7 @@ def main(argv=None) -> int:
     if a.impronta:
         print(impronta(a.impronta))
         return 0
-    return controlla(Path(a.radice), a.elenco, a.stage, a.tracciati)
+    return controlla(Path(a.radice).resolve(), a.elenco, a.stage, a.tracciati)
 
 
 if __name__ == "__main__":

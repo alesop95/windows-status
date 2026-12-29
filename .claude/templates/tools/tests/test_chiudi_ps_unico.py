@@ -12,4 +12,4 @@ SCRIPT = Path(__file__).resolve().parents[1] / "chiudi-sessione.ps1"
 def test_ps_si_assegna_solo_in_testa():
     righe = SCRIPT.read_text(encoding="utf-8").splitlines()
     assegnazioni = [n for n, r in enumerate(righe, 1) if re.search(r"\$ps\s*=(?!=)", r)]
-    assert assegnazioni and all(n < 200 for n in assegnazioni), assegnazioni
+    assert assegnazioni and all(n < 230 for n in assegnazioni), assegnazioni

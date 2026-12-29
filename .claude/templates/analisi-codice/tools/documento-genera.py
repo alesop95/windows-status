@@ -588,7 +588,7 @@ var css=document.createElement('style');css.textContent=
 '.piega::after{content:"";flex:0 0 24px;height:24px;background:linear-gradient(currentColor,currentColor) center/16px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 16px no-repeat}'+
 '.piega[aria-expanded="true"]::after{background:linear-gradient(currentColor,currentColor) center/16px 2px no-repeat}'+
 '.piega:focus-visible{outline:2px solid currentColor;outline-offset:4px}'+
-'h3.piega{border-top:1px solid var(--filo,#8AA7CC);padding-top:24px}'+
+'h3.piega{border-top:1px solid var(--filo,#BBBBBB);padding-top:24px}'+
 'main>section{transition:padding 420ms cubic-bezier(.2,.6,.2,1)}'+
 'td{overflow-wrap:anywhere}'+
 'main>section:has(>.piega-corpo.chiuso){padding:20px 0}'+

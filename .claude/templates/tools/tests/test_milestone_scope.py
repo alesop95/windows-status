@@ -29,6 +29,11 @@ def repo(tmp_path):
     git(tmp_path, "config", "user.email", "prova@example.invalid")
     (tmp_path / ".gitignore").write_text("_notes/\n", encoding="utf-8")
     (tmp_path / "uno.txt").write_text("prima\n", encoding="utf-8")
+    # chiudi pretende i due controlli di sicurezza (L-032): qui bastano due finti verdi, nella copia dei modelli.
+    modelli = tmp_path / ".claude/templates/tools"
+    modelli.mkdir(parents=True)
+    for nome in ("presidio-segreti.py", "test-identita-personali.py"):
+        (modelli / nome).write_text("", encoding="utf-8")
     git(tmp_path, "add", ".")
     git(tmp_path, "commit", "-q", "-m", "Base della prova")
     (tmp_path / "uno.txt").write_text("dopo\n", encoding="utf-8")
@@ -461,3 +466,15 @@ def test_stage_fallito_dopo_git_add_lascia_l_indice_vuoto(tmp_path):
         sollevato = True
     indice = subprocess.run(["git", "-C", str(tmp_path), "diff", "--cached", "--name-only"], capture_output=True, text=True).stdout
     assert sollevato and indice == ""
+
+
+def test_un_file_riscritto_con_altri_fine_riga_non_entra_nel_perimetro(repo):
+    """L-030 di un progetto istanziato: git status lo elenca, git add non produce niente e la chiusura si
+    fermava con «stage diverso dal perimetro» dopo le conferme."""
+    git(repo, "config", "core.autocrlf", "true")
+    (repo / "due.txt").write_bytes(b"a\nb\n")
+    git(repo, "add", "due.txt")
+    git(repo, "commit", "-q", "-m", "Secondo file")
+    (repo / "due.txt").write_bytes(b"a\r\nb\r\n")
+    assert b"due.txt" in git(repo, "status", "--porcelain")
+    assert milestone.inventario(repo)["paths"] == ["uno.txt"]

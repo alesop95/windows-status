@@ -45,6 +45,7 @@ APPS = {
     "craft-anything": ("craft-anything", "craft-anything", "Craft Anything"),
     "materialcraft":  ("materialcraft",  "materialcraft",  "MaterialCraft"),
     "texturecraft":   ("texturecraft",   "texturecraft",   "TextureCraft"),
+    "stencilcraft":   ("stencilcraft",   "stencilcraft",   "StencilCraft"),
     "launcher":    ("craft-launcher", "artcraft-launcher", "ArtCraft Launcher"),
 }
 

@@ -456,7 +456,7 @@ def analizza(pat, files):
 # prima bastava /home/<qualcosa> ovunque, e in un'applicazione web con la rotta /home i circa 250
 # riscontri della categoria erano quasi tutti la rotta, le immagini servite sotto /home/ e le prove
 # che le citano. Una categoria che è quasi tutta rumore insegna a non guardarla.
-# Le forme /c/Users/<nome> di Git Bash e /mnt/c/Users/<nome> di WSL sono un'aggiunta del progetto.
+# /c/Users/<nome> di Git Bash e /mnt/c/Users/<nome> di WSL: L-030 di un progetto istanziato, 2026-12-27.
 PERCORSO_PERSONALE = re.compile(
     r"(?:[A-Za-z]:[\\/]Users[\\/][^\\/\s`<>]+"
     r"|(?<![\w.~-])(?:/mnt)?/[A-Za-z]/Users/[^/\s`<>\"']+"
@@ -586,7 +586,7 @@ def autotest():
         ("vedi " + utenti + "/utente/Documents/a.txt", True, "cartella di macOS in una frase"),
         ("app.get('" + casa + "')", False, "rotta /home senza nome"),
         ('src="' + casa + '/hero.jpg"', False, "immagine servita sotto /home"),
-        ("http://esempio.it" + casa + "/a/b", False, "rotta dentro un indirizzo"),
+        ("http://example.invalid" + casa + "/a/b", False, "rotta dentro un indirizzo"),
         ("app" + casa + "/views/x", False, "cartella home relativa"),
     ]
     for testo, atteso, nome in casi_percorso:

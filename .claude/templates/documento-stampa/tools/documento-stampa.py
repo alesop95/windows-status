@@ -152,7 +152,7 @@ def html(sorgente: Path, tema: Path | None) -> str:
 def browser() -> str | None:
     radice = Path.home() / "AppData" / "Local" / "ms-playwright"
     # chrome-headless-shell non tenta l'accesso a Windows con password vuota che msedge e chrome
-    # fanno su un profilo nuovo: sei lanci di fila bloccano l'account (misurato il 2026-12-02).
+    # fanno su un profilo nuovo: pochi lanci di fila bloccano l'account (misurato il 2026-12-02).
     candidati = sorted(radice.glob("chromium_headless_shell-*/chrome-headless-shell-win64/chrome-headless-shell.exe"))
     candidati += [Path(p) for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                                      r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",

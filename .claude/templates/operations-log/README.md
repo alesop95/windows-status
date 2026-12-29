@@ -25,6 +25,10 @@ Il secondo file si istanzia soltanto in un progetto che abbia già molte voci se
 
 Il percorso di destinazione presuppone un albero `docs/`. In un progetto che non ne abbia uno, il registro va dove vive la documentazione tecnica, e il criterio è che sia versionato e raggiungibile dal `CLAUDE.md`, non che stia in una cartella con quel nome.
 
+### Aggiornare un registro già avviato
+
+Quando l'allineamento segnala conflitto con il modello iniziale, aggiornare le convenzioni applicabili nell'intestazione e mantenere le voci e l'indice dei ritiri del progetto. Lasciare nel modello la voce numerata di esempio. Confrontare i byte della storia già registrata e rigenerare la Timeline per controllare che le sole aggiunte siano voci effettive. Evidenza MS-429 del progetto monitor.
+
 ## Quando adottarlo, e quando no
 
 Si adotta quando il progetto comporta lavoro operativo verificabile: configurazione di ambienti, procedure di installazione, interventi su una macchina, migrazioni, integrazione di strumenti di terze parti. In quei casi la domanda "come sapevamo che funzionasse" si pone davvero, e il registro è ciò che le risponde.

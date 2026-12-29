@@ -131,7 +131,7 @@ Quando invece è il documento Word a essere la fonte di verità umana, conviene 
 
 ## 6. Igiene del version control e scansione segreti
 
-Il sistema impone alcune regole di version control. La cartella `_notes/` è ignorata, e va inserita nel `.gitignore` prima di crearla, altrimenti finisce indicizzata. Le operazioni di `git add`, commit e push restano sempre in mano all'utente; l'agente prepara, non committa.
+Il sistema impone alcune regole di version control. La cartella `_notes/` è ignorata, e va inserita nel `.gitignore` prima di crearla, altrimenti finisce indicizzata. Uno schema largo in `.gitignore` esclude anche file del sistema senza dirlo: `*token*` toglie dal repository la regola `token-economy.md`. Dopo aver aggiunto uno schema si controlla con `git ls-files -o -i --exclude-standard .claude`, che elenca i file di `.claude/` rimasti ignorati (L-030 di un progetto istanziato, 2026-12-27). Le operazioni di `git add`, commit e push restano sempre in mano all'utente; l'agente prepara, non committa.
 
 Prima di considerare sano un repository va verificato che non siano rimasti indicizzati file non tracciati per errore, e soprattutto che non siano mai stati committati segreti. La scansione dei segreti deve coprire i file tracciati e l'intera storia dei commit, e cercare almeno chiavi private, stringhe di connessione con credenziali, password SMTP[^7], token di firma e file di service account. Il controllo tipico verifica se un file `.env` o equivalente sia mai entrato nella storia, anche se in seguito rimosso, perché la rimozione dal working tree non lo cancella dalla storia e il contenuto resta recuperabile da chiunque abbia accesso al remoto.
 

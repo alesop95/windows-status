@@ -185,6 +185,16 @@ function Trova([string]$nome) {
     foreach ($c in $cartelle) { $p = Join-Path $c $nome; if (Test-Path $p) { return $p } }
     return $null
 }
+# Dal 2026-12-25 (L-032 di un progetto istanziato): i controlli di sicurezza non sono pacchetti da
+# adottare. La passata li consegna solo nella copia dei modelli, quindi si cercano anche li', e se
+# mancano la chiusura si ferma: per due settimane "Controlli verdi" e' uscito senza che nessuno
+# cercasse password e chiavi.
+$sicurezza = @("presidio-segreti.py", "test-identita-personali.py")
+function TrovaSicurezza([string]$nome) {
+    $p = Trova $nome
+    if (-not $p) { $p = ".claude\templates\tools\$nome"; if (-not (Test-Path $p)) { $p = $null } }
+    return $p
+}
 
 # Gli script figli girano con lo stesso interprete di questo, letto dal processo: "powershell" per
 # nome su Linux non esiste e su Windows con pwsh sarebbe un altro interprete (M9g dell'audit del
@@ -335,9 +345,9 @@ if (-not $python) {
     foreach ($c in $controlli) {
         if ($c.solobundle -and -not $bundle) { continue }
         if ($c.serve -and -not (Test-Path $c.serve)) { continue }
-        $p = Trova $c.n
+        $p = if ($c.n -in $sicurezza) { TrovaSicurezza $c.n } else { Trova $c.n }
         if (-not $p -and $c.anche) { $p = Join-Path $c.anche $c.n; if (-not (Test-Path $p)) { $p = $null } }
-        if (-not $p) { $saltati += $c.n; continue }
+        if (-not $p) { if ($c.n -notin $sicurezza) { $saltati += $c.n }; continue }
         $eseguiti += $c.n
         $uscita = & $python $p @($c.a) 2>&1
         if ($LASTEXITCODE -eq 0) {
@@ -348,6 +358,9 @@ if (-not $python) {
             $uscita | Select-Object -Last 15 | ForEach-Object { Write-Host "       $_" }
             $falliti += $c.n
         }
+    }
+    foreach ($n in $sicurezza) {
+        if (-not (TrovaSicurezza $n)) { Ko "$n assente: controllo di sicurezza non eseguibile, riallineare il progetto al template"; $falliti += $n }
     }
     if ($saltati.Count -gt 0) { Nota ("controlli saltati, strumento assente nel progetto: " + (($saltati | Select-Object -Unique) -join ", ")) }
     $propri = Leggi-ControlliProgetto "tools\controlli-progetto.txt"
@@ -556,24 +569,21 @@ if ($cambi.Count -gt 0) {
     if ($LASTEXITCODE -ne 0) { Write-Host "Risoluzione incoerente: stage conservato per la revisione."; exit 1 }
     # Dal 2026-10-21: nessun identificativo personale nei file in stage ne' nell'identita' del commit,
     # in qualunque progetto. Se ne trova uno, toglie lo stage e si ferma prima del commit.
-    $identita = Trova "test-identita-personali.py"
-    if ($identita -and $python) {
-        & $python $identita --stage | ForEach-Object { Write-Host "   $_" }
-        if ($LASTEXITCODE -ne 0) {
-            if (-not $inMerge) { & git reset -q }
-            Write-Host "Commit fermato: dati personali nel commit. Niente e' stato committato." -ForegroundColor Red
-            exit 1
-        }
+    # Che i due strumenti e Python ci siano lo hanno gia' preteso i controlli qui sopra.
+    $identita = TrovaSicurezza "test-identita-personali.py"
+    & $python $identita --stage | ForEach-Object { Write-Host "   $_" }
+    if ($LASTEXITCODE -ne 0) {
+        if (-not $inMerge) { & git reset -q }
+        Write-Host "Commit fermato: dati personali nel commit, o controllo che non ha potuto guardare. Niente e' stato committato." -ForegroundColor Red
+        exit 1
     }
     # Dal 2026-12-09: nessun segreto nei file in stage, per le regole di gitleaks e per forma.
-    $segreti = Trova "presidio-segreti.py"
-    if ($segreti -and $python) {
-        & $python $segreti --stage | ForEach-Object { Write-Host "   $_" }
-        if ($LASTEXITCODE -ne 0) {
-            if (-not $inMerge) { & git reset -q }
-            Write-Host "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato." -ForegroundColor Red
-            exit 1
-        }
+    $segreti = TrovaSicurezza "presidio-segreti.py"
+    & $python $segreti --stage | ForEach-Object { Write-Host "   $_" }
+    if ($LASTEXITCODE -ne 0) {
+        if (-not $inMerge) { & git reset -q }
+        Write-Host "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato." -ForegroundColor Red
+        exit 1
     }
     # Dal 2026-12-22 (audit M7, 7c): un file in stage coperto da una scheda di contesto che non
     # entra nello stesso commit ferma la chiusura, salvo la voce di work-log che dice "nessun cambio".

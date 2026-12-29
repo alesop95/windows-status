@@ -242,6 +242,13 @@ def prove_canale_e_tarball() -> None:
             else:
                 os.environ["CRAFT_APPS_HOME"] = vecchio
 
+    man = {"stencilcraft": "0.1.0"}
+    eseguibile = "C:/x/StencilCraft/stencilcraft-cli.exe"
+    prova("manifesto: StencilCraft e riconosciuta e presente",
+          craft_apps_comune.confronta_launcher({"stencilcraft": eseguibile}, man) == ([], []))
+    prova("manifesto: StencilCraft senza CLI e segnalata",
+          craft_apps_comune.confronta_launcher({}, man) == (["stencilcraft"], []))
+
     # Il manifesto del launcher e' la fonte di verita': un'app che dichiara
     # installata e di cui la ricerca non trova il binario e' un errore dello
     # strumento, da dire, non una "non installata" da proporre di riscaricare.

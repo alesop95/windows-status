@@ -55,11 +55,11 @@
   Argomenti passati a Codex cosi' come sono.
 
 .EXAMPLE
-  .\scripts\Avvia-Codex.ps1 -Account 1
+  codex-account1
 .EXAMPLE
-  .\scripts\Avvia-Codex.ps1 -Account 1 -Stato
+  codex-account1 -Stato
 .EXAMPLE
-  .\scripts\Avvia-Codex.ps1 -Account 2 -Resto 'login'
+  codex-account2 -Resto 'login'
 
 .NOTES
   Scheda di riferimento: docs\10_CODEX_CLI_E_WORKSPACE_OPENAI.md
@@ -152,7 +152,7 @@ elseif (-not $Resto -or $Resto.Count -eq 0) {
   Write-Host 'ATTENZIONE: nessuna cartella di progetto indicata.' -ForegroundColor Yellow
   Write-Host 'La sessione partirebbe nella home dell''utente, e con sandbox workspace-write' -ForegroundColor Yellow
   Write-Host 'il perimetro scrivibile sarebbe l''intera home. Indica il progetto:' -ForegroundColor Yellow
-  Write-Host ("  .\scripts\Avvia-Codex.ps1 -Account {0} -Progetto <percorso>" -f $Account) -ForegroundColor White
+  Write-Host ("  & '{0}' -Account {1} -Progetto <percorso>" -f $PSCommandPath.Replace("'", "''"), $Account) -ForegroundColor White
   exit 1
 }
 

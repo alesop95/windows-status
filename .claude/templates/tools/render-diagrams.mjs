@@ -51,7 +51,7 @@ const diagramsDir = resolve(argomenti[0] ?? join(repoRoot, '.claude', 'context',
 // Su Windows si preferisce chrome-headless-shell di Playwright, se installato
 // (npx playwright install chromium-headless-shell). msedge.exe e chrome.exe, a ogni
 // avvio su un profilo nuovo, provano un accesso a Windows con password vuota: ogni
-// diagramma conta come un tentativo fallito e sei di fila bloccano l'account per i
+// diagramma conta come un tentativo fallito e pochi di fila bloccano l'account per i
 // minuti della policy di blocco (diagnosi del 2026-12-02, regola browser-senza-finestra).
 function findHeadlessShell () {
   if (process.platform !== 'win32') return undefined

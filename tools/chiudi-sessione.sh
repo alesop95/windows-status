@@ -85,6 +85,14 @@ cartelle="tools .claude/templates/tools .claude/templates/md-unwrap/tools .claud
 # pacchetti non ancora adottati, e lanciarli fermerebbe il commit per strumenti che nessuno ha scelto.
 [ $bundle = 0 ] && cartelle="tools scripts"
 trova() { for c in $cartelle; do [ -f "$c/$1" ] && { echo "$c/$1"; return; }; done; }
+# Dal 2026-12-25 (L-032): i controlli di sicurezza si cercano anche nella copia dei modelli, dove la
+# passata li consegna, e se mancano la chiusura si ferma. La ragione estesa sta nella variante .ps1.
+sicurezza="presidio-segreti.py test-identita-personali.py"
+trova_sicurezza() {
+    p_sic="$(trova "$1")"
+    [ -n "$p_sic" ] || { [ -f ".claude/templates/tools/$1" ] && p_sic=".claude/templates/tools/$1"; }
+    echo "$p_sic"
+}
 
 python=""
 # Il -c scarta l'alias del Microsoft Store, che su Windows risponde a command -v e non esegue.
@@ -176,10 +184,10 @@ else
         # Dal 2026-11-30 il controllo di parita' con Codex gira in ogni progetto, e nei progetti lo
         # strumento sta nella copia dei modelli, non in tools/.
         [ -n "$p" ] || case "$nome" in
-            codex-parita.py) [ -f ".claude/templates/tools/$nome" ] && p=".claude/templates/tools/$nome" ;;
+            codex-parita.py|presidio-segreti.py) [ -f ".claude/templates/tools/$nome" ] && p=".claude/templates/tools/$nome" ;;
             vault-progetto.py) [ -f ".claude/templates/vault-di-progetto/tools/$nome" ] && p=".claude/templates/vault-di-progetto/tools/$nome" ;;
         esac
-        [ -n "$p" ] || { saltati="$saltati $nome"; continue; }
+        [ -n "$p" ] || { case " $sicurezza " in *" $nome "*) ;; *) saltati="$saltati $nome" ;; esac; continue; }
         eseguiti="$eseguiti $nome"
         # shellcheck disable=SC2086
         uscita="$("$python" "$p" $argomenti 2>&1)"; rc=$?
@@ -190,6 +198,9 @@ else
     done <<EOF
 $controlli
 EOF
+    for nome in $sicurezza; do
+        [ -n "$(trova_sicurezza "$nome")" ] || { ko "$nome assente: controllo di sicurezza non eseguibile, riallineare il progetto al template"; falliti="$falliti $nome"; }
+    done
     # shellcheck disable=SC2086
     [ -z "$saltati" ] || nota "controlli saltati, strumento assente nel progetto: $(printf '%s\n' $saltati | sort -u | tr '\n' ' ')"
     # I controlli propri del progetto, dal 2026-11-11 (L-011 di un progetto istanziato): uno per
@@ -342,22 +353,21 @@ if [ "$ncambi" != 0 ]; then
     "$python" "$perimetro" --radice "$radice" --verifica "$snapshot" --prepara-stage || { echo "Stage fallito: niente e' stato committato."; exit 1; }
     "$python" "$perimetro" --radice "$radice" --stage-risoluzioni || { echo "Risoluzione incoerente: stage conservato per la revisione."; exit 1; }
     # Dal 2026-10-21: nessun identificativo personale nei file in stage ne' nell'identita' del commit.
-    if [ -n "$python" ] && identita="$(trova test-identita-personali.py)"; then
-        "$python" "$identita" --stage | sed 's/^/   /'
-        if [ "${PIPESTATUS[0]}" != 0 ]; then
-            [ "$in_merge" = 1 ] || git reset -q
-            echo "Commit fermato: dati personali nel commit. Niente e' stato committato."
-            exit 1
-        fi
+    # Che i due strumenti e Python ci siano lo hanno gia' preteso i controlli qui sopra.
+    identita="$(trova_sicurezza test-identita-personali.py)"
+    "$python" "$identita" --stage | sed 's/^/   /'
+    if [ "${PIPESTATUS[0]}" != 0 ]; then
+        [ "$in_merge" = 1 ] || git reset -q
+        echo "Commit fermato: dati personali nel commit, o controllo che non ha potuto guardare. Niente e' stato committato."
+        exit 1
     fi
     # Dal 2026-12-09: nessun segreto nei file in stage, per le regole di gitleaks e per forma.
-    if [ -n "$python" ] && segreti="$(trova presidio-segreti.py)"; then
-        "$python" "$segreti" --stage | sed 's/^/   /'
-        if [ "${PIPESTATUS[0]}" != 0 ]; then
-            [ "$in_merge" = 1 ] || git reset -q
-            echo "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato."
-            exit 1
-        fi
+    segreti="$(trova_sicurezza presidio-segreti.py)"
+    "$python" "$segreti" --stage | sed 's/^/   /'
+    if [ "${PIPESTATUS[0]}" != 0 ]; then
+        [ "$in_merge" = 1 ] || git reset -q
+        echo "Commit fermato: segreti in stage o gitleaks assente. Niente e' stato committato."
+        exit 1
     fi
     # Dal 2026-12-22 (audit M7, 7c): un file in stage coperto da una scheda di contesto che non
     # entra nello stesso commit ferma la chiusura, salvo la voce di work-log che dice «nessun cambio».

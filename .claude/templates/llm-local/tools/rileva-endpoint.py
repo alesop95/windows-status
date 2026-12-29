@@ -273,7 +273,7 @@ def main() -> int:
             dove = sorted({ospite(e["indirizzo"]) for e, _ in gen})
             fasce = sorted({m["fascia"] for _, m in gen})
             print("modelli locali: %d generativi raggiungibili su %s (fasce: %s). Per il lavoro meccanico a lotti "
-                  "si valuta l'offload prima di spendere token: llm-local/tools/rileva-endpoint.py per l'elenco."
+                  "si valuta l'offload prima di spendere token; l'elenco lo dà llm-local/tools/rileva-endpoint.py."
                   % (len(gen), " e ".join(dove), ", ".join(fasce)))
         return 0
     else:

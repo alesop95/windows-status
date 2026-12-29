@@ -42,8 +42,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -97,13 +99,20 @@ def eventi_usati(radice: Path) -> list[str]:
     return [e for e in EVENTI if e in usati]
 
 
+# Codex lancia l'hook nella cartella della sessione, che può essere una sottocartella: il ponte si cerca
+# risalendo, altrimenti non parte e i divieti non si applicano (L-030 di un progetto istanziato,
+# 2026-12-27). Solo apici semplici dentro i doppi: la riga vale in sh, in cmd e in PowerShell.
+LANCIO = ("-c \"import runpy;from pathlib import Path as P;f='" + PONTE + "';d=P.cwd();"
+          "runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\"")
+
+
 def hooks_json(eventi: list[str]) -> bytes:
     voci = {}
     for e in eventi:
         voci[e] = [{"hooks": [{
             "type": "command",
-            "command": f"python3 {PONTE} {e}",
-            "commandWindows": f"python {PONTE} {e}",
+            "command": f"python3 {LANCIO} {e}",
+            "commandWindows": f"python {LANCIO} {e}",
             "timeout": TIMEOUT.get(e, 60),
             "statusMessage": "Hook di progetto da .claude/settings.json",
         }]}]
@@ -453,7 +462,12 @@ def autotest() -> int:
              sorted(h.get("hooks", {})) == ["PreToolUse", "SessionStart"], h)
         comando = h["hooks"]["SessionStart"][0]["hooks"][0]
         caso("il comando passa sempre dal ponte, con la forma per Windows",
-             comando["command"].endswith("codex-ponte.py SessionStart") and comando["commandWindows"].startswith("python "))
+             PONTE in comando["command"] and comando["command"].endswith(" SessionStart") and comando["commandWindows"].startswith("python "))
+        (r / PONTE).write_text("import sys\nprint('ponte', sys.argv[1:])\n", encoding="utf-8")
+        (r / "sotto" / "cartella").mkdir(parents=True)
+        lancio = comando["commandWindows" if os.name == "nt" else "command"]
+        esito = subprocess.run(lancio, shell=True, cwd=str(r / "sotto" / "cartella"), capture_output=True, text=True)
+        caso("il ponte si trova anche da una sottocartella", "ponte ['SessionStart']" in esito.stdout, esito.stdout + esito.stderr)
         t = (r / ".codex" / "agents" / "ricerca-web.toml").read_text(encoding="utf-8")
         caso("il ruolo Codex porta nome, descrizione con virgolette e rimando alla fonte",
              'name = "ricerca-web"' in t and '\\"fonti\\"' in t and ".claude/agents/ricerca-web.md" in t, t)

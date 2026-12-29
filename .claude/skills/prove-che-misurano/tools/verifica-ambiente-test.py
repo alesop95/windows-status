@@ -87,7 +87,7 @@ def check(names: list[str], env_file: Path | None, tcp: bool) -> list[str]:
 def self_test() -> None:
     assert is_loopback("localhost") and is_loopback("127.0.0.1") and is_loopback("::1")
     assert not is_loopback("localhost.example.com") and not is_loopback("neon.tech")
-    assert local_endpoint("postgresql://user:password@127.0.0.1:5433/test") == ("127.0.0.1", 5433)
+    assert local_endpoint("postgresql://USER:PASSWORD@127.0.0.1:5433/test") == ("127.0.0.1", 5433)
     for bad in ("postgresql://neon.tech:5432/test", "postgresql://localhost/test", "not-a-url"):
         try:
             local_endpoint(bad)

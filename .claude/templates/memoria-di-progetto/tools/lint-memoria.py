@@ -68,6 +68,9 @@ def _manutenzione():
 E_MANUTENZIONE, DI_SISTEMA = _manutenzione()
 
 RE_VOCE = re.compile(r"^## (\d{4}-\d{2}-\d{2})", re.MULTILINE)
+# Aggiungere qui i percorsi gestiti dal progetto, per esempio un dispatcher hook locale.
+PERCORSI_CODICE_LOCALE = frozenset()
+RE_CAMPO_FILE = re.compile(r"^[ \t]*\*\*File:\*\*(?=[ \t]|$)", re.MULTILINE)
 RE_CHIUSA = re.compile(r"\*\*(?:FATTO|FATTA|DECISA|RISOLTO|CHIUSA)\b[^*]*\*\*")
 RE_DATA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -111,15 +114,18 @@ def main():
         return 2
 
     # 1. Commit atterrati dopo l'ultima voce.
-    scoperti = commit_dopo(data)
-    for sha, data_c, soggetto, file in scoperti:
-        codice = [f for f in file if f.startswith(("src/", "functions/"))]
+    date_scoperte = set()
+    for sha, data_c, soggetto, file in commit_dopo(data):
+        codice = [f for f in file if f.startswith(("src/", "functions/")) or f in PERCORSI_CODICE_LOCALE]
         riga = "%s (%s) %s" % (sha, data_c, soggetto[:70])
         # Un oggetto di manutenzione scusa il commit solo se tocca soltanto il sistema di progetto:
         # «Allineamento dei pulsanti» su src/ resta codice senza voce (revisione del 2026-12-22).
-        if E_MANUTENZIONE(soggetto) and file and all(DI_SISTEMA(f) for f in file):
+        if (E_MANUTENZIONE(soggetto) and file
+                and all(DI_SISTEMA(f) and f not in PERCORSI_CODICE_LOCALE for f in file)):
             avvisi.append("commit di manutenzione del sistema di progetto, senza voce richiesta: %s" % riga)
-        elif codice:
+            continue
+        date_scoperte.add(data_c)
+        if codice:
             problemi.append("commit su CODICE senza voce di work-log: %s -> %s"
                             % (riga, ", ".join(codice[:3]) + ("..." if len(codice) > 3 else "")))
         else:
@@ -142,7 +148,7 @@ def main():
             continue  # la regola si applica da quando e' stata adottata, non al passato
         # Il template scrive il campo come **File:**, i progetti come File toccati: valgono entrambi
         # (2026-12-23, misurato sul template: 66 voci su 68 nella prima forma).
-        if "File toccati" not in v and "**File:**" not in v:
+        if "File toccati" not in v and not RE_CAMPO_FILE.search(v):
             titolo = v.split("\n", 1)[0][:70]
             avvisi.append("voce senza l'elenco dei file toccati: %s" % titolo)
 
@@ -150,7 +156,7 @@ def main():
     # sessione che passa la mezzanotte, scrive le voci con la data del giorno prima e committa con
     # quella nuova. Il rimedio non e' cambiare la data delle voci: e' una voce breve con la data dei
     # commit, che rimandi alla precedente.
-    nuove = sorted({d for _, d, _, _ in scoperti})
+    nuove = sorted(date_scoperte)
     if nuove:
         print("nota     i commit scoperti sono del %s, l'ultima voce del %s: se e' il lavoro di una sessione "
               "che ha passato la mezzanotte, aprire una voce breve datata %s che rimandi alla precedente"

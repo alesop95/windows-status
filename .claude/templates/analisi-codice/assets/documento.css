@@ -8,13 +8,14 @@
    I nomi dei token sono neutri, --ds-*, e nessun design system vi compare: ciascun design
    system, che vive nel layer privato e mai in un repository pubblico, porta accanto ai propri
    token un documento-ponte.css che li collega a questi nomi, e il generatore lo carica fra
-   il tema e questo foglio. I ripieghi sono quelli del design privato del proprietario. */
+   il tema e questo foglio. I ripieghi sono grigi e caratteri di sistema: i valori veri
+   stanno solo nel magazzino, e test-identita-personali.py ferma chi ne riporta uno qui. */
 
-:root{--ink:var(--ds-ink,#172B45);--viola:var(--ds-accent,#2E4A7D);--filo:var(--ds-hairline,#8AA7CC);--incavo:var(--ds-surface-sunken,#F2F4F7);--campo:var(--ds-surface-raised,#E6EBF2);
-  --spento:var(--ds-ink-disabled,#6B7A90);--errore:var(--ds-error,#B3261E);--ok:var(--ds-ok,#2E7D32);--gutter:116px;
-  --titoli:var(--ds-ink-title,#091F3A);--pin:var(--ds-pin,#2E4A7D);
-  --sans:var(--ds-font-sans,"Lato",system-ui,sans-serif);--serif:var(--ds-font-serif,"Roboto Slab",Georgia,serif);
-  --filetto:var(--ds-rule,linear-gradient(270deg,#8AA7CC 0%,#3D5A8C 50%,#091F3A 100%))}
+:root{--ink:var(--ds-ink,#222222);--viola:var(--ds-accent,#444444);--filo:var(--ds-hairline,#BBBBBB);--incavo:var(--ds-surface-sunken,#F5F5F5);--campo:var(--ds-surface-raised,#EEEEEE);
+  --spento:var(--ds-ink-disabled,#6B6B6B);--errore:var(--ds-error,#B3261E);--ok:var(--ds-ok,#2E7D32);--gutter:116px;
+  --titoli:var(--ds-ink-title,#111111);--pin:var(--ds-pin,#444444);
+  --sans:var(--ds-font-sans,system-ui,sans-serif);--serif:var(--ds-font-serif,Georgia,serif);
+  --filetto:var(--ds-rule,linear-gradient(270deg,#BBBBBB 0%,#666666 50%,#111111 100%))}
 *{box-sizing:border-box}html,body{margin:0;padding:0}
 body{background:#FFFFFF;color:var(--ink);font-family:var(--sans);
   font-weight:380;font-size:18px;line-height:1.55;-webkit-font-smoothing:antialiased}
@@ -85,7 +86,7 @@ section > h1 + .standfirst,section > h2 + .standfirst{margin-top:24px}
 .occhiello .pin{width:11px;height:11px;flex:0 0 11px}
 .sommario{max-width:none;font-size:24px;line-height:1.45;margin:24px 0 0}
 
-/* Diagrammi Mermaid (L-004 di IntraLino, 2026-12-16): l'immagine porta larghezza e altezza naturali
+/* Diagrammi Mermaid (L-004 di un progetto istanziato, 2026-12-16): l'immagine porta larghezza e altezza naturali
    dal viewBox; senza questo limite un diagramma piu' largo della colonna veniva tagliato a destra. */
 figure.diagramma{margin:24px 0;break-inside:avoid}
 figure.diagramma img{display:block;max-width:100%;height:auto;margin:0 auto}

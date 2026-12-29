@@ -256,7 +256,8 @@ if ($daLoggare.Count -gt 0) {
   Scrivi 'Login ancora da fare (uno alla volta):' 'Yellow'
   foreach ($r in $daLoggare) {
     $n = $r.Radice -replace '\D', ''
-    Scrivi ("  .\scripts\Avvia-Codex.ps1 -Account {0} -Resto login" -f $n) 'White'
+    # Percorso intero: chi legge non sta nella cartella di questo script (L-020, 2026-12-27).
+    Scrivi ("  & '{0}' -Account {1} -Resto login" -f (Join-Path $PSScriptRoot 'Avvia-Codex.ps1').Replace("'", "''"), $n) 'White'
   }
   Scrivi '' 'Gray'
   Scrivi 'IMPORTANTE: apri una finestra PRIVATA del browser prima di ogni login.' 'Yellow'

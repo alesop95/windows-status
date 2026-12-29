@@ -19,6 +19,10 @@ Lo strumento non contiene colori, caratteri né marchi. Il foglio di stampa usa 
 
 Un progetto non tiene copie proprie di questi strumenti: una modifica utile risale al template e torna con l'allineamento.
 
+## Report tematici con una cronologia comune
+
+Quando più report si alimentano dalla stessa cronologia, misurare il peso delle sezioni replicate prima di renderli. Conservare una sola cronologia navigabile e tenere nei documenti tematici il motivo della modifica, il riferimento, la prova, l’esito e il passo aperto per intervento. Verificare che dalla consegna si risalga alle evidenze e che il pacchetto da condividere resti navigabile anche estratto e offline.
+
 ## Aziendale e privato: quale design system
 
 La regola sta in un solo posto, `templates/tools/tema_progetto.py`, e la usano sia questo strumento sia `analisi-codice/tools/documento-genera.py`: il design system lo decide il progetto, il formato lo decide il tipo di documento, e le due scelte si combinano (un'analisi del codice di un progetto personale esce per livelli e con il design personale). `python .claude/templates/tools/tema_progetto.py` dice quale tema prende la cartella corrente e perché. Sulla macchina convivono più design system, per esempio uno aziendale e uno personale, tutti nel magazzino della macchina (`~/.design-systems`, oppure la cartella in `DESIGN_SYSTEMS_DEPOSITO`). Nessuno sta in un repository e nessun nome sta nello strumento. Il tema si sceglie in quest'ordine, e il primo che risponde vince:
@@ -43,4 +47,4 @@ python .claude/templates/documento-stampa/tools/documento-stampa.py --autotest
 
 Il frontmatter facoltativo dà `titolo`, `marchio` (il nome al posto del logo se il tema non lo fornisce), `etichetta` e `data` del timbro in testata, `piede` e `sito` del piede di pagina. Una riga `<!-- modulo -->` fa del file un modulo: ogni titolo di primo livello apre una pagina, `[ ]` diventa una casella e `<div class="firma"><div>Campo</div>...</div>` la riga delle firme.
 
-La stampa la fa un browser senza finestra: chrome-headless-shell di Playwright se c'è, perché Edge e Chrome su un profilo nuovo tentano un accesso a Windows che dopo sei lanci blocca l'account; altrimenti Edge o Chrome. Il PDF si guarda pagina per pagina prima di consegnarlo.
+La stampa la fa un browser senza finestra: chrome-headless-shell di Playwright se c'è, perché Edge e Chrome su un profilo nuovo tentano un accesso a Windows che dopo pochi lanci di fila blocca l'account; altrimenti Edge o Chrome. Il PDF si guarda pagina per pagina prima di consegnarlo.

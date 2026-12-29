@@ -10,8 +10,8 @@
 #   "$HOME/.githooks/pre-commit" || exit 1
 # che delega qui e resta allineata da sola.
 #
-# Non ha stato, non scrive niente, non apre connessioni. Se manca l'interprete non blocca:
-# l'alternativa sarebbe rendere impossibile committare su una macchina che non lo ha.
+# Non ha stato, non scrive niente, non apre connessioni. Se manca Python o uno strumento ferma il
+# commit e dice che cosa manca: un controllo che non puo' guardare non e' superato (2026-12-25).
 
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 
@@ -21,7 +21,7 @@ if [ -z "$py" ]; then
         if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys' >/dev/null 2>&1; then py="$c"; break; fi
     done
 fi
-[ -n "$py" ] || exit 0
+[ -n "$py" ] || { echo "pre-commit: Python non trovato, identita', password e chiavi non controllate. Commit fermato." >&2; exit 1; }
 
 # La copia del template e' la sola che conta: quelle vendorizzate nei progetti invecchiano, e un
 # controllo vecchio guarda meno cose di quante creda chi lo lancia. Il percorso del template sta
@@ -37,7 +37,13 @@ if [ -z "$strumento" ]; then
         [ -f "$c/test-identita-personali.py" ] && { strumento="$c/test-identita-personali.py"; break; }
     done
 fi
-[ -n "$strumento" ] || exit 0
+# Dal 2026-12-25 (L-032): senza strumenti il gancio si ferma. Prima usciva con 0, e un percorso del
+# template sbagliato spegneva i controlli su tutta la macchina senza dirlo.
+if [ -z "$strumento" ]; then
+    echo "pre-commit: controlli di identita', password e chiavi non trovati. Commit fermato." >&2
+    echo "  Scrivi il percorso del template in $indirizzo e riprova." >&2
+    exit 1
+fi
 
 # Dal 2026-12-23 (L-027): una riga d'avvio, perche' un controllo silenzioso su un commit grande
 # sembra bloccato.
@@ -51,15 +57,24 @@ if [ "$esito" = "2" ]; then
 fi
 [ "$esito" = "0" ] || exit $esito
 
+# Dal 2026-12-25 (L-032): password e chiavi si cercano in ogni repository, anche mai allineato, con
+# lo strumento che sta accanto a quello delle identita'. Se manca, il commit si ferma.
+segreti="$(dirname "$strumento")/presidio-segreti.py"
+if [ ! -f "$segreti" ]; then
+    echo "pre-commit: controllo di password e chiavi assente ($segreti). Commit fermato." >&2
+    exit 1
+fi
+"$py" "$segreti" --radice "$root" --stage || exit 1
+
 # Poi i passi di progetto: dal 2026-12-22 la revisione, i segreti e le risoluzioni stanno in
 # .githooks/pre-commit.d/ di ogni progetto allineato, ma git esegue quella cartella solo dove il
 # progetto imposta core.hooksPath in locale. Qui la si esegue per tutti gli altri, con sh e non
-# per bit di esecuzione, che su Windows non viaggia con il clone. Il passo delle identita' e'
-# gia' stato fatto sopra con la copia del template, quindi si salta.
+# per bit di esecuzione, che su Windows non viaggia con il clone. I passi delle identita' e
+# dei segreti sono gia' stati fatti sopra con la copia del template, quindi si saltano.
 [ "$root/.githooks" = "$(git config --local core.hooksPath 2>/dev/null)" ] && exit 0
 for passo in "$root"/.githooks/pre-commit.d/*; do
     [ -f "$passo" ] || continue
-    case "$passo" in *.sample|*/identita-personali) continue ;; esac
+    case "$passo" in *.sample|*/identita-personali|*/segreti) continue ;; esac
     PYTHON_CMD="$py" sh "$passo" || exit 1
 done
 exit 0

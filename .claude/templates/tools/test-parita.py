@@ -161,7 +161,10 @@ def divieti(client):
     s = impostazioni(TPL / "settings.json")
     deny = s["permissions"]["deny"]
     if client == "claude":
-        return "Read(.env)" in deny and "Bash(git commit:*)" in deny, f"{len(deny)} divieti nel modello di settings.json"
+        # Su Windows i comandi passano anche dallo strumento PowerShell, che i divieti di Bash non coprono.
+        git_bash = [d for d in deny if d.startswith("Bash(git ")]
+        gemelli = bool(git_bash) and all(d.replace("Bash(", "PowerShell(", 1) in deny for d in git_bash)
+        return "Read(.env)" in deny and gemelli, f"{len(deny)} divieti nel modello di settings.json"
     p = ponte()
     with tempfile.TemporaryDirectory() as t:
         prj = Path(t)

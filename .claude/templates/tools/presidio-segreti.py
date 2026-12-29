@@ -20,8 +20,10 @@ che salta in silenzio quando il programma non c'è promette una protezione che n
 configurazione di gitleaks è quella del progetto, `.gitleaks.toml` nella radice se esiste, mai
 una globale: le variabili GITLEAKS_CONFIG e GITLEAKS_CONFIG_TOML si tolgono dall'ambiente, perché
 su una postazione con progetti di contesti diversi farebbero leggere a un progetto le regole di un
-altro. gitleaks gira con --redact e scrive il rapporto in `_notes/sicurezza/`, livello privato, e
-nessun valore trovato compare nell'uscita: si stampano regola, file, riga e impronta.
+altro. gitleaks gira con --redact e scrive il rapporto in `_notes/sicurezza/`, livello privato, se git
+ignora quel percorso; altrimenti in una cartella temporanea che si cancella, perché il gancio globale
+lancia il presidio anche in repository che non hanno quella cartella. Nessun valore trovato compare
+nell'uscita: si stampano regola, file, riga e impronta.
 
 Le eccezioni stanno nel livello privato. Per gitleaks, `_notes/sicurezza/gitleaksignore`, nel
 formato nativo (un Fingerprint per riga, quello che il rapporto riporta). Per le regole per forma,
@@ -147,9 +149,17 @@ def forme(radice: Path, storia: bool) -> list[tuple[str, str, str]]:
 
 
 def gitleaks(radice: Path, storia: bool, programma: str) -> tuple[int, list[dict]]:
-    PRIV = radice / PRIVATO
-    PRIV.mkdir(parents=True, exist_ok=True)
-    rapporto = PRIV / ("gitleaks-storia.json" if storia else "gitleaks-stage.json")
+    nome = "gitleaks-storia.json" if storia else "gitleaks-stage.json"
+    ignorato = subprocess.run(["git", "-C", str(radice), "check-ignore", "-q", (PRIVATO / nome).as_posix()],
+                              capture_output=True).returncode == 0
+    if not ignorato:
+        with tempfile.TemporaryDirectory(prefix="presidio-segreti-") as t:
+            return _gitleaks(radice, storia, programma, Path(t) / nome)
+    (radice / PRIVATO).mkdir(parents=True, exist_ok=True)
+    return _gitleaks(radice, storia, programma, radice / PRIVATO / nome)
+
+
+def _gitleaks(radice: Path, storia: bool, programma: str, rapporto: Path) -> tuple[int, list[dict]]:
     cmd = [programma, "git", "--no-banner", "--redact", "--log-level", "error",
            "--report-format", "json", "--report-path", str(rapporto)]
     if not storia:
@@ -158,9 +168,10 @@ def gitleaks(radice: Path, storia: bool, programma: str) -> tuple[int, list[dict
         cmd += ["--config", str(radice / ".gitleaks.toml")]
     # Senza un file di eccezioni si punta comunque al livello privato, così gitleaks non legge un
     # .gitleaksignore della cartella corrente che appartiene a un altro progetto.
-    cmd += ["--gitleaks-ignore-path", str(radice / IGNORA_GITLEAKS if (radice / IGNORA_GITLEAKS).is_file() else PRIV)]
+    cmd += ["--gitleaks-ignore-path", str(radice / IGNORA_GITLEAKS if (radice / IGNORA_GITLEAKS).is_file() else rapporto.parent)]
     cmd.append(str(radice))
     ambiente = {k: v for k, v in os.environ.items() if k not in ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML")}
+    rapporto.unlink(missing_ok=True)    # il rapporto di una corsa precedente non vale per questa
     p = subprocess.run(cmd, capture_output=True, env=ambiente, cwd=str(radice))
     if p.returncode not in (0, 1):
         raise SystemExit("presidio-segreti: gitleaks ha risposto %d: %s" % (
@@ -169,6 +180,9 @@ def gitleaks(radice: Path, storia: bool, programma: str) -> tuple[int, list[dict
         dati = json.loads(rapporto.read_text(encoding="utf-8") or "[]")
     except (OSError, ValueError):
         dati = []
+    if p.returncode == 1 and not dati:
+        raise SystemExit("presidio-segreti: gitleaks non ha controllato niente. Serve la versione 8.19 o successiva:"
+                         " le precedenti, come nel pacchetto di Debian e Ubuntu, non hanno il comando usato qui.")
     return p.returncode, dati
 
 
@@ -176,7 +190,7 @@ def esegui(radice: Path, storia: bool, programma_esplicito: str | None = None) -
     programma = trova_gitleaks(programma_esplicito)
     if not programma:
         print("presidio-segreti: gitleaks non trovato. Installarlo (Windows: winget install Gitleaks.Gitleaks;"
-              " macOS: brew install gitleaks; Linux: il pacchetto della distribuzione o il rilascio su GitHub)"
+              " macOS: brew install gitleaks; Linux: il rilascio 8.19 o successivo da GitHub, il pacchetto di Debian e Ubuntu è troppo vecchio)"
               " e riaprire il terminale. Senza il programma il commit si ferma.")
         return 2
     _, dati = gitleaks(radice, storia, programma)
@@ -217,6 +231,7 @@ def autotest() -> int:
         g("init", "-q")
         g("config", "user.name", "prova")
         g("config", "user.email", "prova@example.invalid")
+        (radice / ".gitignore").write_text("_notes/\n", encoding="utf-8")
         (radice / "codice.py").write_text("TOKEN = '%s'\n" % pat, encoding="utf-8")
         (radice / "note.md").write_text(
             "Si accede con utente amministratore e password %s.\npassword: %s\npassword: <segnaposto>\n"
@@ -269,6 +284,9 @@ def main(argv: list[str]) -> int:
     radice = Path(argv[argv.index("--radice") + 1]) if "--radice" in argv else Path.cwd()
     if "--programma" in argv:
         p = trova_gitleaks()
+        if p and subprocess.run([p, "git", "--help"], capture_output=True).returncode:
+            print("presidio-segreti: gitleaks è troppo vecchio, serve la versione 8.19 o successiva")
+            return 2
         print("presidio-segreti: gitleaks %s" % ("presente" if p else "ASSENTE: winget install Gitleaks.Gitleaks"))
         return 0 if p else 2
     if "--stage" in argv or "--storia" in argv:

@@ -30,6 +30,7 @@ def repo(tmp_path, identita=True):
         subprocess.run(["git", "-C", str(r), "config", "user.email", "prova@example.invalid"], check=True)
     (r / "tools").mkdir()
     (r / "tools" / "test-identita-personali.py").write_text(FINTO, encoding="utf-8")
+    (r / "tools" / "presidio-segreti.py").write_text("", encoding="utf-8")
     (r / "a.txt").write_text("a\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(r), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(r), "-c", "user.name=x", "-c", "user.email=prova@example.invalid",
@@ -141,17 +142,14 @@ def test_una_risoluzione_incoerente_si_vede_gia_a_secco(tmp_path):
     assert indice(r) == prima
 
 
-def test_un_passo_dell_hook_che_fermerebbe_il_commit_si_vede_a_secco(tmp_path):
-    """/code-review del 2026-12-23: l'hook pre-commit del progetto lancia la copia dei modelli dei
-    controlli, che chiudi non lancia; la prova a secco deve ripeterla."""
+def test_un_controllo_di_sicurezza_nella_copia_dei_modelli_si_vede_a_secco(tmp_path):
+    """/code-review del 2026-12-23 e L-032: l'hook pre-commit e chiudi lanciano la copia dei modelli
+    dei controlli di sicurezza; la prova a secco deve ripeterla."""
     r = repo(tmp_path)
-    (r / "tools" / "test-identita-personali.py").unlink()
+    (r / "tools" / "presidio-segreti.py").unlink()
     modelli = r / ".claude" / "templates" / "tools"
     modelli.mkdir(parents=True)
     (modelli / "presidio-segreti.py").write_text("import sys\nprint('gitleaks assente')\nsys.exit(2)\n", encoding="utf-8")
-    passi = r / ".githooks" / "pre-commit.d"
-    passi.mkdir(parents=True)
-    (passi / "segreti").write_text("#!/bin/sh\n", encoding="utf-8")
     (r / "b.txt").write_text("b\n", encoding="utf-8")
     esito = prova(r)
-    assert esito.returncode != 0 and "passo segreti" in esito.stdout + esito.stderr, esito.stdout
+    assert esito.returncode != 0 and "presidio-segreti.py fermerebbe il commit" in esito.stdout + esito.stderr, esito.stdout

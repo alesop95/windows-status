@@ -122,7 +122,10 @@ function Percorsi-Rapporto([string]$rapporto) {
   $esiti = Get-Content -LiteralPath $rapporto -Raw -Encoding UTF8 | ConvertFrom-Json
   $p = New-Object System.Collections.Generic.HashSet[string]
   foreach ($e in $esiti) {
-    if ($ESITI_SCRITTI -contains $e.esito) { [void]$p.Add($e.file) }
+    if ($ESITI_SCRITTI -contains $e.esito -or
+        ($e.PSObject.Properties['risoluzione_pendente'] -and $e.risoluzione_pendente -eq $true)) {
+      [void]$p.Add($e.file)
+    }
     elseif ($e.esito -eq 'SPOSTATO') { [void]$p.Add($e.file); if ($e.template) { [void]$p.Add($e.template) } }
     elseif ($e.esito -eq 'RIMOSSO') { [void]$p.Add($e.file) }
   }
@@ -492,6 +495,13 @@ function Esegui-Autotest {
     Scrivi $radice 'fuso.json' '[{"file":"mio.md","esito":"RISOLTO"}]'
     $null = Chiudi-Progetto $fuso $rapFuso $MSG $true 1 $false $true $null
     Prova "RISOLTO include nel commit il contenuto fuso" ((@(& git -C $fuso show --name-only --pretty=format: HEAD) -contains 'mio.md') -and ((& git -C $fuso show HEAD:mio.md) -eq 'fusione'))
+
+    Scrivi $fuso 'mio.md' "seconda fusione`n"
+    $hashSeconda = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("seconda fusione`n"))).Replace('-', '').ToLowerInvariant()
+    Scrivi $fuso '.claude/allineamento-risolti.json' ((@{ 'mio.md' = @{ testa = 'abc'; locale_sha256_lf = $hashSeconda } } | ConvertTo-Json) + "`n")
+    Scrivi $radice 'fuso.json' '[{"file":"mio.md","esito":"ADATTATO","risoluzione_pendente":true}]'
+    $seconda = Chiudi-Progetto $fuso $rapFuso $MSG $true 1 $false $true $null
+    Prova "una risoluzione ancora da committare entra con la firma" ($seconda.esito -eq 'committato' -and ((& git -C $fuso show HEAD:mio.md) -eq 'seconda fusione'))
 
     $perso = Nuovo-Repo 'fusione-esclusa'
     Scrivi $perso 'mio.md' "prima`n"

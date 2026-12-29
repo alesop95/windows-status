@@ -791,6 +791,158 @@
     "dove": ".claude/templates/anonymization/BONIFICA-STORIA.md, sezione Quando si fa e quando non si fa: gia nel template, con il criterio del luogo e il costo asimmetrico"
   },
   {
+    "progetto": "92ab8dd14a43",
+    "id": "L-018",
+    "commit": "",
+    "data": "2026-12-29",
+    "dove": ".claude/templates/anonymization/tools/Test-Anonymization.py",
+    "parita": "anonymization-eccezioni"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-019",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-020",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/templates/agenti-terminale/tools/Installa-Codex.ps1 e Avvia-Codex.ps1",
+    "parita": "nessuna: testo stampato dagli installatori di Codex, senza equivalente in Claude Code"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-021",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-022",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-023",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-024",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-025",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-026",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": "coperta da L-032: gancio-globale e chiudi-sessione",
+    "parita": "segreti-prima-del-commit"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-027",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-028",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/templates/tools/test-identita-personali.py e gancio-globale/README.md",
+    "parita": "segreti-prima-del-commit"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-029",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-030",
+    "commit": "",
+    "data": "2026-12-29",
+    "dove": "verifica-milestone.py, codex-parita.py, Test-Anonymization.py, settings.json e PROJECT-SYSTEM.md sezione 6",
+    "parita": "divieti"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-031",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-032",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".githooks/pre-commit.d/segreti, gancio-globale, chiudi-sessione e presidio-segreti.py",
+    "parita": "segreti-prima-del-commit"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-033",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/templates/tools/lezioni-template.py",
+    "parita": "strumenti-condivisi"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-034",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/templates/tools/presidio-segreti.py",
+    "parita": "segreti-prima-del-commit"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-035",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
+    "progetto": "92ab8dd14a43",
+    "id": "L-036",
+    "commit": "",
+    "data": "2026-12-27",
+    "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md, sezione sulla preparazione di una macchina",
+    "parita": "nessuna: norma condivisa nella skill prove-che-misurano, che i due client leggono dallo stesso file"
+  },
+  {
     "progetto": "941bd9d8c31a",
     "id": "L-001",
     "commit": "",
@@ -1045,6 +1197,78 @@
     "data": "2026-12-21",
     "dove": ".claude/templates/tools/pulisci-scratchpad.py",
     "parita": "scratchpad"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-033",
+    "commit": "",
+    "data": "2026-12-22",
+    "dove": ".claude/skills/prove-che-misurano/FONTI-E-ARTEFATTI.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-034",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/skills/prove-che-misurano/FONTI-E-ARTEFATTI.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-035",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/operations-log/README.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-036",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/craft-apps/README.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-037",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/tools/allinea-dal-template.py",
+    "parita": "passata"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-038",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/tools/README.md",
+    "parita": "istruzioni"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-039",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/memoria-di-progetto/tools/lint-memoria.py",
+    "parita": "strumenti-condivisi"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-040",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/tools/README.md; .claude/templates/anonymization/tools/Test-Anonymization.py",
+    "parita": "passata"
+  },
+  {
+    "progetto": "941bd9d8c31a",
+    "id": "L-041",
+    "commit": "",
+    "data": "2026-12-23",
+    "dove": ".claude/templates/tools/README.md",
+    "parita": "istruzioni"
   },
   {
     "progetto": "9546cca6109b",
@@ -1724,6 +1948,30 @@
   },
   {
     "progetto": "b9fa6c9a7e82",
+    "id": "L-001",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/analisi-codice/README.md",
+    "parita": "indice-ricerche-gerarchico"
+  },
+  {
+    "progetto": "b9fa6c9a7e82",
+    "id": "L-002",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/analisi-codice/README.md",
+    "parita": "indice-ricerche-gerarchico"
+  },
+  {
+    "progetto": "b9fa6c9a7e82",
+    "id": "L-003",
+    "commit": "",
+    "data": "2026-12-18",
+    "dove": ".claude/templates/lavoro-a-lotti/rules/lavoro-a-lotti.md",
+    "parita": "nessuna: istruzione condivisa nel pacchetto lavoro-a-lotti, senza un nuovo comando"
+  },
+  {
+    "progetto": "b9fa6c9a7e82",
     "id": "L-005",
     "commit": "",
     "data": "2026-12-21",
@@ -1906,6 +2154,14 @@
     "dove": ".claude/PROJECT-SYSTEM.md sezione 24: misurare il margine dei progetti prima di far crescere una regola sempre attiva; .claude/rules/security-permissions.md alleggerita di 1667 caratteri spostando due sezioni in .claude/norme/security-permissions.md."
   },
   {
+    "progetto": "c22fa16dd4b9",
+    "id": "L-001",
+    "commit": "",
+    "data": "2026-12-29",
+    "dove": ".claude/templates/tools/test-identita-personali.py: confronto con il magazzino dei design system e con i nomi dei progetti; valori sostituiti nei file distribuiti",
+    "parita": "valori-privati-distribuiti"
+  },
+  {
     "progetto": "de961ef6297c",
     "id": "L-001",
     "commit": "",
@@ -1976,29 +2232,5 @@
     "commit": "",
     "data": "2026-11-12",
     "dove": ".claude/skills/prove-che-misurano/RIFERIMENTO.md: una scrittura da script dichiara lo stato che deve risultare"
-  },
-  {
-    "progetto": "sviluppo-odoo",
-    "id": "L-001",
-    "commit": "",
-    "data": "2026-12-18",
-    "dove": ".claude/templates/analisi-codice/README.md",
-    "parita": "indice-ricerche-gerarchico"
-  },
-  {
-    "progetto": "sviluppo-odoo",
-    "id": "L-002",
-    "commit": "",
-    "data": "2026-12-18",
-    "dove": ".claude/templates/analisi-codice/README.md",
-    "parita": "indice-ricerche-gerarchico"
-  },
-  {
-    "progetto": "sviluppo-odoo",
-    "id": "L-003",
-    "commit": "",
-    "data": "2026-12-18",
-    "dove": ".claude/templates/lavoro-a-lotti/rules/lavoro-a-lotti.md",
-    "parita": "nessuna: istruzione condivisa nel pacchetto lavoro-a-lotti, senza un nuovo comando"
   }
 ]

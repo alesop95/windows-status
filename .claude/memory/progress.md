@@ -1,5 +1,17 @@
 # Work-log
 
+## 29/12/2026 - Allineamento al template 67de5f7, valori privati tolti anche da qui
+
+**Template:** L-042
+
+Applicata la passata dal template, cinquantanove file fra aggiornati e nuovi, nessun conflitto rimasto. I due conflitti, `tools/presidio-segreti.py` e `tools/Test-Anonymization.py`, erano correzioni nate qui e già recepite a monte in forma più completa: vale la versione del template. Lezioni aperte da 24 a 6, compresa quella di questa voce.
+
+Tolti `privato-tecnico-sobrio.css` e `privato-tecnico-sobrio.json` da `craft-apps/stili`: il template non li ha più, nessuno strumento li legge, e il magazzino privato ne contiene copie equivalenti (CSS identico, JSON con le stesse chiavi e gli stessi valori). Cercati i colori di tutti i design system del magazzino nei file tracciati e nuovi: erano rimasti soltanto in quei due. Le versioni già pubblicate nella storia restano; riscriverla è una decisione a parte.
+
+Che cosa cambia: `chiudi` si ferma se manca il controllo di password e chiavi o quello delle identità, invece di saltarli. Verifica: i quattro file di prove del progetto, gli autotest dei due strumenti in conflitto, 45 prove di craft-apps e la parità con Codex, tutti verdi. Gli hook generati per Codex sono cambiati: alla prima apertura possono chiedere una nuova approvazione con `/hooks`, non provato.
+
+Riletti contro la modifica: STACK.md: verificata, nessun cambio; current-work.md: verificata, nessun cambio; deployment.md: verificata, nessun cambio; design-and-security.md: verificata, nessun cambio; dev-testing.md: verificata, nessun cambio; roadmap.md: verificata, nessun cambio.
+
 ## 29/12/2026 - Che cosa manca su questo PC, e gli strumenti dei documenti su qualunque PC
 
 **Template:** L-040, L-041
@@ -17,6 +29,8 @@ Priorità bassa, solo se servono: le altre applicazioni Craft, Pandoc, Tesseract
 Pesi letti da GitHub il 29/12: WordCraft 0.22.0 170 MB, DeckCraft 0.21.0 131 MB, PdfCraft 0.23.2 158 MB; tutte e 18 circa 2,3 GB.
 
 Installazione vera, stesso giorno, con il sì del proprietario ai caratteri e a tutte e 18 le applicazioni: `documenti --tutti` da un terminale fuori dall'app. Le 18 rispondono con `craft-apps.py rileva`, all'ultima versione e con impronta verificata, 5,2 GB su disco; delle 21 di partenza restano fuori tre di terzi, SolidCraft, MailCraft e NoteCraft, che dà solo il launcher ArtCraft. La verifica dal terminale segnala ora soltanto i sei login degli account. I caratteri vengono da CTAN e stanno, con le licenze, nel pacchetto privato del template, quindi viaggiano con il kit. Le voci ad alta priorità sono chiuse, e con loro EffectCraft.
+
+Correzione dello stesso giorno: l'installazione non è fedele alla macchina di partenza. Là c'era ArtCraft Launcher 0.21.1, che installava e aggiornava 21 applicazioni registrate in Windows; qui l'agente ha usato gli zip portabili, canale predefinito di `craft-apps.py`, senza dirlo al proprietario prima del suo sì. Mancano launcher, voci nel menu Start, registrazione in Windows e le tre applicazioni di terzi. Il proprietario lo ha contestato. Proposta in attesa del suo sì: launcher ufficiale 0.21.3, suite installata da lì, poi via le copie portabili e `Kd` corretto perché parta dal launcher.
 
 Documento di prova con il design predefinito, reso a immagine e guardato: Word e PDF corretti per caratteri, colori, accenti, grassetto, corsivo, tabella e codice. Nelle diapositive caratteri e colori sono giusti, ma tabelle, grassetto, corsivo e blocchi di codice del Markdown escono come testo grezzo (L-041).
 

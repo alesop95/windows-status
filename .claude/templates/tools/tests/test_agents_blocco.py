@@ -40,7 +40,7 @@ def pubblicato(tmp_path, blocco=None, senza_modello=False):
     if senza_modello:
         # senza il modello il passo 6b non produce AGENTS.md e il file nasce da codex-parita
         git(tpl, "rm", "-q", ".claude/templates/AGENTS.md")
-    git(tpl, "-c", "user.name=x", "-c", "user.email=prova@example.invalid", "commit", "-qm", "blocco")
+    git(tpl, "-c", "user.name=x", "-c", "user.email=prova@example.invalid", "commit", "--allow-empty", "-qm", "blocco")
     return tpl
 
 

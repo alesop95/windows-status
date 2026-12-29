@@ -642,7 +642,9 @@ def segna_consegna(prj: Path, esiti: list, rimuovi: bool, testa: str) -> list[st
     resterebbero fuori dall'elenco. Non fallisce mai la corsa: se non si può scrivere, lo dice."""
     scritti = set()
     for e in esiti:
-        if e["esito"] in ("INNESCO", "NUOVO", "VECCHIO", "SUPERATO", "MERGE", "RISOLTO"):
+        if e.get("risoluzione_pendente"):
+            scritti.update((e["file"], FILE_RISOLTI))
+        elif e["esito"] in ("INNESCO", "NUOVO", "VECCHIO", "SUPERATO", "MERGE", "RISOLTO"):
             scritti.add(e["file"])
         elif e["esito"] == "SPOSTATO":
             scritti.add(e["template"])
@@ -733,8 +735,14 @@ def main():
     if a.righe_comuni:
         COMUNI.update({k: set(v) for k, v in json.loads(a.righe_comuni.read_text(encoding="utf-8")).items()})
     f_risolti = prj / FILE_RISOLTI
+    risoluzioni_pendenti = set()
     if f_risolti.is_file():
         RISOLTI.update(json.loads(f_risolti.read_text(encoding="utf-8")))
+        if (prj / ".git").exists():
+            registrato = subprocess.run(["git", "-C", str(prj), "show", "HEAD:" + FILE_RISOLTI],
+                                        capture_output=True)
+            committate = json.loads(registrato.stdout) if registrato.returncode == 0 else {}
+            risoluzioni_pendenti = {p for p, voce in RISOLTI.items() if committate.get(p) != voce}
     # Le risoluzioni registrate prima della firma senza blocco la ricevono qui, se il file su disco e'
     # ancora quello firmato: senza, la prima passata che vi aggiunge il blocco le riapriva in
     # conflitto. La registrazione su disco la fa la passata che applica (/code-review del 2026-12-23).
@@ -747,6 +755,14 @@ def main():
     blob, rinomine = storia(tpl)
     testa = file_testa(tpl)
     esiti: list[dict] = []
+
+    def conserva_risoluzione(voce, dati):
+        nome = voce["file"]
+        firma = RISOLTI[nome]["locale_sha256_lf"]
+        voce.update(esito="ADATTATO", nota=f"risolto a mano il {RISOLTI[nome].get('il', '?')}, testa invariata")
+        if nome in risoluzioni_pendenti and firma_risoluzione(dati) == firma:
+            # Il file è già sul disco. La chiusura deve includerlo con la firma.
+            voce["risoluzione_pendente"] = True
 
     def valuta(dest_rel: str, tpl_rel: str | None, storici: set[str]):
         """dest_rel: percorso nel progetto; tpl_rel: percorso in testa al template (o None)."""
@@ -780,10 +796,7 @@ def main():
             elif blob_id(loc) in storici:
                 voce["esito"], voce["_dati"] = "VECCHIO", t
             elif risoluzione_valida(dest_rel, testa[tpl_rel], loc):
-                # risolto a mano contro questa stessa testa: finché il template non
-                # cambia di nuovo il file non c'è niente di nuovo da decidere
-                voce["esito"] = "ADATTATO"
-                voce["nota"] = f"risolto a mano il {RISOLTI[dest_rel].get('il', '?')}, testa invariata"
+                conserva_risoluzione(voce, loc)
             elif not storici:
                 voce["esito"] = "CONFLITTO"
                 voce["nota"] = "nessuna base storica"
@@ -861,8 +874,7 @@ def main():
                 # il conflitto tornava identico a ogni passata, cioe' la registrazione non
                 # proteggeva. Osservato il 2026-10-28 su un progetto, due volte nello stesso
                 # giorno prima di capire che non era la risoluzione a scadere.
-                voce["esito"] = "ADATTATO"
-                voce["nota"] = f"risolto a mano il {RISOLTI[p].get('il', '?')}, testa invariata"
+                conserva_risoluzione(voce, loc)
             else:
                 unito, n, perse, duplicate, ok, _ = fondi(tpl, storici, loc, t)
                 rp = righe_proprie(tpl, storici, loc, dst) if not ok else ([], False)

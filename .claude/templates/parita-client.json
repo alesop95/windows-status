@@ -533,6 +533,62 @@
         ".claude/templates/tools/tests/test_capacita_progetto.py",
         "codex"
       ]
+    },
+    {
+      "id": "segreti-prima-del-commit",
+      "nome": "Password e chiavi controllate prima di ogni commit, in ogni progetto",
+      "claude": "gancio globale, passo segreti del progetto e chiudi, che cercano presidio-segreti.py anche nella copia dei modelli e si fermano se manca: vale per il commit e non per il client che lo lancia",
+      "codex": "gli stessi ganci di git e la stessa chiusura, qualunque client lanci il commit",
+      "wrapper": false,
+      "limite": "La prova di Claude Code esegue l'intera suite, quella di Codex il solo rifiuto del commit in un progetto allineato e in uno mai allineato, perché il percorso è lo stesso. Un commit con --no-verify salta i ganci in entrambi.",
+      "prova_claude": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        ".claude/templates/tools/tests/test_segreti_nei_progetti.py"
+      ],
+      "prova_codex": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-k",
+        "si_rifiuta",
+        ".claude/templates/tools/tests/test_segreti_nei_progetti.py"
+      ]
+    },
+    {
+      "id": "valori-privati-distribuiti",
+      "nome": "Nessun valore di un design system privato e nessun nome di progetto nei file distribuiti",
+      "claude": "test-identita-personali.py senza opzioni, lanciato da chiudi e da allinea-tutti.ps1: guarda i file e non il client che li ha scritti",
+      "codex": "lo stesso strumento, lanciato dalla stessa chiusura e dalla stessa passata",
+      "wrapper": false,
+      "limite": "La prova di Claude Code esegue tutti i casi, quella di Codex il solo rifiuto dalla riga di comando, perché il percorso è lo stesso. Un commit manuale non passa da questo confronto, che gira in chiudi e nella passata.",
+      "prova_claude": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        ".claude/templates/tools/tests/test_valori_privati.py"
+      ],
+      "prova_codex": [
+        "python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-k",
+        "riga_di_comando",
+        ".claude/templates/tools/tests/test_valori_privati.py"
+      ]
     }
   ],
   "copertura_speciale": {

@@ -5,8 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py SessionStart",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py SessionStart",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" SessionStart",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" SessionStart",
             "timeout": 180,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
@@ -18,8 +18,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py UserPromptSubmit",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py UserPromptSubmit",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" UserPromptSubmit",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" UserPromptSubmit",
             "timeout": 60,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
@@ -31,8 +31,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py PreToolUse",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py PreToolUse",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" PreToolUse",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" PreToolUse",
             "timeout": 30,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
@@ -44,8 +44,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py PostToolUse",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py PostToolUse",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" PostToolUse",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" PostToolUse",
             "timeout": 60,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
@@ -57,8 +57,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py Stop",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py Stop",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" Stop",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" Stop",
             "timeout": 60,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
@@ -70,8 +70,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .claude/templates/tools/codex-ponte.py SessionEnd",
-            "commandWindows": "python .claude/templates/tools/codex-ponte.py SessionEnd",
+            "command": "python3 -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" SessionEnd",
+            "commandWindows": "python -c \"import runpy;from pathlib import Path as P;f='.claude/templates/tools/codex-ponte.py';d=P.cwd();runpy.run_path(str(next((p/f for p in [d,*d.parents] if (p/f).is_file()),f)),run_name='__main__')\" SessionEnd",
             "timeout": 3,
             "statusMessage": "Hook di progetto da .claude/settings.json"
           }
